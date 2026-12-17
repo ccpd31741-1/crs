@@ -1,0 +1,2223 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบรวบรวมไฟล์และติดตามงาน ชมส. 2570 (ครบ 27 แบบฟอร์ม)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js สำหรับแสดงกราฟสรุปข้อมูลครบทั้ง 27 แบบฟอร์ม -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <!-- SheetJS สำหรับอ่านและแสดงตัวอย่างไฟล์ Excel สดบนหน้าเว็บ -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- ฟอนต์ภาษาไทย Sarabun -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- ตั้งค่าธีมสีหลักของ Tailwind ให้ตรงกับสีหน่วยงาน -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Sarabun', 'sans-serif'] },
+          colors: {
+            navy: {
+              50: '#EEF3FF',
+              100: '#DBE6FE',
+              200: '#BFD3FE',
+              600: '#25428A',
+              700: '#1B316B',
+              800: '#152759',
+              900: '#0F1F4B'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- ดึงไฟล์สไตล์ CSS แยกจาก Styles.html -->
+  <?!= include('Styles'); ?>
+
+  <!-- สไตล์เฉพาะสำหรับโหมดนำเสนอเต็มจอ (Presentation Mode) -->
+  <style>
+    body.exec-presentation-mode header {
+      display: none !important;
+    }
+    body.exec-presentation-mode main {
+      max-width: 100% !important;
+      padding: 1rem 1.5rem !important;
+    }
+    body.exec-presentation-mode #execExitPresentBar {
+      display: flex !important;
+    }
+    /* เส้นเวลาแนวดิ่งสำหรับมุมมองไทม์ไลน์หน้าแรก */
+    .timeline-rail {
+      position: relative;
+      padding-left: 1.5rem;
+    }
+    .timeline-rail::before {
+      content: '';
+      position: absolute;
+      left: 0.45rem;
+      top: 0.5rem;
+      bottom: 0.5rem;
+      width: 2px;
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    /* ช่องวันที่ของปฏิทินรายเดือน Interactive */
+    .cal-day-cell {
+      min-height: 92px;
+    }
+    @media (max-width: 640px) {
+      .cal-day-cell {
+        min-height: 68px;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ==================== แถบนำทางด้านบน (Top Header - 6 หน้า) ==================== -->
+  <header class="bg-navy-900 text-white sticky top-0 z-30 shadow-md no-print">
+    <div class="max-w-[1520px] mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- โลโก้และชื่อระบบ -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-amber-400 text-navy-900 flex items-center justify-center font-extrabold text-lg shadow-sm shrink-0">
+          ชมส
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold leading-tight">ระบบติดตามและรวบรวมรายงาน ชมส. 2570</h1>
+            <span id="demoModeBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/40">
+              โหมดทดสอบ Preview
+            </span>
+          </div>
+          <p class="text-[11px] text-blue-200">
+            ครบ 27 แบบฟอร์มมาตรฐาน &bull; ปฏิทินกำหนดส่ง &amp; ปักหมุด ⭐ &bull; LINE Bot แยกไฟล์อัตโนมัติ
+          </p>
+        </div>
+      </div>
+
+      <!-- เมนูหลัก 6 หน้า -->
+      <nav class="flex flex-wrap items-center gap-1 bg-navy-800/80 p-1 rounded-2xl border border-white/10">
+        <button type="button" onclick="switchTab('HOME')" id="tabBtn-HOME"
+          class="nav-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>🏠 ภาพรวม &amp; กำหนดส่ง</span>
+          <span id="navUrgentBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
+        </button>
+        <button type="button" onclick="switchTab('TRACKER')" id="tabBtn-TRACKER"
+          class="nav-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>✅ งานประจำ (7)</span>
+        </button>
+        <button type="button" onclick="switchTab('PROJECTS')" id="tabBtn-PROJECTS"
+          class="nav-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>🗂️ โครงการ 2570 (19)</span>
+        </button>
+        <button type="button" onclick="switchTab('FILES')" id="tabBtn-FILES"
+          class="nav-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>📂 คัดแยกไฟล์</span>
+          <span id="navUnsortedBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-navy-900">0</span>
+        </button>
+        <button type="button" onclick="switchTab('SUMMARY')" id="tabBtn-SUMMARY"
+          class="nav-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>📊 สรุปตัวเลข &amp; กราฟ</span>
+        </button>
+        <button type="button" onclick="switchTab('EXECUTIVE')" id="tabBtn-EXECUTIVE"
+          class="nav-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>📈 นำเสนอผู้บริหาร</span>
+        </button>
+      </nav>
+
+      <!-- ปุ่มเครื่องมือด้านขวา -->
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="openCommandPalette()"
+          title="ค้นหาด่วนแบบฟอร์ม หน่วยงาน หรือไฟล์ (Ctrl + K)"
+          class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-amber-200 border border-white/15 transition">
+          <span>🔍 ค้นหาด่วน</span>
+          <kbd class="hidden sm:inline px-1.5 py-0.5 rounded bg-navy-900/70 text-[10px] font-mono text-blue-200 border border-white/15">Ctrl+K</kbd>
+        </button>
+        <a id="openSheetBtn" href="#" target="_blank" rel="noopener noreferrer"
+          class="hidden items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          <span>Google Sheets</span>
+        </a>
+        <button type="button" onclick="loadAppData(true)"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition">
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>รีเฟรช</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== เนื้อหาหลัก ==================== -->
+  <main class="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-5 print-full">
+
+    <!-- ================================================================== -->
+    <!-- หน้า 1: ศูนย์บัญชาการหลัก 5 โซน (Command & Control Center)         -->
+    <!-- ================================================================== -->
+    <section id="view-HOME" class="space-y-4 animate-fade-in">
+
+      <!-- ==================== โซน 1: แถบควบคุมหลัก (Executive Command Banner) ==================== -->
+      <div class="bg-gradient-to-br from-navy-900 via-navy-800 to-navy-700 text-white rounded-2xl p-4 sm:p-5 shadow-md space-y-4">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400 text-navy-900">COMMAND CENTER</span>
+              <span id="homeTodayBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/15 text-blue-100 border border-white/15">
+                📅 วันนี้: -
+              </span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-1.5 leading-tight">ศูนย์ควบคุมและติดตามรายงาน ชมส. 2570</h2>
+            <p class="text-xs sm:text-sm text-blue-200 mt-0.5">
+              คุมครบทั้งงานประจำ 7 ฟอร์ม, โครงการ 19 ฟอร์ม, เรดาร์ 10 บช., คลังไฟล์ Drive และกำหนดส่งจากหน้าเดียว
+            </p>
+          </div>
+
+          <!-- แถบปุ่มสั่งการด่วน 4 ปุ่ม -->
+          <div class="flex flex-wrap items-center gap-1.5 no-print">
+            <button type="button" onclick="copyDailyBriefingForLine()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-white shadow-xs transition">
+              📢 สรุปสถานการณ์วันนี้ (LINE)
+            </button>
+            <button type="button" onclick="openUploadFileModal()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 text-white border border-white/20 transition">
+              📤 อัปโหลดไฟล์
+            </button>
+            <button type="button" onclick="runAutoMatchPending()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 text-emerald-200 border border-white/20 transition">
+              ⚡ จับคู่วันที่
+            </button>
+            <button type="button" onclick="openBatchScheduleModal()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-xs transition">
+              📅 ปรับกำหนดส่งยกชุด
+            </button>
+          </div>
+        </div>
+
+        <!-- เกจความคืบหน้าภาพรวม 2 แท่ง + ตัวเลขสถานะด่วน 4 ช่อง -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-2 border-t border-white/15">
+          <!-- แท่งความคืบหน้างานประจำสัปดาห์ -->
+          <div onclick="switchTab('TRACKER')" class="lg:col-span-3 cursor-pointer bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl p-3 transition">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-blue-100">✅ งานประจำสัปดาห์ (7 ฟอร์ม)</span>
+              <span id="homeWeeklyPctText" class="font-extrabold text-amber-300 text-sm">0%</span>
+            </div>
+            <div class="w-full h-2 bg-navy-900/60 rounded-full overflow-hidden mt-2">
+              <div id="homeWeeklyPctBar" class="h-full bg-amber-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <p id="homeWeeklySubText" class="text-[11px] text-blue-200 mt-1.5 truncate">กำลังคำนวณ...</p>
+          </div>
+
+          <!-- แท่งความคืบหน้าโครงการ 2570 -->
+          <div onclick="switchTab('PROJECTS')" class="lg:col-span-3 cursor-pointer bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl p-3 transition">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-blue-100">🗂️ โครงการ ชมส. 2570 (19 ฟอร์ม)</span>
+              <span id="homeProjectPctText" class="font-extrabold text-emerald-300 text-sm">0%</span>
+            </div>
+            <div class="w-full h-2 bg-navy-900/60 rounded-full overflow-hidden mt-2">
+              <div id="homeProjectPctBar" class="h-full bg-emerald-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <p id="homeProjectSubText" class="text-[11px] text-blue-200 mt-1.5 truncate">กำลังคำนวณ...</p>
+          </div>
+
+          <!-- KPI ด่วน 4 ช่องคลิกกรองได้ทันที -->
+          <div class="lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div onclick="setHomeTimelineFilter('URGENT', true)" class="cursor-pointer bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 rounded-xl p-2.5 transition">
+              <p class="text-[11px] font-bold text-rose-200">🔴 ด่วน/เลยกำหนด</p>
+              <p id="homeKpiUrgent" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div onclick="setHomeTimelineFilter('SOON', true)" class="cursor-pointer bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 rounded-xl p-2.5 transition">
+              <p class="text-[11px] font-bold text-amber-200">🟠 ใกล้ถึงกำหนด</p>
+              <p id="homeKpiSoon" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div onclick="setHomeTimelineFilter('DONE', true)" class="cursor-pointer bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 rounded-xl p-2.5 transition">
+              <p class="text-[11px] font-bold text-emerald-200">🟢 ส่งครบแล้ว</p>
+              <p id="homeKpiDone" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+            <div onclick="setHomeOpsTab('INBOX', true)" class="cursor-pointer bg-sky-500/20 hover:bg-sky-500/30 border border-sky-300/40 rounded-xl p-2.5 transition">
+              <p class="text-[11px] font-bold text-sky-200">📥 รอคัดแยก LINE</p>
+              <p id="homeKpiPendingFiles" class="text-2xl font-extrabold text-white mt-0.5">0</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== โซน 2 (บนสุด): 📆 ศูนย์ปฏิทิน & ไทม์ไลน์กำหนดส่ง 27 แบบฟอร์ม (หนังสือ 2097) ==================== -->
+      <div id="homeScheduleHubCard" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <!-- แถบหัวข้อ + ปุ่มสลับ 4 มุมมอง + ค้นหา/กรอง -->
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold">📆 ศูนย์ปฏิทินและไทม์ไลน์กำหนดส่ง ชมส. 2570 (ตามหนังสือ ผอ. ที่ 0007.24/2097)</h3>
+            <p class="text-[11px] text-blue-200">
+              แสดงชัดเจนงานไหน <b class="text-rose-300">🔴 ด่วน/เลยกำหนด</b>, <b class="text-amber-300">🟠 ใกล้ถึงกำหนด</b>, <b class="text-sky-300">🔵 ยังไม่ถึงกำหนด</b> และ <b class="text-purple-200">📌 แผนประเมินผล (ข้อ 14–17, 19)</b>
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 no-print">
+            <!-- ปุ่มสลับ 4 มุมมอง (เริ่มต้นที่ 🗓️ ปฏิทินรายเดือน ก่อน ⏳ ไทม์ไลน์เส้นเวลา) -->
+            <div class="flex flex-wrap items-center bg-navy-800 p-0.5 rounded-xl border border-white/15">
+              <button id="homeCalViewBtn-CALENDAR" type="button" onclick="setHomeCalendarViewMode('CALENDAR')"
+                class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-400 text-navy-900 transition">
+                🗓️ ปฏิทินรายเดือน
+              </button>
+              <button id="homeCalViewBtn-TIMELINE" type="button" onclick="setHomeCalendarViewMode('TIMELINE')"
+                class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-blue-100 hover:bg-white/10 transition">
+                ⏳ ไทม์ไลน์เส้นเวลา
+              </button>
+              <button id="homeCalViewBtn-CARDS" type="button" onclick="setHomeCalendarViewMode('CARDS')"
+                class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-blue-100 hover:bg-white/10 transition">
+                🗂️ การ์ด 3 กลุ่ม
+              </button>
+              <button id="homeCalViewBtn-TABLE" type="button" onclick="setHomeCalendarViewMode('TABLE')"
+                class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-blue-100 hover:bg-white/10 transition">
+                📋 ตาราง
+              </button>
+            </div>
+
+            <input id="homeCalendarSearch" type="text" oninput="renderHomeCalendarTable()"
+              placeholder="🔍 ค้นหาชื่อแบบฟอร์ม..."
+              class="px-3 py-1.5 rounded-xl text-xs bg-white/15 text-white placeholder-blue-200 border border-white/20 outline-none focus:bg-white focus:text-slate-900 w-36 sm:w-44 transition" />
+            <select id="homeCalendarGroupFilter" onchange="renderHomeCalendarTable()"
+              class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white text-navy-900 outline-none cursor-pointer">
+              <option value="ALL">ทุกหมวด (27 ฟอร์ม)</option>
+              <option value="PINNED">⭐ เฉพาะที่ปักหมุด</option>
+              <option value="URGENT">🔴 ด่วน / เลยกำหนด</option>
+              <option value="SOON">🟠 ใกล้ถึงกำหนด</option>
+              <option value="UPCOMING">🔵 ยังไม่ถึงกำหนด</option>
+              <option value="DONE">🟢 ส่งครบแล้ว</option>
+              <option value="MONTHLY">🔁 รายเดือน (วันที่ 10 / 15)</option>
+              <option value="WEEKLY">✅ งานประจำ (7 ฟอร์ม)</option>
+              <option value="PROJECT_SETUP">🗂️ โครงการฯ ตั้งต้น/อบรม (10)</option>
+              <option value="PROJECT_REPORT">📅 โครงการฯ รอบ 6/12 เดือน (9)</option>
+              <option value="OTHER">📎 อื่นๆ / MOU</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- มุมมองที่ 1 (ค่าเริ่มต้น): 🗓️ ปฏิทินรายเดือน Interactive (คลิกดูรายละเอียดรายวัน + แถบข้ามเดือนปีงบฯ 70) -->
+        <div id="homeMonthlyCalendarWrap" class="p-4 space-y-3 bg-slate-50/70">
+          <!-- แถบข้ามเดือนปีงบประมาณ พ.ศ. 2570 (ธ.ค.69 – ต.ค.70) -->
+          <div class="bg-white rounded-xl border border-slate-200 p-2.5 space-y-1.5 no-print">
+            <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 px-1">
+              <span>📅 เลือกดูเดือนในปีงบประมาณ พ.ศ. 2570 (คลิกเพื่อกระโดดข้ามเดือนทันที):</span>
+              <button type="button" onclick="jumpHomeCalendarToday()"
+                class="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-navy-800 border border-blue-200 font-bold transition">
+                📍 กลับเดือนปัจจุบัน
+              </button>
+            </div>
+            <div id="homeCalMonthStrip" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+
+          <!-- ตารางปฏิทินฝั่งซ้าย (8 คอลัมน์) + แผงรายละเอียดวันที่เลือกฝั่งขวา (4 คอลัมน์) -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+            <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+              <!-- หัวปฏิทินรายเดือน -->
+              <div class="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="changeHomeCalendarMonth(-1)"
+                    class="w-8 h-8 rounded-xl bg-white hover:bg-slate-200 border border-slate-300 font-extrabold text-navy-900 transition">◀</button>
+                  <h4 id="homeCalMonthTitle" class="text-sm sm:text-base font-extrabold text-navy-900 min-w-[140px] text-center">-</h4>
+                  <button type="button" onclick="changeHomeCalendarMonth(1)"
+                    class="w-8 h-8 rounded-xl bg-white hover:bg-slate-200 border border-slate-300 font-extrabold text-navy-900 transition">▶</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold">
+                  <span class="text-rose-700">🔴 เลย/ด่วน</span>
+                  <span class="text-amber-700">🟠 ใกล้ถึงกำหนด</span>
+                  <span class="text-blue-700">🔵 ล่วงหน้า</span>
+                  <span class="text-emerald-700">🟢 ครบแล้ว</span>
+                  <span class="text-indigo-700">📌 ประเมินผล</span>
+                </div>
+              </div>
+
+              <!-- แถบหมุดหมายแผนประเมินผลของเดือนนี้ (ถ้ามี เช่น ข้อ 14–17, 19) -->
+              <div id="homeCalMonthMilestonesBar" class="hidden px-3.5 py-2 bg-indigo-50/90 border-b border-indigo-200 text-xs text-indigo-950 space-y-1"></div>
+
+              <!-- หัวคอลัมน์วันในสัปดาห์ -->
+              <div class="grid grid-cols-7 bg-navy-800 text-white text-[11px] font-bold text-center">
+                <div class="py-2 text-rose-200">อา.</div>
+                <div class="py-2">จ.</div>
+                <div class="py-2">อ.</div>
+                <div class="py-2">พ.</div>
+                <div class="py-2 text-amber-300">พฤ.</div>
+                <div class="py-2">ศ.</div>
+                <div class="py-2 text-blue-200">ส.</div>
+              </div>
+
+              <!-- ช่องวันที่ 7x5 / 7x6 -->
+              <div id="homeCalGridCells" class="grid grid-cols-7 bg-slate-200 gap-px"></div>
+            </div>
+
+            <!-- แผงรายละเอียดของวันที่คลิกเลือกบนปฏิทิน -->
+            <div class="xl:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col xl:sticky xl:top-20">
+              <div class="px-4 py-3 bg-navy-800 text-white">
+                <p class="text-[10px] text-amber-300 font-bold uppercase tracking-wide">📌 รายละเอียดกำหนดส่งประจำวัน</p>
+                <h4 id="homeCalSelectedDateTitle" class="text-sm font-extrabold mt-0.5">เลือกวันที่บนปฏิทิน</h4>
+                <p id="homeCalSelectedDateSub" class="text-[11px] text-blue-200 mt-0.5">คลิกช่องวันที่ใดก็ได้เพื่อดูรายการส่งงานของวันนั้น</p>
+              </div>
+              <div id="homeCalSelectedDateList" class="p-3.5 space-y-2.5 max-h-[480px] overflow-y-auto custom-scroll bg-slate-50/60">
+                <div class="p-6 text-center text-xs text-slate-400">คลิกวันที่บนปฏิทินเพื่อดูรายการ</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- มุมมองที่ 2: ⏳ ไทม์ไลน์เส้นเวลาแยกตามความเร่งด่วน + เรียงตามเดือน -->
+        <div id="homeTimelineWrap" class="hidden p-4 space-y-3.5 bg-slate-50/70">
+          <!-- แถบตัวกรองความเร่งด่วนด่วนในไทม์ไลน์ + สวิตช์หมุดหมายข้อ 14-17, 19 -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 no-print">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-tlf="ALL" onclick="setHomeTimelineFilter('ALL')"
+                class="tl-filter-btn px-3 py-1 rounded-xl text-xs font-bold border transition bg-navy-700 text-white border-navy-700">
+                ทั้งหมด
+              </button>
+              <button type="button" data-tlf="URGENT" onclick="setHomeTimelineFilter('URGENT')"
+                class="tl-filter-btn px-3 py-1 rounded-xl text-xs font-bold border transition bg-white hover:bg-rose-50 text-rose-700 border-rose-200">
+                🔴 ด่วน/เลยกำหนด <span id="tlCountUrgent" class="ml-0.5 font-extrabold">0</span>
+              </button>
+              <button type="button" data-tlf="SOON" onclick="setHomeTimelineFilter('SOON')"
+                class="tl-filter-btn px-3 py-1 rounded-xl text-xs font-bold border transition bg-white hover:bg-amber-50 text-amber-800 border-amber-200">
+                🟠 ใกล้ถึงกำหนด <span id="tlCountSoon" class="ml-0.5 font-extrabold">0</span>
+              </button>
+              <button type="button" data-tlf="UPCOMING" onclick="setHomeTimelineFilter('UPCOMING')"
+                class="tl-filter-btn px-3 py-1 rounded-xl text-xs font-bold border transition bg-white hover:bg-blue-50 text-navy-800 border-blue-200">
+                🔵 ยังไม่ถึงกำหนด <span id="tlCountUpcoming" class="ml-0.5 font-extrabold">0</span>
+              </button>
+              <button type="button" data-tlf="DONE" onclick="setHomeTimelineFilter('DONE')"
+                class="tl-filter-btn px-3 py-1 rounded-xl text-xs font-bold border transition bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200">
+                🟢 ส่งครบแล้ว <span id="tlCountDone" class="ml-0.5 font-extrabold">0</span>
+              </button>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900 bg-indigo-50 px-2.5 py-1 rounded-xl border border-indigo-200 cursor-pointer select-none">
+              <input id="homeTimelineShowMilestones" type="checkbox" checked onchange="renderHomeCalendarTable()"
+                class="w-3.5 h-3.5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500" />
+              <span>📌 แสดงแผนประเมินผล (ข้อ 14–17, 19)</span>
+            </label>
+          </div>
+          <!-- เนื้อหาไทม์ไลน์เส้นเวลา -->
+          <div id="homeTimelineContainer" class="space-y-4">
+            <div class="p-8 text-center text-xs text-slate-400 bg-white rounded-xl border border-slate-200">กำลังโหลดไทม์ไลน์กำหนดส่ง...</div>
+          </div>
+        </div>
+
+        <!-- มุมมองที่ 3: 🗂️ การ์ดแยก 3 กลุ่ม (พับเปิด-ปิดได้) -->
+        <div id="homeCalendarCardsContainer" class="hidden p-4 space-y-3 bg-slate-50/70"></div>
+
+        <!-- มุมมองที่ 4: 📋 ตารางครบทั้ง 27 แบบฟอร์ม -->
+        <div id="homeCalendarTableWrap" class="hidden overflow-x-auto custom-scroll">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-300">
+                <th class="px-2.5 py-2.5 text-center w-10">⭐</th>
+                <th class="px-3 py-2.5 text-left min-w-[230px]">แบบฟอร์ม / เอกสาร</th>
+                <th class="px-2.5 py-2.5 text-center min-w-[115px]">หมวด / รอบ</th>
+                <th class="px-2.5 py-2.5 text-center min-w-[115px]">วันกำหนดส่ง</th>
+                <th class="px-2.5 py-2.5 text-center min-w-[130px]">สถานะเวลา</th>
+                <th class="px-2.5 py-2.5 text-center min-w-[110px]">ส่งแล้ว (หน่วย)</th>
+                <th class="px-3 py-2.5 text-right min-w-[180px] no-print">จัดการด่วน</th>
+              </tr>
+            </thead>
+            <tbody id="homeCalendarBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ==================== โซน 3: ศูนย์ปฏิบัติการวันนี้ (ซ้าย 3 แท็บ) + ปักหมุดของฉัน (ขวา) ==================== -->
+      <div id="homeOpsSection" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- ซ้าย: ศูนย์ปฏิบัติการวันนี้ แยก 3 แท็บ (ไม่กองรวมกันให้ลายตา) -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-navy-900">🎯 ศูนย์ปฏิบัติการวันนี้</h3>
+            <div class="flex flex-wrap items-center gap-1 bg-slate-200/70 p-1 rounded-xl no-print">
+              <button type="button" data-hoptab="URGENT" onclick="setHomeOpsTab('URGENT')"
+                class="home-ops-tab px-2.5 py-1 rounded-lg text-xs font-bold transition bg-white text-rose-700 shadow-2xs">
+                🔴 ด่วน <span id="homeTabUrgentCount" class="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800 text-[10px]">0</span>
+              </button>
+              <button type="button" data-hoptab="SOON" onclick="setHomeOpsTab('SOON')"
+                class="home-ops-tab px-2.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white/60">
+                🟠 ใกล้ถึงกำหนด <span id="homeTabSoonCount" class="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px]">0</span>
+              </button>
+              <button type="button" data-hoptab="INBOX" onclick="setHomeOpsTab('INBOX')"
+                class="home-ops-tab px-2.5 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white/60">
+                📥 ไฟล์เข้าใหม่ LINE <span id="homeTabInboxCount" class="ml-0.5 px-1.5 py-0.2 rounded-full bg-blue-100 text-navy-800 text-[10px]">0</span>
+              </button>
+            </div>
+          </div>
+          <div id="homeOpsListContainer" class="p-3.5 space-y-2.5 max-h-[380px] overflow-y-auto custom-scroll bg-slate-50/50 flex-1">
+            <div class="p-6 text-center text-xs text-slate-400">กำลังโหลดศูนย์ปฏิบัติการ...</div>
+          </div>
+        </div>
+
+        <!-- ขวา: ทางลัดปักหมุดของฉัน ⭐ (การ์ด 2 คอลัมน์กดง่าย) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-amber-300/80 shadow-xs overflow-hidden flex flex-col">
+          <div class="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-amber-950">⭐ ทางลัดแบบฟอร์มที่ฉันปักหมุดไว้</h3>
+              <p class="text-[11px] text-amber-800/80">บันทึกเฉพาะเครื่องของท่าน กด ☆ ในปฏิทิน/ไทม์ไลน์ด้านบนเพื่อเพิ่มหรือถอด</p>
+            </div>
+            <span id="homePinnedCountBadge" class="px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 text-xs font-extrabold">0</span>
+          </div>
+          <div id="homePinnedCardsList" class="p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto custom-scroll bg-amber-50/20 content-start flex-1">
+            <div class="col-span-full p-6 text-center text-xs text-slate-400">ยังไม่ได้ปักหมุดแบบฟอร์ม</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== โซน 4: 🏛️ เรดาร์ความพร้อมรายกองบัญชาการ (คลิกเจาะราย บช. ได้ทันที) ==================== -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-navy-900">🏛️ เรดาร์ความพร้อมรายกองบัญชาการ (10 บช. + หน่วยพิเศษ/ศฝร.)</h3>
+            <p class="text-[11px] text-slate-500">
+              <b>คลิกที่การ์ดของ บช./หน่วย ใดก็ได้</b> เพื่อเปิดแผงสรุปรายการที่ส่งแล้ว/ค้างส่งทั้งหมด และกดคัดลอกข้อความทวงงานเฉพาะหน่วยนั้นส่ง LINE ทันที
+            </p>
+          </div>
+          <div class="flex items-center gap-2 no-print">
+            <span class="text-[11px] font-bold text-slate-500">มุมมองเรดาร์:</span>
+            <select id="homeRadarModeSelect" onchange="renderHomeBureauRadar()"
+              class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-navy-900 bg-white outline-none cursor-pointer">
+              <option value="ALL">รวมงานประจำ + โครงการฯ (26 เรื่อง)</option>
+              <option value="WEEKLY">เฉพาะงานประจำสัปดาห์/รายเดือน (7 ฟอร์ม)</option>
+              <option value="PROJECT_6M">เฉพาะโครงการฯ ตั้งต้น + รอบ 6 เดือน</option>
+              <option value="PROJECT_12M">เฉพาะโครงการฯ ตั้งต้น + รอบ 12 เดือน</option>
+            </select>
+          </div>
+        </div>
+        <div class="p-4 space-y-3">
+          <div id="homeBureauRadarGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+          <div id="homeSpecialUnitRadarWrap" class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-bold text-indigo-800 mr-1">หน่วยพิเศษ &amp; หน่วยฝึก (รพ.ตร./บช.ศ./รร.นรต./วพ.ตร./ศฝร.):</span>
+            <div id="homeSpecialUnitRadarGrid" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== โซน 5: 🗄️ คลังไฟล์ LINE Bot & สถิติถังโฟลเดอร์ Google Drive ==================== -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold">🗄️ สถิติคลังไฟล์ที่บอทจัดเก็บ &amp; ถังโฟลเดอร์ Google Drive</h3>
+            <p class="text-[11px] text-blue-200">
+              แสดงจำนวนไฟล์ ขนาดพื้นที่รวม แยกตามประเภทไฟล์ และจำนวนไฟล์ในแต่ละถังโฟลเดอร์ (คลิกที่ถังเพื่อเปิดดู/ลบไฟล์ในหน้า 4)
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 no-print">
+            <label class="inline-flex items-center gap-1.5 text-[11px] text-blue-100 cursor-pointer select-none bg-white/10 px-2.5 py-1 rounded-lg">
+              <input id="homeVaultShowEmptyCheckbox" type="checkbox" onchange="renderHomeFileVault()" class="rounded border-white/30" />
+              <span>แสดงถังโฟลเดอร์ที่ยังว่าง (0 ไฟล์)</span>
+            </label>
+            <button type="button" onclick="switchTab('FILES')"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 transition">
+              📂 จัดการ/ลบไฟล์ทั้งหมด &rarr;
+            </button>
+          </div>
+        </div>
+
+        <div class="p-4 space-y-4">
+          <!-- แถวสรุปคลังไฟล์ + แยกประเภทไฟล์ -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div class="lg:col-span-5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5">
+              <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p class="text-[11px] font-bold text-slate-500">ไฟล์ทั้งหมดในระบบ</p>
+                <p id="homeVaultTotalFiles" class="text-2xl font-extrabold text-navy-900 mt-0.5">0</p>
+                <p class="text-[10px] text-slate-400">รายการที่บันทึกใน Inbox</p>
+              </div>
+              <div class="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
+                <p class="text-[11px] font-bold text-navy-800">ขนาดไฟล์รวมทั้งหมด</p>
+                <p id="homeVaultTotalSize" class="text-2xl font-extrabold text-blue-700 mt-0.5">0 KB</p>
+                <p class="text-[10px] text-slate-500">พื้นที่ใช้งานใน Drive</p>
+              </div>
+              <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+                <p class="text-[11px] font-bold text-emerald-800">ดูดจากกลุ่ม LINE Bot</p>
+                <p id="homeVaultLineCount" class="text-xl font-extrabold text-emerald-700 mt-0.5">0 ไฟล์</p>
+              </div>
+              <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
+                <p class="text-[11px] font-bold text-indigo-800">อัปโหลดผ่านหน้าเว็บ</p>
+                <p id="homeVaultManualCount" class="text-xl font-extrabold text-indigo-700 mt-0.5">0 ไฟล์</p>
+              </div>
+            </div>
+
+            <!-- สัดส่วนแยกตามประเภทไฟล์ (XLSX / PDF / DOCX / JPG ฯลฯ) -->
+            <div class="lg:col-span-7 rounded-xl border border-slate-200 p-3.5 bg-white space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold text-navy-900">📊 จำแนกตามประเภทไฟล์และขนาดรวม</h4>
+                <span class="text-[10px] text-slate-400">คลิกป้ายประเภทเพื่อกรองดูไฟล์</span>
+              </div>
+              <div id="homeVaultTypeBreakdown" class="space-y-2">
+                <div class="text-xs text-slate-400 text-center py-4">ยังไม่มีไฟล์ในระบบ</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ตารางการ์ดถังโฟลเดอร์ Google Drive -->
+          <div class="space-y-2">
+            <h4 class="text-xs font-bold text-slate-700">📁 จำนวนไฟล์และขนาดแยกตามถังโฟลเดอร์ Google Drive</h4>
+            <div id="homeVaultFolderGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- หน้า 2: ติดตามงานประจำ 7 ฟอร์ม (วงรอบวันพฤหัสบดี ±3 วัน + งานจร) -->
+    <!-- ================================================================== -->
+    <section id="view-TRACKER" class="hidden space-y-4 animate-fade-in">
+      <!-- หัวข้อ + ตัวเลือกวงรอบตามวันที่อัตโนมัติ -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">ติดตามสถานะการส่งงานประจำ (7 แบบฟอร์มหลัก + งานจร)</h2>
+          <p class="text-sm text-slate-500 mt-0.5">
+            บอทอ่านวันที่จากไฟล์แล้วจัดเข้าวงรอบวันพฤหัสบดีให้อัตโนมัติ (<b>±2–3 วัน</b>) &bull; แยกออกจากเอกสารโครงการรอบ 6/12 เดือนไม่ปนกัน
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <div class="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border-2 border-navy-600/30 shadow-xs">
+            <span class="text-xs font-bold text-navy-800">📅 วงรอบวันที่:</span>
+            <select id="trackerRoundSelect" onchange="onTrackerRoundChange()"
+              class="text-xs sm:text-sm font-bold text-navy-900 bg-transparent outline-none cursor-pointer max-w-[240px]">
+            </select>
+          </div>
+          <!-- ตัวควบคุมรีเฟรชอัตโนมัติ -->
+          <div class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-xl border border-slate-300 shadow-xs"
+            title="ตั้งค่ารีเฟรชอัตโนมัติเฉพาะตอนเปิดหน้าติดตามสถานะ">
+            <span id="trackerAutoRefreshDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+            <span class="text-[11px] font-bold text-slate-600 whitespace-nowrap">รีเฟรช:</span>
+            <select id="trackerAutoRefreshSelect" onchange="onTrackerAutoRefreshChange()"
+              class="text-xs font-bold text-emerald-700 bg-transparent outline-none cursor-pointer">
+              <option value="30">ทุก 30 วิ</option>
+              <option value="60" selected>ทุก 1 นาที</option>
+              <option value="180">ทุก 3 นาที</option>
+              <option value="0">ปิด</option>
+            </select>
+            <span id="trackerLastSyncBadge" class="text-[10px] text-slate-400 border-l border-slate-200 pl-1.5 hidden sm:inline whitespace-nowrap">อัปเดต --:--</span>
+          </div>
+          <button id="trackerPinnedOnlyBtn" type="button" onclick="toggleTrackerPinnedOnly()"
+            class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-amber-900 bg-white hover:bg-amber-50 border border-amber-300 shadow-xs transition">
+            ☆ เฉพาะที่ปักหมุด
+          </button>
+          <button type="button" onclick="openUploadFileModal()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition">
+            📤 อัปโหลดเอง
+          </button>
+          <button type="button" onclick="openCustomTopicModal()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-indigo-900 bg-indigo-100 hover:bg-indigo-200 border border-indigo-300 shadow-xs transition">
+            ➕ หัวข้อพิเศษ
+          </button>
+          <button type="button" onclick="openRoundModal()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-navy-900 bg-amber-300 hover:bg-amber-400 shadow-xs transition">
+            ⚙️ วงรอบ (±วัน)
+          </button>
+          <button id="autoMatchBtn" type="button" onclick="runAutoMatchPending()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition">
+            ⚡ จับคู่วันที่
+          </button>
+          <button type="button" onclick="window.print()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-navy-700 hover:bg-navy-800 shadow-xs transition">
+            🖨️ พิมพ์
+          </button>
+        </div>
+      </div>
+
+      <!-- แถบข้อมูลช่วงวันที่ของวงรอบที่เลือก + แจ้งเตือนไฟล์รอระบุวันที่ -->
+      <div id="trackerRoundInfoBar" class="hidden bg-blue-50/80 border border-blue-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-navy-900 no-print">
+        <div id="trackerRoundInfoText" class="font-medium"></div>
+        <button id="trackerPendingDateLink" type="button" onclick="openPendingRoundFiles()"
+          class="hidden px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold transition">
+          ดูไฟล์รอระบุวันที่/วงรอบ &rarr;
+        </button>
+      </div>
+
+      <!-- การ์ด KPI 4 ใบของหน้างานประจำ -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <p id="kpiFilesLabel" class="text-xs font-medium text-slate-500">ไฟล์งานประจำในวงรอบที่เลือก</p>
+          <p id="kpiTotalFiles" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div onclick="openPendingRoundFiles()" class="cursor-pointer bg-white rounded-2xl border border-amber-300 p-4 shadow-xs bg-amber-50/40 hover:bg-amber-50 transition">
+          <p class="text-xs font-bold text-amber-800">⏳ รอระบุวันที่ / บช. / เรื่อง</p>
+          <div class="flex items-baseline justify-between mt-1">
+            <p id="kpiUnsorted" class="text-2xl sm:text-3xl font-bold text-amber-600">0</p>
+            <span class="text-[11px] font-bold text-amber-700 underline">คลิกไปจัดการ &rarr;</span>
+          </div>
+          <p id="kpiPendingSubText" class="text-[10px] text-amber-700/80 mt-0.5"></p>
+        </div>
+        <div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-xs bg-emerald-50/30">
+          <p id="kpiTopicSubLabel" class="text-xs font-medium text-emerald-700">ส่งแล้ว (ในเรื่องที่เลือกเช็ก)</p>
+          <p id="kpiTopicSubmitted" class="text-2xl sm:text-3xl font-bold text-emerald-600 mt-1">0 / 10 บช.</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-xs bg-rose-50/30">
+          <p id="kpiTopicPendLabel" class="text-xs font-medium text-rose-700">ยังไม่ส่ง (ในเรื่องที่เลือกเช็ก)</p>
+          <p id="kpiTopicPending" class="text-2xl sm:text-3xl font-bold text-rose-600 mt-1">10 บช.</p>
+        </div>
+      </div>
+
+      <!-- กล่องเช็กหน่วยที่ยังไม่ส่ง + ปุ่มคัดลอกข้อความทวงงานส่ง LINE -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-bold text-navy-900">🔎 เช็กด่วนใครยังไม่ส่ง (งานประจำ) เรื่อง:</span>
+            <select id="missingTopicSelect" onchange="renderMissingPanel()"
+              class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-bold text-navy-900 bg-slate-50 outline-none focus:ring-2 focus:ring-navy-600">
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 no-print">
+            <button type="button" onclick="copyMissingListForLine()"
+              class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+              <span>📋 ทวงงานเรื่องนี้ (LINE)</span>
+            </button>
+            <button type="button" onclick="copyAllMissingSummaryForLine()"
+              class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-navy-700 hover:bg-navy-800 text-white shadow-xs transition">
+              <span>📢 ทวงงานประจำ 7 ฟอร์ม (LINE)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+          <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-bold text-emerald-800">
+              <span>✅ ส่งไฟล์แล้ว</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800"><span id="missingSentCount">0</span> บช.</span>
+            </div>
+            <div id="missingSentChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="rounded-xl bg-rose-50/70 border border-rose-200 p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-bold text-rose-800">
+              <span>⏳ ยังไม่ส่งไฟล์</span>
+              <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800"><span id="missingPendCount">10</span> บช.</span>
+            </div>
+            <div id="missingPendChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ตาราง Matrix เช็กการส่งงานประจำ 10 บช. -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="trackerMatrixTitle" class="text-sm sm:text-base font-bold">ตารางตรวจสอบการส่งรายงานประจำ 10 กองบัญชาการ (7 ฟอร์มหลัก)</h3>
+            <p class="text-[11px] text-blue-200">
+              คลิกที่ปุ่มจำนวนไฟล์ในแต่ละช่องเพื่อเปิดดูตัวอย่างและคัดแยกได้ทันที &bull; เขียว = ตรวจรับแล้ว, ฟ้า = รอตรวจสอบ, แดง = ส่งแก้ไข
+            </p>
+          </div>
+          <span id="matrixRoundBadge" class="px-3 py-1 rounded-xl bg-white/15 text-xs font-bold text-amber-200">
+            📅 วงรอบปัจจุบัน
+          </span>
+        </div>
+
+        <div class="overflow-x-auto custom-scroll">
+          <table class="w-full text-xs border-collapse">
+            <thead id="trackerMatrixHead"></thead>
+            <tbody id="trackerMatrixBody" class="divide-y divide-slate-200"></tbody>
+            <tfoot id="trackerMatrixFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- หน้า 3: ติดตามเอกสารโครงการ ชมส. 2570 (เอกสาร 1-1 ถึง 18-5)        -->
+    <!-- ================================================================== -->
+    <section id="view-PROJECTS" class="hidden space-y-4 animate-fade-in">
+      <!-- หัวข้อ + ปุ่มสลับกลุ่มเอกสารโครงการและรอบ 6/12 เดือน -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">ติดตามเอกสารโครงการ ชมส. 2570 (เอกสาร 1-1 ถึง 18-5)</h2>
+          <p class="text-sm text-slate-500 mt-0.5">
+            เช็กครบทั้ง <b>ไฟล์ที่ส่งเข้า LINE</b> และ <b>ข้อมูลที่บันทึกลงระบบแล้ว</b> &bull; แยกชุดจัดตั้ง/อบรม และรอบ 6 เดือน / 12 เดือนชัดเจน
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 no-print">
+          <div id="projectFilterBtns" class="flex flex-wrap items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-xs">
+            <button type="button" data-pf="SETUP" onclick="setProjectTrackerFilter('SETUP')"
+              class="pf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-navy-700 text-white">
+              📋 ตั้งต้น/อบรม/ใบสมัคร (10)
+            </button>
+            <button type="button" data-pf="REPORT_6M" onclick="setProjectTrackerFilter('REPORT_6M')"
+              class="pf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-slate-100">
+              📅 รอบ 6 เดือน (9)
+            </button>
+            <button type="button" data-pf="REPORT_12M" onclick="setProjectTrackerFilter('REPORT_12M')"
+              class="pf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-slate-100">
+              🗓️ รอบ 12 เดือน (9)
+            </button>
+            <button type="button" data-pf="ALL" onclick="setProjectTrackerFilter('ALL')"
+              class="pf-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-slate-100">
+              ทั้งหมด (19)
+            </button>
+          </div>
+          <button id="projectPinnedOnlyBtn" type="button" onclick="toggleProjectPinnedOnly()"
+            class="px-3 py-2 rounded-xl text-xs font-bold text-amber-900 bg-white hover:bg-amber-50 border border-amber-300 shadow-xs transition">
+            ☆ เฉพาะที่ปักหมุด
+          </button>
+          <button type="button" onclick="window.print()"
+            class="px-3 py-2 rounded-xl text-xs font-semibold text-white bg-navy-700 hover:bg-navy-800 shadow-xs transition">
+            🖨️ พิมพ์
+          </button>
+        </div>
+      </div>
+
+      <!-- กล่องเช็กด่วนเอกสารโครงการฯ + ปุ่มทวงงาน LINE -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-bold text-navy-900">🔎 เช็กด่วนเอกสารโครงการ เรื่อง:</span>
+            <select id="projectMissingTopicSelect" onchange="renderProjectMissingPanel()"
+              class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-bold text-navy-900 bg-slate-50 outline-none focus:ring-2 focus:ring-navy-600">
+            </select>
+            <span id="projectSelectedDueBadge" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-50 text-navy-800 border border-blue-200">
+              กำหนดส่ง: -
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 no-print">
+            <button type="button" onclick="jumpToSummaryFromProjectMissing()"
+              class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">
+              📝 กรอก/ดูข้อมูลฟอร์มนี้
+            </button>
+            <button type="button" onclick="copyProjectMissingForLine()"
+              class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+              📋 ทวงงานเอกสารนี้ (LINE)
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+          <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-bold text-emerald-800">
+              <span>✅ รายงานแล้ว / ส่งไฟล์แล้ว / N/A</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800"><span id="projectMissingSentCount">0</span> หน่วย</span>
+            </div>
+            <div id="projectMissingSentChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="rounded-xl bg-rose-50/70 border border-rose-200 p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-bold text-rose-800">
+              <span>⏳ ยังไม่รายงาน</span>
+              <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800"><span id="projectMissingPendCount">0</span> หน่วย</span>
+            </div>
+            <div id="projectMissingPendChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ตาราง Matrix เอกสารโครงการ 2570 (รองรับ 10 บช. + รพ.ตร. / บช.ศ. / รร.นรต. / ศฝร.) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="projectMatrixTitle" class="text-sm sm:text-base font-bold">ตารางติดตามเอกสารโครงการ ชมส. 2570</h3>
+            <p class="text-[11px] text-blue-200">
+              คลิกช่องใดก็ได้เพื่อไปเปิดหน้ากรอกข้อมูลหรือดูไฟล์ &bull; ✅ = บันทึกแล้ว, 📄 = มีไฟล์ LINE, ⚪ N/A = ไม่มีพื้นที่/ไม่เกี่ยวข้อง
+            </p>
+          </div>
+          <span id="projectMatrixBadge" class="px-3 py-1 rounded-xl bg-white/15 text-xs font-bold text-amber-200">
+            โครงการ ชมส. 2570
+          </span>
+        </div>
+
+        <div class="overflow-x-auto custom-scroll">
+          <table class="w-full text-xs border-collapse">
+            <thead id="projectMatrixHead"></thead>
+            <tbody id="projectMatrixBody" class="divide-y divide-slate-200"></tbody>
+            <tfoot id="projectMatrixFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- หน้า 4: คัดแยกไฟล์ (ระบุ วงรอบ / วันที่ / บช.-หน่วย / เรื่อง) + พรีวิวสด -->
+    <!-- ================================================================== -->
+    <section id="view-FILES" class="hidden space-y-4 animate-fade-in">
+      <!-- หัวข้อหน้าคัดแยกไฟล์ -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">คัดแยกไฟล์รับเข้าจาก LINE และพรีวิวตาราง Excel สด</h2>
+          <p class="text-sm text-slate-500 mt-0.5">
+            รองรับครบ <b>27 แบบฟอร์ม</b> + หน่วยพิเศษ (รพ.ตร./บช.ศ./รร.นรต./ศฝร.) &bull; ดูตัวอย่างเสร็จกดปุ่ม <b>📝 ไปกรอกตัวเลขฟอร์มนี้</b> ได้ทันที
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button type="button" onclick="openUploadFileModal()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+            📤 อัปโหลดไฟล์เอง
+          </button>
+          <button type="button" onclick="openCustomTopicModal()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-100 hover:bg-indigo-200 text-indigo-900 border border-indigo-300 shadow-xs transition">
+            ➕ หัวข้อพิเศษ (งานจร)
+          </button>
+          <button type="button" onclick="openFormReferenceModal()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-300 hover:bg-amber-400 text-navy-900 shadow-xs transition">
+            📋 คู่มือเทียบหัวตาราง 27 ฟอร์ม
+          </button>
+          <button type="button" onclick="resetFileFilters()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-xs transition">
+            ↺ ล้างตัวกรอง
+          </button>
+        </div>
+      </div>
+
+      <!-- แถบตัวกรองด่วน (Quick Filter Pills) และช่องค้นหา -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3 no-print">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-qf="ALL" onclick="setFileQuickFilter('ALL')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-navy-700 text-white border-navy-700 shadow-xs">
+            ทั้งหมด
+          </button>
+          <button type="button" data-qf="GROUP_WEEKLY" onclick="setFileQuickFilter('GROUP_WEEKLY')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
+            ✅ งานประจำ (7)
+          </button>
+          <button type="button" data-qf="GROUP_PROJECT" onclick="setFileQuickFilter('GROUP_PROJECT')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
+            🗂️ โครงการ 2570 (19)
+          </button>
+          <button type="button" data-qf="PENDING_ROUND" onclick="setFileQuickFilter('PENDING_ROUND')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
+            ⏳ รอระบุวันที่/วงรอบ <span id="qfPendingRoundCount" class="font-extrabold"></span>
+          </button>
+          <button type="button" data-qf="UNSORTED" onclick="setFileQuickFilter('UNSORTED')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
+            ⚠️ ยังไม่ระบุ บช./เรื่อง
+          </button>
+          <button type="button" data-qf="รอตรวจสอบ" onclick="setFileQuickFilter('รอตรวจสอบ')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
+            🔎 รอตรวจสอบ
+          </button>
+          <button type="button" data-qf="ตรวจรับแล้ว" onclick="setFileQuickFilter('ตรวจรับแล้ว')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
+            ✅ ตรวจรับแล้ว
+          </button>
+          <button type="button" data-qf="ส่งแก้ไข" onclick="setFileQuickFilter('ส่งแก้ไข')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
+            ⚠️ ส่งแก้ไข
+          </button>
+          <button type="button" data-qf="ไม่เกี่ยวข้อง" onclick="setFileQuickFilter('ไม่เกี่ยวข้อง')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
+            ➖ ไม่เกี่ยวข้อง
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+          <div class="lg:col-span-4">
+            <input id="fileSearchInput" type="text" oninput="renderFilesList()"
+              placeholder="ค้นหาชื่อไฟล์, รหัส DOC-, ผู้ส่ง, หมายเหตุ..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+          </div>
+          <div class="lg:col-span-3">
+            <select id="fileFilterRound" onchange="renderFilesList()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+            </select>
+          </div>
+          <div class="lg:col-span-2">
+            <select id="fileFilterBureau" onchange="renderFilesList()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+            </select>
+          </div>
+          <div class="lg:col-span-3">
+            <select id="fileFilterTopic" onchange="renderFilesList()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+            </select>
+          </div>
+        </div>
+
+        <!-- แถบแจ้งสถานะเมื่อกำลังกรองดูเฉพาะถังโฟลเดอร์ Drive หรือประเภทไฟล์ที่คลิกมาจากหน้า 1 -->
+        <div id="fileActiveFolderBanner" class="hidden px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
+          <span id="fileActiveFolderName" class="font-bold">📁 กำลังกรองเฉพาะถังโฟลเดอร์: -</span>
+          <button type="button" onclick="clearFileFolderFilter()"
+            class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-300 font-bold text-[11px] transition">
+            ✕ ยกเลิกการกรองนี้
+          </button>
+        </div>
+      </div>
+
+      <!-- พื้นที่ทำงานแบบแบ่ง 2 ฝั่ง (ซ้าย: รายการไฟล์ / ขวา: พรีวิว + คัดแยก) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- ฝั่งซ้าย: รายการไฟล์ -->
+        <div class="lg:col-span-5 lg:sticky lg:top-20 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col max-h-[82vh]">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <span id="filesListCount" class="text-xs font-bold text-slate-700">รายการไฟล์ (0 ไฟล์)</span>
+            <span class="text-[11px] text-slate-400">คลิกเพื่อดูตัวอย่างไฟล์</span>
+          </div>
+          <div id="filesListContainer" class="divide-y divide-slate-100 overflow-y-auto custom-scroll flex-1"></div>
+        </div>
+
+        <!-- ฝั่งขวา: แผงคัดแยก + ตัวอย่างไฟล์สด -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+          <!-- ส่วนหัวและแผงควบคุมคัดแยก -->
+          <div class="bg-navy-900 text-white p-4 space-y-3 shrink-0">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p id="sorterMeta" class="text-[11px] text-blue-200">เลือกไฟล์จากรายการฝั่งซ้าย</p>
+                <h3 id="sorterTitle" class="text-sm sm:text-base font-bold truncate mt-0.5">ยังไม่ได้เลือกไฟล์</h3>
+              </div>
+              <div id="sorterTopActions" class="hidden shrink-0 flex flex-wrap items-center gap-1.5">
+                <button id="sorterJumpToFormBtn" type="button" onclick="jumpToSummaryFromCurrentFile()"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-xs transition"
+                  title="เปิดหน้ากรอกข้อมูลของแบบฟอร์มและหน่วยงานนี้ทันที">
+                  📝 ไปกรอกตัวเลขฟอร์มนี้ &rarr;
+                </button>
+                <button id="toggleSorterControlsBtn" type="button" onclick="toggleSorterControlsPanel()"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 text-blue-100 border border-white/15 transition">
+                  ▲ ย่อแผงคัดแยก
+                </button>
+                <a id="sorterOpenDriveBtn" href="#" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition">
+                  📂 เปิด Drive
+                </a>
+                <button id="sorterDeleteFileBtn" type="button" onclick="openDeleteFileConfirmModal()"
+                  title="ลบไฟล์นี้ออกจากระบบและย้ายลงถังขยะ Google Drive"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600/90 hover:bg-rose-500 text-white transition">
+                  🗑️ ลบไฟล์
+                </button>
+              </div>
+            </div>
+
+            <!-- แผงจิ้มเลือก วงรอบ / วันที่ในไฟล์ / บช.-หน่วยพิเศษ / เรื่อง / สถานะ -->
+            <div id="sorterControlsPanel" class="hidden pt-3 border-t border-white/15 space-y-3">
+              <!-- แถบแนะนำวันที่ที่สแกนเจอจากเนื้อหา Excel -->
+              <div id="excelDateHintBanner" class="hidden px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-300/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span id="excelDateHintText" class="text-emerald-100 font-semibold"></span>
+                <button type="button" onclick="applyDetectedExcelDate()"
+                  class="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-900 font-bold text-[11px] transition">
+                  ใช้วันที่/วงรอบนี้ทันที
+                </button>
+              </div>
+
+              <!-- แถบแนะนำเรื่อง/แบบฟอร์มอัตโนมัติ -->
+              <div id="excelTopicHintBanner" class="hidden px-3 py-2 rounded-xl bg-amber-400/20 border border-amber-300/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span id="excelTopicHintText" class="text-amber-100 font-semibold"></span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="applyDetectedExcelTopic()"
+                    class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-navy-900 font-bold text-[11px] transition">
+                    เลือกเรื่องนี้ทันที
+                  </button>
+                  <button type="button" onclick="openFormReferenceModal()"
+                    class="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-[11px] transition">
+                    เทียบ 27 ฟอร์ม
+                  </button>
+                </div>
+              </div>
+
+              <!-- แถบแนะนำกองบัญชาการ/หน่วยพิเศษ -->
+              <div id="excelBureauHintBanner" class="hidden px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-300/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span id="excelBureauHintText" class="text-sky-100 font-semibold"></span>
+                <button type="button" onclick="applyDetectedExcelBureau()"
+                  class="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-navy-900 font-bold text-[11px] transition shrink-0">
+                  เลือกหน่วยนี้ทันที
+                </button>
+              </div>
+
+              <!-- 1. เลือกวงรอบวันที่ และวันที่ในไฟล์ -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div class="sm:col-span-7">
+                  <label for="sorterRoundSelect" class="block text-[11px] text-blue-200 mb-1">1. วงรอบวันที่รายงาน:</label>
+                  <select id="sorterRoundSelect"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 outline-none">
+                  </select>
+                </div>
+                <div class="sm:col-span-5">
+                  <label for="sorterFileDateInput" class="block text-[11px] text-blue-200 mb-1">วันที่ในไฟล์ (จับคู่วงรอบอัตโนมัติ):</label>
+                  <input id="sorterFileDateInput" type="date" onchange="onSorterFileDateChange()"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 outline-none" />
+                </div>
+              </div>
+
+              <!-- 2. ปุ่มจิ้มเลือก 10 บช. และหน่วยพิเศษ ใน 1 คลิก -->
+              <div>
+                <p class="text-[11px] text-blue-200 font-semibold mb-1.5">2. จิ้มเลือกกองบัญชาการ (10 บช.) หรือหน่วยพิเศษ:</p>
+                <div id="sorterBureauButtons" class="flex flex-wrap gap-1.5"></div>
+              </div>
+
+              <!-- 3. เลือกเรื่อง + สถานะ + หมายเหตุ + ปุ่มบันทึก -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div class="sm:col-span-5">
+                  <div class="flex items-center justify-between gap-1 mb-1">
+                    <label for="sorterTopicSelect" class="block text-[11px] text-blue-200">3. เรื่อง / ประเภทรายงาน</label>
+                    <button type="button" onclick="openFormReferenceModal()"
+                      class="px-2 py-0.5 rounded-md bg-amber-400 hover:bg-amber-300 text-navy-900 text-[10px] font-extrabold shadow-xs transition">
+                      📋 เทียบ 27 ฟอร์ม
+                    </button>
+                  </div>
+                  <select id="sorterTopicSelect" onchange="renderSorterTopicHeaderPreview()"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 outline-none"></select>
+                </div>
+                <div class="sm:col-span-3">
+                  <label for="sorterStatusSelect" class="block text-[11px] text-blue-200 mb-1">4. สถานะตรวจรับ</label>
+                  <select id="sorterStatusSelect"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-900 outline-none">
+                    <option value="ตรวจรับแล้ว">✅ ตรวจรับแล้ว</option>
+                    <option value="รอตรวจสอบ">⏳ รอตรวจสอบ</option>
+                    <option value="ส่งแก้ไข">⚠️ ส่งแก้ไข</option>
+                    <option value="ไม่เกี่ยวข้อง">➖ ไม่เกี่ยวข้อง</option>
+                  </select>
+                </div>
+                <div class="sm:col-span-4">
+                  <button id="sorterSaveBtn" type="button" onclick="saveFileClassification()"
+                    class="w-full px-3 py-2 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-white shadow-sm transition disabled:opacity-60">
+                    💾 บันทึกการจัดหมวดหมู่
+                  </button>
+                </div>
+              </div>
+              <div>
+                <input id="sorterNoteInput" type="text" placeholder="หมายเหตุเพิ่มเติม (ถ้ามี เช่น ขาดภาพถ่าย 4 ภาพ, ส่งครบแล้ว)..."
+                  class="w-full px-3 py-1.5 rounded-lg text-xs bg-white/10 text-white placeholder-blue-200/70 border border-white/20 outline-none focus:bg-white/20" />
+              </div>
+            </div>
+          </div>
+
+          <!-- แถบเทียบหัวตารางมาตรฐานของเรื่องที่เลือก -->
+          <div id="sorterTopicHeaderPreview" class="hidden px-3.5 py-2.5 bg-indigo-50/95 border-b border-indigo-200 shrink-0 space-y-1.5">
+          </div>
+
+          <!-- แถบสลับชีต Excel -->
+          <div id="previewSheetBar" class="hidden px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div id="previewSheetTabs" class="flex flex-wrap items-center gap-1"></div>
+            <span id="previewSheetMeta" class="text-[11px] text-slate-500"></span>
+          </div>
+
+          <!-- พื้นที่แสดงตัวอย่างไฟล์ -->
+          <div id="sorterPreviewBody" class="h-[480px] sm:h-[560px] min-h-[400px] overflow-auto custom-scroll bg-slate-50/70 p-6 flex items-center justify-center">
+            <div class="text-center text-slate-400 space-y-2">
+              <div class="text-4xl">📄</div>
+              <p class="text-sm font-semibold text-slate-500">คลิกเลือกรายการไฟล์ฝั่งซ้ายเพื่อแสดงตัวอย่างทันที</p>
+              <p class="text-xs">รองรับตาราง Excel สด (สลับชีตได้) และ PDF/รูปภาพ</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- หน้า 5: สรุปตัวเลข & กราฟ (ครบ 27 แบบฟอร์ม จัด 4 หมวด + ปักหมุด ⭐) -->
+    <!-- ================================================================== -->
+    <section id="view-SUMMARY" class="hidden space-y-4 animate-fade-in">
+      <!-- หัวข้อ + ปุ่มเครื่องมือด้านบน -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-900">สรุปตัวเลขและแดชบอร์ดกราฟ (ครบ 27 แบบฟอร์ม)</h2>
+            <button id="summaryPinCurrentBtn" type="button" onclick="togglePinCurrentSummaryForm()"
+              class="no-print px-2.5 py-1 rounded-xl text-xs font-bold bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 shadow-xs transition"
+              title="ปักหมุด/ถอดหมุดแบบฟอร์มนี้ไว้ในรายการใช้บ่อย">
+              ☆ ปักหมุดฟอร์มนี้
+            </button>
+          </div>
+          <p class="text-sm text-slate-500 mt-0.5">
+            เลือกหมวดหรือค้นหาด่วนด้านล่าง &bull; กด <b>Enter / ↑↓</b> เลื่อนแถวเหมือน Excel &bull; วาง <b>Ctrl+V</b> ได้ทันที &bull; รองรับแยกรอบ 6/12 เดือน
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button id="toggleDashboardBtn" type="button" onclick="toggleSummaryDashboard()"
+            class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 shadow-xs transition">
+            📊 ซ่อนกราฟ/การ์ดสรุป
+          </button>
+          <button type="button" onclick="copyExecutiveSummaryForLine()"
+            class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs transition">
+            📋 สรุปรายงานส่ง LINE
+          </button>
+          <button type="button" onclick="openRevisionModal()"
+            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-xs transition">
+            📜 ประวัติค่าเดิม
+          </button>
+          <button type="button" onclick="exportSummaryCSV()"
+            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-emerald-700 border border-emerald-300 shadow-xs transition">
+            ⬇️ ส่งออก CSV
+          </button>
+          <button type="button" onclick="window.print()"
+            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-navy-800 border border-slate-300 shadow-xs transition">
+            🖨️ พิมพ์ / A4
+          </button>
+          <button id="summarySaveBtn" type="button" onclick="saveSummaryBatch()"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-60">
+            💾 บันทึกทับยอด
+          </button>
+        </div>
+      </div>
+
+      <!-- แผงเลือกแบบฟอร์ม 2 ชั้น (หมวดหมู่ + ค้นหาด่วน -> แบบฟอร์มย่อย + รอบ 6/12 เดือน) -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3 no-print">
+        <!-- ชั้นที่ 1: แถบหมวดหมู่ 4 กลุ่ม + ปักหมุด ⭐ + ช่องค้นหาฟอร์มด่วน (Quick Jump) -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100">
+          <div id="summaryGroupTabs" class="flex flex-wrap items-center gap-1.5"></div>
+
+          <div class="relative flex items-center gap-2 shrink-0">
+            <div class="relative">
+              <input id="summaryQuickJumpInput" type="text"
+                oninput="onSummaryQuickJumpInput(this.value)"
+                onkeydown="onSummaryQuickJumpKeyDown(event)"
+                onfocus="onSummaryQuickJumpInput(this.value)"
+                placeholder="🔍 ค้นหาฟอร์มด่วน (เช่น อปท, ชายแดน, 12.1)..."
+                class="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-xl w-64 bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+              <div id="summaryQuickJumpDropdown"
+                class="hidden absolute right-0 mt-1 w-80 max-h-72 overflow-y-auto custom-scroll bg-white rounded-xl border border-slate-200 shadow-xl z-40 divide-y divide-slate-100">
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <label for="summaryReportPeriod" class="text-xs font-bold text-slate-600 whitespace-nowrap">รอบ:</label>
+              <input id="summaryReportPeriod" type="text" placeholder="เช่น รอบวันที่ 17 ธ.ค. 69"
+                class="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded-xl w-40 outline-none focus:ring-2 focus:ring-navy-600" />
+            </div>
+          </div>
+        </div>
+
+        <!-- ชั้นที่ 2: ปุ่มเลือกแบบฟอร์มในหมวดที่กำลังเปิดอยู่ -->
+        <div id="summaryFormTabs" class="flex flex-wrap items-center gap-1.5"></div>
+
+        <!-- แถบสลับรอบ 6 เดือน / รอบ 12 เดือน (แสดงอัตโนมัติเฉพาะเอกสารโครงการ 9 ฟอร์มที่มีรอบ 6/12 เดือน) -->
+        <div id="summarySemiAnnualBar" class="hidden pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-blue-50/70 -mx-3.5 -mb-3.5 px-3.5 py-2.5 rounded-b-2xl text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-navy-900">📅 เลือกรอบรายงานของเอกสารนี้:</span>
+            <button id="semiPeriodBtn-6M" type="button" onclick="switchSummarySemiAnnualPeriod('6M')"
+              class="px-3 py-1.5 rounded-xl font-bold border transition bg-navy-700 text-white border-navy-700">
+              ☑ รอบ 6 เดือน (1 ต.ค.69 – 31 มี.ค.70)
+            </button>
+            <button id="semiPeriodBtn-12M" type="button" onclick="switchSummarySemiAnnualPeriod('12M')"
+              class="px-3 py-1.5 rounded-xl font-bold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+              ☐ รอบ 12 เดือน (1 ต.ค.69 – 30 ก.ย.70)
+            </button>
+          </div>
+          <span class="text-[11px] text-navy-700">
+            ข้อมูลรอบ 6 เดือน และรอบ 12 เดือนจัดเก็บแยกกันไม่เขียนทับกัน
+          </span>
+        </div>
+
+        <!-- แถบเครื่องมือเฉพาะแบบฟอร์ม 1.2 (ซ่อนไว้เมื่อใช้โหมดตารางรายบุคคลบนหน้าหลัก) -->
+        <div id="summaryForm12ToolBar" class="hidden pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs bg-indigo-50/70 -mx-3.5 -mb-3.5 px-3.5 py-2.5 rounded-b-2xl">
+          <div class="flex items-center gap-2 text-indigo-900">
+            <span class="text-base">📋</span>
+            <span><b>ฟอร์ม 1.2 (รายละเอียดรายบุคคล):</b> กรอกรายบุคคลครบทุกช่อง รองรับ <b>Ctrl+V</b> จาก Excel</span>
+          </div>
+          <button type="button" onclick="openForm12DivisionModal('บช.น.')"
+            class="px-3.5 py-1.5 rounded-xl font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition shrink-0">
+            📋 เปิดหน้าต่างกรอกบัญชีรายชื่อ
+          </button>
+        </div>
+
+        <!-- แถบดึงลิงก์ไฟล์จาก LINE สำหรับฟอร์มที่มีคอลัมน์ลิงก์ (เช่น เอกสาร 4-1, 9-1, OTHER) -->
+        <div id="summaryLinkToolBar" class="hidden pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="text-slate-600">📎 หัวข้อนี้รองรับการเก็บ <b>ลิงก์ไฟล์/โฟลเดอร์เอกสาร</b> และดึงลิงก์ไฟล์ล่าสุดที่ บช. ส่งเข้ากลุ่ม LINE มาใส่ได้ใน 1 คลิก</span>
+          <button type="button" onclick="pullAllLineLinksForCurrentForm()"
+            class="px-3 py-1.5 rounded-xl font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition">
+            ⚡ ดึงลิงก์ไฟล์ล่าสุดจาก LINE ทั้ง 10 บช.
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== โซนการ์ดสรุปข้อมูล + กราฟ ==================== -->
+      <div id="summaryDashboardSection" class="space-y-4">
+        <div id="summaryKpiCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
+
+        <div id="summaryChartsGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 chart-panel-card">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div>
+                <h4 id="chartPrimaryTitle" class="text-sm font-bold text-navy-900">กราฟเปรียบเทียบรายกองบัญชาการ</h4>
+                <p id="chartPrimarySub" class="text-[11px] text-slate-500">อัปเดตสดทันทีเมื่อพิมพ์แก้ไขตัวเลขในตาราง</p>
+              </div>
+              <span id="chartPrimaryBadge" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-navy-50 text-navy-800 shrink-0">10 บช.</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="summaryChartPrimary"></canvas>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 chart-panel-card">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div>
+                <h4 id="chartSecondaryTitle" class="text-sm font-bold text-navy-900">สัดส่วนจำแนกตามองค์ประกอบ</h4>
+                <p id="chartSecondarySub" class="text-[11px] text-slate-500">ภาพรวมทั้งสำนักงานตำรวจแห่งชาติ (ตร.)</p>
+              </div>
+              <span id="chartSecondaryBadge" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-800 shrink-0">ภาพรวม ตร.</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="summaryChartSecondary"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== ตารางกรอกและสรุปตัวเลขระดับ 10 บช. (หัวตาราง 2 ชั้น) ==================== -->
+      <div id="summaryMainTableCard" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="summaryTableTitle" class="text-sm sm:text-base font-bold">ตารางสรุป</h3>
+            <p id="summaryTableSub" class="text-[11px] text-blue-200">
+              ช่องสีฟ้า (รวมทั้งสิ้น) พิมพ์กรอกเองได้อิสระ &bull; ช่องสีเหลือง = มีการแก้ไขจากค่าเดิม (ยังไม่บันทึก)
+            </p>
+          </div>
+          <div class="flex items-center gap-2 no-print">
+            <button id="summaryAutoSumAllBtn" type="button" onclick="applyAllSuggestedTotals()"
+              class="hidden px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold transition">
+              ∑ เติมผลรวมย่อยในช่องที่ยังว่าง
+            </button>
+            <span id="summaryChangedBadge" class="hidden px-2.5 py-1 rounded-lg bg-amber-400 text-navy-900 text-xs font-extrabold"></span>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto custom-scroll">
+          <table class="summary-table text-xs">
+            <thead id="summaryTableHead"></thead>
+            <tbody id="summaryTableBody"></tbody>
+            <tfoot id="summaryTableFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- ==================== พื้นที่ตารางกรอกรายละเอียดเฉพาะฟอร์ม & ตารางเสริม ==================== -->
+      <div id="summaryExtraPanel" class="hidden space-y-4"></div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- หน้า 6: แดชบอร์ดนำเสนอผู้บริหารรวมทุกแบบฟอร์มในหน้าเดียว            -->
+    <!-- ================================================================== -->
+    <section id="view-EXECUTIVE" class="hidden space-y-5 animate-fade-in">
+
+      <!-- แถบลอยสำหรับออกจากโหมดนำเสนอเต็มจอ (แสดงเฉพาะตอนเปิด Presentation Mode) -->
+      <div id="execExitPresentBar" class="hidden items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-navy-900 text-white shadow-md no-print">
+        <div class="flex items-center gap-2 text-xs sm:text-sm font-bold">
+          <span class="px-2 py-0.5 rounded-full bg-amber-400 text-navy-900 text-[10px] font-extrabold">PRESENTATION MODE</span>
+          <span id="execPresentBannerText">โหมดนำเสนอผู้บริหาร — สำนักงานตำรวจแห่งชาติ (ตร.)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="exportExecutiveWorkbookXLSX()"
+            title="ส่งออกไฟล์ Excel (.xlsx) รวมทุกแบบฟอร์มตามตัวกรองที่เลือกอยู่"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white transition">
+            ⬇️ Excel (.xlsx)
+          </button>
+          <button type="button" onclick="window.print()"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition">
+            🖨️ พิมพ์ / PDF
+          </button>
+          <button type="button" onclick="toggleExecutivePresentationMode(false)"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-400 text-white transition">
+            ✕ ออกจากโหมดเต็มจอ (ESC)
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== โซน 1: แถบควบคุมการนำเสนอ (Presentation Control Bar) ==================== -->
+      <div class="bg-gradient-to-br from-navy-900 via-navy-800 to-indigo-950 text-white rounded-2xl p-4 sm:p-5 shadow-md space-y-3.5">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400 text-navy-900">EXECUTIVE DASHBOARD</span>
+              <span id="execScopeSummaryBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/15 text-blue-100 border border-white/15">
+                กำลังแสดง: ทั้งหมด (27 แบบฟอร์ม)
+              </span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-1.5 leading-tight">
+              แดชบอร์ดสรุปผลการปฏิบัติงาน ชมส. 2570 (จบในหน้าเดียว)
+            </h2>
+            <p id="execHeaderSubtitle" class="text-xs sm:text-sm text-blue-200 mt-0.5">
+              ภาพรวมทั้งสำนักงานตำรวจแห่งชาติ (ตร.) &bull; รอบโครงการ 6 เดือน
+            </p>
+          </div>
+
+          <!-- ปุ่มสั่งการสำหรับห้องประชุม -->
+          <div class="flex flex-wrap items-center gap-1.5 no-print">
+            <button type="button" onclick="toggleExecutivePresentationMode()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-xs transition">
+              📺 โหมดนำเสนอเต็มจอ
+            </button>
+            <button id="execExportXlsxBtn" type="button" onclick="exportExecutiveWorkbookXLSX()"
+              title="ส่งออกไฟล์ Excel (.xlsx) รวมชีตภาพรวมและชีตรายแบบฟอร์มตามตัวกรองที่เลือกอยู่"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white shadow-xs transition disabled:opacity-60">
+              ⬇️ ส่งออก Excel (.xlsx) รวมทุกฟอร์ม
+            </button>
+            <button type="button" onclick="copyExecutiveBoardSummaryForLine()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-white shadow-xs transition">
+              📋 สรุปผู้บริหารส่ง LINE
+            </button>
+            <button type="button" onclick="window.print()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 text-white border border-white/20 transition">
+              🖨️ พิมพ์ / PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- แถวตัวกรองครบ 4 มิติ: กลุ่มงาน + เฉพาะที่มีข้อมูล/ทั้งหมด + หน่วยงาน + รอบ 6/12 เดือน -->
+        <div class="pt-3 border-t border-white/15 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 no-print">
+          <!-- ซ้าย: เลือกกลุ่ม (ทั้งหมด / งานประจำ / โครงการ 2570) + เลือกเฉพาะที่มีข้อมูล -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-1 bg-navy-900/60 p-1 rounded-xl border border-white/15">
+              <button type="button" data-execscope="ALL" onclick="setExecScopeFilter('ALL')"
+                class="exec-scope-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition bg-amber-400 text-navy-900">
+                📚 ทั้งหมด (27)
+              </button>
+              <button type="button" data-execscope="WEEKLY" onclick="setExecScopeFilter('WEEKLY')"
+                class="exec-scope-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-blue-100 hover:bg-white/10">
+                ✅ เฉพาะงานประจำ (7)
+              </button>
+              <button type="button" data-execscope="PROJECT" onclick="setExecScopeFilter('PROJECT')"
+                class="exec-scope-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-blue-100 hover:bg-white/10">
+                🗂️ เฉพาะโครงการ 2570 (19)
+              </button>
+            </div>
+
+            <!-- สวิตช์สลับ: แสดงทั้งหมด vs เฉพาะที่มีข้อมูล -->
+            <div class="flex items-center gap-1 bg-navy-900/60 p-1 rounded-xl border border-white/15">
+              <button type="button" data-execdatamode="ALL" onclick="setExecDataMode('ALL')"
+                class="exec-datamode-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition bg-white text-navy-900">
+                📋 แสดงทั้งหมด
+              </button>
+              <button type="button" data-execdatamode="HAS_DATA" onclick="setExecDataMode('HAS_DATA')"
+                class="exec-datamode-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition text-blue-100 hover:bg-white/10">
+                ✨ เฉพาะที่มีข้อมูล <span id="execHasDataCountBadge" class="ml-0.5 px-1.5 py-0.2 rounded-full bg-emerald-500/30 text-emerald-200 text-[10px]">0</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ขวา: เลือกเจาะราย บช./หน่วย + สลับรอบ 6 เดือน / 12 เดือน -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 bg-white/10 px-2.5 py-1.5 rounded-xl border border-white/20">
+              <span class="text-[11px] font-bold text-blue-200 whitespace-nowrap">🏛️ หน่วย:</span>
+              <select id="execUnitSelect" onchange="onExecUnitChange(this.value)"
+                class="text-xs font-bold bg-transparent text-white outline-none cursor-pointer">
+                <option value="ALL" class="text-slate-900">ภาพรวมทั้ง ตร. (ทุกหน่วย)</option>
+              </select>
+            </div>
+
+            <div id="execPeriodToggleWrap" class="flex items-center gap-1 bg-navy-900/60 p-1 rounded-xl border border-white/15">
+              <button type="button" data-execperiod="6M" onclick="setExecPeriod('6M')"
+                class="exec-period-btn px-2.5 py-1 rounded-lg text-xs font-bold transition bg-emerald-500 text-white">
+                รอบ 6 เดือน
+              </button>
+              <button type="button" data-execperiod="12M" onclick="setExecPeriod('12M')"
+                class="exec-period-btn px-2.5 py-1 rounded-lg text-xs font-bold transition text-blue-100 hover:bg-white/10">
+                รอบ 12 เดือน
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== โซน 2: การ์ดตัวเลขไฮไลต์ผู้บริหาร (Hero KPIs 6 มิติ) ==================== -->
+      <div id="execHeroKpiGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+
+      <!-- ==================== โซน 3: แผงกราฟเชิงยุทธศาสตร์ 6 มิติ (ซ่อน/แสดงอัตโนมัติตามตัวกรอง) ==================== -->
+      <div id="execChartsGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+        <!-- กราฟที่ 1: เปรียบเทียบรายหน่วย (เลือกสลับได้ครบทุกแบบฟอร์มบนหัวกราฟ) -->
+        <div id="execChartCard-1" class="lg:col-span-6 chart-panel-card flex flex-col">
+          <div class="flex flex-wrap items-start justify-between gap-2 mb-2.5">
+            <div class="min-w-0">
+              <h4 id="execChart1Title" class="text-sm font-bold text-navy-900">1. เปรียบเทียบรายกองบัญชาการ (สลับแบบฟอร์มได้)</h4>
+              <p id="execChart1Sub" class="text-[11px] text-slate-500">เลือกแบบฟอร์มที่ต้องการเปรียบเทียบได้ทันทีจากตัวเลือกด้านขวา</p>
+            </div>
+            <select id="execChart1FormSelect" onchange="renderExecChart1()"
+              class="no-print px-2.5 py-1 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-navy-900 outline-none focus:ring-2 focus:ring-navy-600 max-w-[210px] cursor-pointer">
+            </select>
+          </div>
+          <div class="chart-canvas-wrap flex-1 min-h-[260px]">
+            <canvas id="execChart1"></canvas>
+          </div>
+        </div>
+
+        <!-- กราฟที่ 2: โครงสร้างกำลังพลจิตอาสา & เครือข่ายประชาชน -->
+        <div id="execChartCard-2" class="lg:col-span-6 chart-panel-card flex flex-col">
+          <div class="flex items-start justify-between gap-2 mb-2.5">
+            <div>
+              <h4 id="execChart2Title" class="text-sm font-bold text-navy-900">2. โครงสร้างกำลังพลจิตอาสาและเครือข่ายประชาชน</h4>
+              <p id="execChart2Sub" class="text-[11px] text-slate-500">รวมยอดตำรวจเกษียณจิตอาสา, ภาคีเครือข่ายฯ ผ่านอบรม และเครือข่าย รปภ.</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-50 text-indigo-800 shrink-0">กำลังพลเครือข่าย</span>
+          </div>
+          <div class="chart-canvas-wrap flex-1 min-h-[260px]">
+            <canvas id="execChart2"></canvas>
+          </div>
+        </div>
+
+        <!-- กราฟที่ 3: ปัญหาความต้องการของประชาชน รับแจ้ง vs แก้ไขแล้ว (งานประจำ) -->
+        <div id="execChartCard-3" class="lg:col-span-6 chart-panel-card flex flex-col">
+          <div class="flex items-start justify-between gap-2 mb-2.5">
+            <div>
+              <h4 id="execChart3Title" class="text-sm font-bold text-navy-900">3. การแก้ไขปัญหาความต้องการประชาชน (ฟอร์ม 2 &amp; ฟอร์ม 3)</h4>
+              <p id="execChart3Sub" class="text-[11px] text-slate-500">เปรียบเทียบยอดรับแจ้งกับยอดดำเนินการแก้ไขแล้วในภาพรวมและ 4 ด้านเร่งด่วน</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-800 shrink-0">งานประจำ</span>
+          </div>
+          <div class="chart-canvas-wrap flex-1 min-h-[260px]">
+            <canvas id="execChart3"></canvas>
+          </div>
+        </div>
+
+        <!-- กราฟที่ 4: บุคคลคลุ้มคลั่ง (4 ประเภท) / พื้นที่สื่อ (5 ช่องทาง) — สลับดูได้บนหัวกราฟ -->
+        <div id="execChartCard-4" class="lg:col-span-6 chart-panel-card flex flex-col">
+          <div class="flex flex-wrap items-start justify-between gap-2 mb-2.5">
+            <div>
+              <h4 id="execChart4Title" class="text-sm font-bold text-navy-900">4. สัดส่วนบุคคลคลุ้มคลั่งและพื้นที่สื่อประชาสัมพันธ์</h4>
+              <p id="execChart4Sub" class="text-[11px] text-slate-500">สลับดูสัดส่วนคนคลุ้มคลั่ง 4 ประเภท หรือ 5 ช่องทาง Social Media</p>
+            </div>
+            <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200 no-print">
+              <button type="button" data-exec4mode="MEDIA" onclick="setExecChart4Mode('MEDIA')"
+                class="exec-c4-btn px-2 py-0.5 rounded-md text-[11px] font-bold bg-navy-700 text-white transition">
+                📱 พื้นที่สื่อ (5)
+              </button>
+              <button type="button" data-exec4mode="MENTAL" onclick="setExecChart4Mode('MENTAL')"
+                class="exec-c4-btn px-2 py-0.5 rounded-md text-[11px] font-bold text-slate-600 hover:bg-white transition">
+                🚨 คลุ้มคลั่ง (4)
+              </button>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap flex-1 min-h-[260px]">
+            <canvas id="execChart4"></canvas>
+          </div>
+        </div>
+
+        <!-- กราฟที่ 5: งบประมาณสนับสนุนตามระเบียบ ก.ต.ช. ขอรับ vs ได้รับ (โครงการ 2570) -->
+        <div id="execChartCard-5" class="lg:col-span-6 chart-panel-card flex flex-col">
+          <div class="flex items-start justify-between gap-2 mb-2.5">
+            <div>
+              <h4 id="execChart5Title" class="text-sm font-bold text-navy-900">5. การระดมทรัพยากรตามระเบียบ ก.ต.ช. (เอกสาร 12.1–12.3)</h4>
+              <p id="execChart5Sub" class="text-[11px] text-slate-500">เปรียบเทียบงบประมาณขอรับ vs ได้รับการสนับสนุน แยก อปท. / ภาคเอกชน / ชุมชน (บาท)</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-900 shrink-0">โครงการ 2570</span>
+          </div>
+          <div class="chart-canvas-wrap flex-1 min-h-[260px]">
+            <canvas id="execChart5"></canvas>
+          </div>
+        </div>
+
+        <!-- กราฟที่ 6: ร้อยละความคืบหน้าตัวชี้วัดโครงการ ชมส. 2570 -->
+        <div id="execChartCard-6" class="lg:col-span-6 chart-panel-card flex flex-col">
+          <div class="flex items-start justify-between gap-2 mb-2.5">
+            <div>
+              <h4 id="execChart6Title" class="text-sm font-bold text-navy-900">6. ร้อยละความคืบหน้าโครงการ ชมส. 2570 (ตัวชี้วัดสำคัญ)</h4>
+              <p id="execChart6Sub" class="text-[11px] text-slate-500">คำสั่ง ตร.ตำบล / คณะทำงานฯ / คัดเลือก ตร.เกษียณ / CRIMES / ตรวจเยี่ยม / MOU อปท.</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-teal-100 text-teal-900 shrink-0">ความคืบหน้า (%)</span>
+          </div>
+          <div class="chart-canvas-wrap flex-1 min-h-[260px]">
+            <canvas id="execChart6"></canvas>
+          </div>
+        </div>
+
+        <!-- กล่องแจ้งเตือนเมื่อเปิดโหมด "เฉพาะที่มีข้อมูล" แล้วไม่มีกราฟที่มีข้อมูล -->
+        <div id="execChartsEmptyNotice" class="hidden lg:col-span-12 bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500 space-y-1.5">
+          <div class="text-3xl">📭</div>
+          <p class="font-bold text-slate-700">ยังไม่มีข้อมูลตัวเลขสำหรับสร้างกราฟในกลุ่ม/หน่วยที่เลือก</p>
+          <p>ลองกดปุ่ม <b>📋 แสดงทั้งหมด</b> หรือเลือกหน่วย <b>ภาพรวมทั้ง ตร.</b> ด้านบนเพื่อดูโครงสร้างรายงานทั้งหมด</p>
+        </div>
+      </div>
+
+      <!-- ==================== โซน 4: ตารางสรุปตัวเลขครบทุกแบบฟอร์มในหน้าเดียว (Master Scorecard) ==================== -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="execScorecardTitle" class="text-sm sm:text-base font-bold">📋 ตารางสรุปตัวเลขรวมทุกแบบฟอร์ม (Master Scorecard)</h3>
+            <p id="execScorecardSub" class="text-[11px] text-blue-200">
+              แสดงยอดรวม ตัวชี้วัดสำคัญ หน่วยยอดสูงสุด และความครบถ้วนของแต่ละแบบฟอร์ม &bull; คลิก "เจาะลึก" เพื่อเปิดกราฟและตารางเต็ม
+            </p>
+          </div>
+          <div class="flex items-center gap-2 no-print">
+            <input id="execScorecardSearch" type="text" oninput="renderExecScorecard()"
+              placeholder="🔍 ค้นหาชื่อแบบฟอร์มในตาราง..."
+              class="px-3 py-1.5 rounded-xl text-xs bg-white/15 text-white placeholder-blue-200 border border-white/20 outline-none focus:bg-white focus:text-slate-900 w-48 sm:w-56 transition" />
+            <span id="execScorecardCountBadge" class="px-2.5 py-1 rounded-xl bg-amber-400 text-navy-900 text-xs font-extrabold whitespace-nowrap">
+              0 ฟอร์ม
+            </span>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto custom-scroll">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-300">
+                <th class="px-3 py-2.5 text-center w-12">ลำดับ</th>
+                <th class="px-3 py-2.5 text-left min-w-[215px]">แบบฟอร์ม / เอกสาร</th>
+                <th class="px-2.5 py-2.5 text-center min-w-[100px]">หมวดหมู่</th>
+                <th class="px-3 py-2.5 text-right min-w-[130px]">ยอดตัวชี้วัดหลัก</th>
+                <th class="px-3 py-2.5 text-left min-w-[230px]">รายละเอียดตัวชี้วัดสำคัญ</th>
+                <th class="px-3 py-2.5 text-center min-w-[115px]">หน่วยยอดสูงสุด 🏆</th>
+                <th class="px-2.5 py-2.5 text-center min-w-[95px]">ความครบถ้วน</th>
+                <th class="px-3 py-2.5 text-right min-w-[90px] no-print">เจาะลึก</th>
+              </tr>
+            </thead>
+            <tbody id="execScorecardBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== Modal 1: กรอกแบบฟอร์ม 1.2 บัญชีรายชื่อตำรวจเกษียณจิตอาสา (สำรอง) ==================== -->
+  <div id="form12DivisionModal" class="fixed inset-0 z-50 hidden items-center justify-center p-2 sm:p-4 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-[1320px] w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-bold">📋 แบบฟอร์ม 1.2 บัญชีรายชื่อตำรวจเกษียณจิตอาสา ประจำปีงบประมาณ พ.ศ. ๒๕๗๐</h3>
+          <p class="text-xs text-blue-200 mt-0.5">
+            กรอกรายละเอียดรายบุคคลตามแบบฟอร์มมาตรฐาน &bull; รองรับการคัดลอกตารางจาก Excel แล้วกด <b>Ctrl+V</b> วางลงช่องแรกได้ทันที
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-blue-200 font-semibold">บช./ภ.:</span>
+          <select id="f12DivBureauSelect" onchange="onForm12ModalBureauChange()"
+            class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-400 text-navy-900 outline-none cursor-pointer">
+          </select>
+          <button type="button" onclick="closeForm12DivisionModal()"
+            class="p-1.5 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
+        </div>
+      </div>
+
+      <div class="px-5 py-2.5 bg-indigo-50 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-4">
+          <span>สังกัด: <b id="f12ModalBureauLabel" class="text-navy-900 text-sm">-</b></span>
+          <span>จำนวน บก./ภ.จว. ที่มีรายชื่อ: <b id="f12ModalFilledCount" class="text-indigo-700">0</b> หน่วย</span>
+          <span>รวมรายชื่อทั้งสิ้น: <b id="f12ModalTotalPersons" class="text-emerald-700 text-base">0</b> คน</span>
+        </div>
+        <button type="button" onclick="addCustomForm12DivisionRow()"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold bg-navy-700 hover:bg-navy-800 text-white shadow-xs transition">
+          + เพิ่มแถวรายชื่อ
+        </button>
+      </div>
+
+      <div class="p-3 sm:p-4 overflow-y-auto custom-scroll flex-1 bg-slate-50">
+        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto custom-scroll">
+          <table class="w-full text-xs border-collapse">
+            <thead>
+              <tr class="bg-navy-800 text-white">
+                <th rowspan="2" class="px-2 py-2.5 text-center border border-white/15 w-11">ลำดับ</th>
+                <th rowspan="2" class="px-2.5 py-2.5 text-left border border-white/15 min-w-[140px]">บก./ภ.จว.</th>
+                <th rowspan="2" class="px-2.5 py-2.5 text-left border border-white/15 min-w-[130px]">สน./สภ.</th>
+                <th rowspan="2" class="px-2.5 py-2.5 text-left border border-white/15 min-w-[95px]">ยศ</th>
+                <th rowspan="2" class="px-2.5 py-2.5 text-left border border-white/15 min-w-[165px]">ชื่อ-สกุล</th>
+                <th rowspan="2" class="px-2.5 py-2.5 text-left border border-white/15 min-w-[125px]">หมายเลขโทรศัพท์</th>
+                <th colspan="3" class="px-2.5 py-2 text-center border border-white/15 bg-navy-700">ที่อยู่</th>
+                <th rowspan="2" class="px-2.5 py-2.5 text-left border border-white/15 min-w-[145px]">หมายเหตุ</th>
+                <th rowspan="2" class="px-2.5 py-2.5 text-center border border-white/15 w-10">ลบ</th>
+              </tr>
+              <tr class="bg-navy-600 text-blue-50 text-[11px]">
+                <th class="px-2 py-1.5 text-center border border-white/15 min-w-[105px]">ตำบล</th>
+                <th class="px-2 py-1.5 text-center border border-white/15 min-w-[105px]">อำเภอ</th>
+                <th class="px-2 py-1.5 text-center border border-white/15 min-w-[110px]">จังหวัด</th>
+              </tr>
+            </thead>
+            <tbody id="f12DivTableBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+          <datalist id="f12ModalDivDatalist"></datalist>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+          <input id="f12SyncToBureauTotal" type="checkbox" checked
+            class="w-4 h-4 rounded border-slate-300 text-navy-700 focus:ring-navy-600" />
+          <span>อัปเดตจำนวนรายชื่อทั้งหมดขึ้นไปที่ช่อง "รวมทั้งสิ้น (คน)" ในตารางภาพรวม บช. อัตโนมัติ</span>
+        </label>
+        <div class="flex items-center justify-end gap-2 shrink-0">
+          <button type="button" onclick="closeForm12DivisionModal()"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            ยกเลิก
+          </button>
+          <button id="f12DivSaveBtn" type="button" onclick="saveForm12DivisionsUI()"
+            class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-60">
+            💾 บันทึกบัญชีรายชื่อ (รายบุคคล)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 2: ประวัติค่าเดิมย้อนหลัง ==================== -->
+  <div id="revisionModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">📜 ประวัติการอัปเดตตัวเลขระดับ บช. (ย้อนหลัง)</h3>
+          <p id="revisionModalSub" class="text-xs text-blue-200 mt-0.5">เก็บหลักฐานค่าเดิมก่อนบันทึกทับทุกครั้ง</p>
+        </div>
+        <button type="button" onclick="closeRevisionModal()" class="p-1.5 rounded-lg hover:bg-white/15 text-lg leading-none">&times;</button>
+      </div>
+      <div id="revisionModalBody" class="p-4 overflow-y-auto custom-scroll space-y-2.5 bg-slate-50 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 3: จัดการวันที่วงรอบอัตโนมัติ (±2–3 วัน) ==================== -->
+  <div id="roundModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[86vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">📅 ตั้งค่าวันที่วงรอบอัตโนมัติ (±2–3 วัน)</h3>
+          <p class="text-xs text-blue-200 mt-0.5">บอทจะอ่านวันที่จากไฟล์แล้วจัดเข้าวงรอบที่ตรงกันให้อัตโนมัติ</p>
+        </div>
+        <button type="button" onclick="closeRoundModal()" class="p-1.5 rounded-lg hover:bg-white/15 text-lg leading-none">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto custom-scroll space-y-5 bg-slate-50 flex-1">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="text-sm font-bold text-emerald-900">⚡ สร้างวงรอบทุกวันพฤหัสบดีอัตโนมัติ (แนะนำ)</h4>
+            <p class="text-xs text-emerald-700 mt-0.5">สร้างล่วงหน้า 4 สัปดาห์ทีเดียว บอทจะเก็บไฟล์เข้าแต่ละสัปดาห์ให้อัตโนมัติ (±3 วัน)</p>
+          </div>
+          <button id="genThursdayBtn" type="button" onclick="generateThursdayRoundsUI()"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs shrink-0 transition">
+            สร้าง 4 สัปดาห์ทันที
+          </button>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+          <h4 class="text-sm font-bold text-navy-900">➕ เพิ่มวันที่วงรอบใหม่</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-4">
+              <label for="newRoundDate" class="block text-[11px] font-bold text-slate-600 mb-1">วันที่วงรอบ (เป้าหมาย)</label>
+              <input id="newRoundDate" type="date" onchange="autoFillNewRoundName()"
+                class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-navy-600" />
+            </div>
+            <div class="sm:col-span-3">
+              <label for="newRoundTolerance" class="block text-[11px] font-bold text-slate-600 mb-1">ระยะเผื่ออัตโนมัติ</label>
+              <select id="newRoundTolerance"
+                class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white outline-none">
+                <option value="3">± 3 วัน (แนะนำ)</option>
+                <option value="2">± 2 วัน</option>
+                <option value="1">± 1 วัน</option>
+                <option value="0">ตรงวันเป๊ะ</option>
+              </select>
+            </div>
+            <div class="sm:col-span-5">
+              <label for="newRoundName" class="block text-[11px] font-bold text-slate-600 mb-1">ชื่อวงรอบ (แก้ได้)</label>
+              <input id="newRoundName" type="text" placeholder="เช่น รอบวันที่ 17 ธ.ค. 69"
+                class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-navy-600" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="text-[11px] text-slate-500">* เมื่อเพิ่มรอบใหม่ ระบบจะดึงไฟล์รอที่มีวันที่ตรงเข้าวงรอบนี้ให้ทันที</span>
+            <button id="createRoundBtn" type="button" onclick="createNewRoundUI()"
+              class="px-4 py-2 rounded-xl text-xs font-bold bg-navy-700 hover:bg-navy-800 text-white shadow-xs transition">
+              + เพิ่มวงรอบนี้
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold text-slate-600">รายการวงรอบทั้งหมดที่มีในระบบ</h4>
+          <div id="roundsModalList" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 4: คู่มือเทียบหัวตารางมาตรฐานทั้ง 27 แบบฟอร์ม ==================== -->
+  <div id="formReferenceModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/70">
+    <div class="bg-white rounded-2xl max-w-5xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 class="text-base font-bold">📋 เทียบหัวตารางมาตรฐานครบทั้ง 27 แบบฟอร์ม (เพื่อแยกประเภทไฟล์ให้ตรง)</h3>
+          <p class="text-xs text-blue-200 mt-0.5">ดูหัวตารางจากไฟล์ที่เปิดอยู่ด้านบน เทียบกับแบบฟอร์มมาตรฐานด้านล่าง แล้วคลิกเลือกเรื่องได้ทันที</p>
+        </div>
+        <button type="button" onclick="closeFormReferenceModal()"
+          class="p-1.5 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
+      </div>
+
+      <div id="formRefCurrentFileStrip" class="px-5 py-3 bg-amber-50 border-b border-amber-200 shrink-0 space-y-1.5">
+      </div>
+
+      <div id="formReferenceList" class="p-4 overflow-y-auto custom-scroll space-y-3 bg-slate-100 flex-1">
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 5: ยืนยันก่อนสลับหน้า/แบบฟอร์มเมื่อมีการแก้ไขค้างอยู่ ==================== -->
+  <div id="unsavedConfirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-fade-in">
+      <div class="bg-amber-500 text-white px-5 py-3.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">⚠️</span>
+          <h3 class="text-base font-bold">ยังไม่ได้บันทึกข้อมูลที่แก้ไข</h3>
+        </div>
+        <button type="button" onclick="closeUnsavedConfirmModal()"
+          class="p-1 rounded-lg hover:bg-white/20 text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-2.5 text-sm text-slate-700">
+        <p id="unsavedConfirmMessage" class="font-semibold text-slate-900">
+          คุณมีการแก้ไขข้อมูลในหน้านี้ที่ยังไม่ได้กดบันทึก ต้องการดำเนินการอย่างไร?
+        </p>
+        <p class="text-xs text-slate-500">
+          หากกด <b>"ไม่บันทึกและเปลี่ยนหน้า"</b> ข้อมูลที่เพิ่งพิมพ์แก้ไขไว้จะถูกยกเลิกและย้อนกลับเป็นค่าเดิมล่าสุด
+        </p>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
+        <button type="button" onclick="closeUnsavedConfirmModal()"
+          class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition">
+          อยู่หน้าเดิมต่อ
+        </button>
+        <button type="button" onclick="confirmUnsavedAction('DISCARD')"
+          class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 transition">
+          ไม่บันทึกและเปลี่ยนหน้า
+        </button>
+        <button id="unsavedSaveProceedBtn" type="button" onclick="confirmUnsavedAction('SAVE')"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+          💾 บันทึกก่อนแล้วเปลี่ยนหน้า
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 6: อัปโหลดไฟล์รายงานด้วยตนเอง ==================== -->
+  <div id="uploadFileModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 class="text-base font-bold">📤 อัปโหลดไฟล์รายงานด้วยตนเอง (เก็บลง Drive &amp; ชีตเดียวกับ LINE Bot)</h3>
+          <p class="text-xs text-blue-200 mt-0.5">
+            รองรับไฟล์ Excel, PDF, Word และรูปภาพ (สูงสุด 15 MB/ไฟล์) &bull; เดา บช./หน่วยพิเศษ/เรื่อง (27 ฟอร์ม)/วันที่อัตโนมัติ
+          </p>
+        </div>
+        <button type="button" onclick="closeUploadFileModal()"
+          class="p-1.5 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll space-y-4 bg-slate-50 flex-1">
+        <div id="uploadDropZone"
+          onclick="document.getElementById('uploadFileInput').click()"
+          ondragover="onUploadDragOver(event)"
+          ondragleave="onUploadDragLeave(event)"
+          ondrop="onUploadDrop(event)"
+          class="cursor-pointer rounded-2xl border-2 border-dashed border-navy-600/40 bg-white hover:bg-blue-50/60 hover:border-navy-600 transition p-6 text-center space-y-2">
+          <div class="text-3xl">📁</div>
+          <p class="text-sm font-bold text-navy-900">คลิกเลือกไฟล์จากเครื่อง หรือลากไฟล์มาวางในกรอบนี้</p>
+          <p class="text-xs text-slate-500">เลือกได้ทีละ 1 ไฟล์ หรือหลายไฟล์พร้อมกัน &bull; ขนาดไม่เกิน 15 MB ต่อไฟล์</p>
+          <input id="uploadFileInput" type="file" multiple
+            accept=".xlsx,.xls,.xlsm,.csv,.pdf,.doc,.docx,.png,.jpg,.jpeg"
+            onchange="onUploadFileInputChange(event)" class="hidden" />
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-xs font-bold text-navy-900">⚙️ ค่าเริ่มต้นหมวดหมู่ (ใช้กรณีชื่อไฟล์ไม่ได้ระบุ หรือต้องการตั้งค่าร่วมกันทุกไฟล์)</h4>
+            <button type="button" onclick="applyUploadDefaultsToAll()"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition">
+              ⚡ นำค่านี้ไปใช้กับทุกไฟล์ในคิว
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+            <div>
+              <label for="uploadDefaultRound" class="block text-[11px] font-bold text-slate-600 mb-1">วงรอบวันที่รายงาน</label>
+              <select id="uploadDefaultRound"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+              </select>
+            </div>
+            <div>
+              <label for="uploadDefaultBureau" class="block text-[11px] font-bold text-slate-600 mb-1">กองบัญชาการ / หน่วย</label>
+              <select id="uploadDefaultBureau"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+              </select>
+            </div>
+            <div>
+              <label for="uploadDefaultTopic" class="block text-[11px] font-bold text-slate-600 mb-1">เรื่อง / แบบฟอร์ม</label>
+              <select id="uploadDefaultTopic"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+              </select>
+            </div>
+            <div>
+              <label for="uploadDefaultStatus" class="block text-[11px] font-bold text-slate-600 mb-1">สถานะตรวจรับทันที</label>
+              <select id="uploadDefaultStatus"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 font-bold text-emerald-900 bg-emerald-50/50 outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="ตรวจรับแล้ว" selected>✅ ตรวจรับแล้ว</option>
+                <option value="รอตรวจสอบ">⏳ รอตรวจสอบ</option>
+                <option value="ส่งแก้ไข">⚠️ ส่งแก้ไข</option>
+              </select>
+            </div>
+            <div>
+              <label for="uploadDefaultSender" class="block text-[11px] font-bold text-slate-600 mb-1">ผู้ส่ง / แหล่งที่มา</label>
+              <input id="uploadDefaultSender" type="text" value="อัปโหลดโดยเจ้าหน้าที่"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-medium text-slate-800 outline-none focus:ring-2 focus:ring-navy-600" />
+            </div>
+            <div>
+              <label for="uploadDefaultNote" class="block text-[11px] font-bold text-slate-600 mb-1">หมายเหตุเพิ่มเติม (ถ้ามี)</label>
+              <input id="uploadDefaultNote" type="text" placeholder="เช่น ส่งทางอีเมล / ฉบับแก้ไข"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-medium text-slate-800 outline-none focus:ring-2 focus:ring-navy-600" />
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2">
+            <span id="uploadQueueCount" class="text-xs font-bold text-slate-700">รายการไฟล์รออัปโหลด (0 ไฟล์)</span>
+            <button type="button" onclick="clearUploadQueue()"
+              class="text-[11px] font-bold text-rose-600 hover:text-rose-700 hover:underline">
+              ล้างคิวทั้งหมด
+            </button>
+          </div>
+          <div id="uploadQueueList" class="divide-y divide-slate-200 max-h-[260px] overflow-y-auto custom-scroll">
+            <div class="p-6 text-center text-xs text-slate-400">ยังไม่ได้เลือกไฟล์ กรุณาคลิกเลือกไฟล์หรือลากมาวางด้านบน</div>
+          </div>
+        </div>
+
+        <div id="uploadProgressWrap" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-xs font-bold text-navy-900">
+            <span id="uploadProgressText">กำลังเตรียมอัปโหลด...</span>
+            <span id="uploadProgressPct">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-blue-100 rounded-full overflow-hidden">
+            <div id="uploadProgressBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <span class="text-[11px] text-slate-500">* ไฟล์จะถูกบันทึกใน Google Drive ตามโฟลเดอร์เรื่อง และตรวจจับไฟล์ซ้ำให้อัตโนมัติ</span>
+        <div class="flex items-center gap-2">
+          <button id="uploadCancelBtn" type="button" onclick="closeUploadFileModal()"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            ปิดหน้าต่าง
+          </button>
+          <button id="uploadStartBtn" type="button" onclick="startManualFilesUpload()" disabled
+            class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-50">
+            📤 เริ่มอัปโหลดไฟล์
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 7: จัดการหัวข้อพิเศษ / งานจรนอกแบบฟอร์ม ==================== -->
+  <div id="customTopicModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 class="text-base font-bold">➕ จัดการหัวข้อพิเศษ / งานจรนอกแบบฟอร์ม</h3>
+          <p class="text-xs text-blue-200 mt-0.5">
+            สร้างหัวข้อเฉพาะกิจพร้อมโฟลเดอร์ Google Drive อัตโนมัติ ให้ LINE Bot เดาชื่อไฟล์และตามเช็กครบทั้ง 10 บช. ได้ทันที
+          </p>
+        </div>
+        <button type="button" onclick="closeCustomTopicModal()"
+          class="p-1.5 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll space-y-5 bg-slate-50 flex-1">
+        <div class="bg-white rounded-xl border border-indigo-200 p-4 space-y-3 shadow-xs">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-sm font-bold text-navy-900">✨ เพิ่มหัวข้อพิเศษใหม่</h4>
+            <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">สร้างโฟลเดอร์ Drive อัตโนมัติ</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
+            <div class="sm:col-span-7">
+              <label for="customTopicLabel" class="block text-[11px] font-bold text-slate-600 mb-1">ชื่อหัวข้อพิเศษ / ชื่อโครงการ *</label>
+              <input id="customTopicLabel" type="text" oninput="autoFillCustomTopicShort()"
+                placeholder="เช่น รายงานช่วงเทศกาลสงกรานต์ 2570"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="sm:col-span-5">
+              <label for="customTopicShort" class="block text-[11px] font-bold text-slate-600 mb-1">ชื่อย่อแสดงในหัวตาราง</label>
+              <input id="customTopicShort" type="text" maxlength="22" placeholder="เช่น สงกรานต์ 70"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+
+            <div class="sm:col-span-12">
+              <label for="customTopicKeywords" class="block text-[11px] font-bold text-slate-600 mb-1">
+                คำสำคัญให้ LINE Bot เดาชื่อไฟล์อัตโนมัติ (คั่นด้วยเครื่องหมายจุลภาค , )
+              </label>
+              <input id="customTopicKeywords" type="text"
+                placeholder="เช่น สงกรานต์, 7 วันอันตราย, เทศกาล"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+
+            <div class="sm:col-span-12">
+              <label for="customTopicNote" class="block text-[11px] font-bold text-slate-600 mb-1">หมายเหตุ / เลขที่หนังสือสั่งการ (ถ้ามี)</label>
+              <input id="customTopicNote" type="text" placeholder="เช่น ตามหนังสือ ตร. ด่วนที่สุด ที่ 0007.24/..."
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+            <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+              <input id="customTopicShowInMatrix" type="checkbox" checked
+                class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <span>แสดงเป็นคอลัมน์ติดตาม 10 บช. ในหน้างานประจำ</span>
+            </label>
+            <button id="createCustomTopicBtn" type="button" onclick="createCustomTopicUI()"
+              class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition shrink-0 disabled:opacity-60">
+              ➕ สร้างหัวข้อพิเศษนี้
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-xs font-bold text-slate-700">
+              รายการหัวข้อพิเศษทั้งหมดในระบบ <span id="customTopicCountBadge" class="ml-1 px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">0 หัวข้อ</span>
+            </h4>
+          </div>
+          <div id="customTopicsModalList" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-end shrink-0">
+        <button type="button" onclick="closeCustomTopicModal()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          ปิดหน้าต่าง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 8: แก้ไขวันกำหนดส่งและระยะแจ้งเตือนล่วงหน้า ==================== -->
+  <div id="scheduleEditModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-3.5 flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold">✏️ ตั้งค่าวันกำหนดส่งและแจ้งเตือน</h3>
+          <p id="scheduleEditFormLabel" class="text-xs text-blue-200 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="closeScheduleEditModal()"
+          class="p-1 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs bg-slate-50">
+        <input id="scheduleEditFormKey" type="hidden" />
+        <input id="scheduleEditType" type="hidden" />
+
+        <div id="scheduleEditWeeklyNotice" class="hidden p-3 rounded-xl bg-blue-50 border border-blue-200 text-navy-900">
+          ℹ️ แบบฟอร์มนี้เป็น <b>รายงานประจำสัปดาห์</b> ระบบจะอ้างอิงวันครบกำหนดจาก <b>วงรอบวันพฤหัสบดี</b> โดยอัตโนมัติ (สามารถปรับจำนวนวันแจ้งเตือนล่วงหน้าและหมายเหตุได้ด้านล่าง)
+        </div>
+
+        <div id="scheduleEditMonthlyWrap" class="hidden space-y-2">
+          <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-950">
+            🔁 แบบฟอร์มนี้เป็น <b>รายงานประจำเดือน</b> ตามหนังสือ ผอ. ที่ 0007.24/2097 ระบบจะคำนวณวันครบกำหนดทุกเดือนให้อัตโนมัติ (เช่น เอกสาร 7 ทุกวันที่ 10 / เอกสาร 3 พื้นที่สื่อ ทุกวันที่ 15)
+          </div>
+          <div>
+            <label for="scheduleEditDayOfMonth" class="block text-[11px] font-bold text-slate-600 mb-1">กำหนดส่งทุกวันที่เท่าใดของเดือน (1 – 31)</label>
+            <input id="scheduleEditDayOfMonth" type="number" min="1" max="31" value="15"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:ring-2 focus:ring-navy-600" />
+          </div>
+        </div>
+
+        <div id="scheduleEditSingleDateWrap">
+          <label for="scheduleEditDueDate" class="block text-[11px] font-bold text-slate-600 mb-1">วันกำหนดส่ง (เป้าหมาย)</label>
+          <input id="scheduleEditDueDate" type="date"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:ring-2 focus:ring-navy-600" />
+        </div>
+
+        <div id="scheduleEditSemiDateWrap" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="scheduleEditDueDate6M" class="block text-[11px] font-bold text-slate-600 mb-1">กำหนดส่ง รอบ 6 เดือน</label>
+            <input id="scheduleEditDueDate6M" type="date"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:ring-2 focus:ring-navy-600" />
+          </div>
+          <div>
+            <label for="scheduleEditDueDate12M" class="block text-[11px] font-bold text-slate-600 mb-1">กำหนดส่ง รอบ 12 เดือน</label>
+            <input id="scheduleEditDueDate12M" type="date"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:ring-2 focus:ring-navy-600" />
+          </div>
+        </div>
+
+        <div>
+          <label for="scheduleEditWarnDays" class="block text-[11px] font-bold text-slate-600 mb-1">แจ้งเตือนล่วงหน้า (วันก่อนถึงกำหนดส่ง)</label>
+          <input id="scheduleEditWarnDays" type="number" min="0" max="90" value="14"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:ring-2 focus:ring-navy-600" />
+        </div>
+
+        <div>
+          <label for="scheduleEditNote" class="block text-[11px] font-bold text-slate-600 mb-1">หมายเหตุ / อ้างอิงหนังสือสั่งการ</label>
+          <input id="scheduleEditNote" type="text" placeholder="เช่น ขยายเวลาส่งตามหนังสือ ตร. ที่..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium text-slate-800 outline-none focus:ring-2 focus:ring-navy-600" />
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-white border-t border-slate-200 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeScheduleEditModal()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          ยกเลิก
+        </button>
+        <button id="scheduleEditSaveBtn" type="button" onclick="saveScheduleEditUI()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-60">
+          💾 บันทึกกำหนดส่ง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 9: แผงควบคุมเจาะลึกราย บช./หน่วย (Bureau Inspector) ==================== -->
+  <div id="bureauInspectorModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[88vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 id="inspectorUnitTitle" class="text-base sm:text-lg font-extrabold">🏛️ แผงสรุปสถานะรายหน่วย</h3>
+          <p id="inspectorUnitSub" class="text-xs text-blue-200 mt-0.5">-</p>
+        </div>
+        <button type="button" onclick="closeBureauInspectorModal()"
+          class="p-1.5 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
+      </div>
+
+      <div id="inspectorUnitBody" class="p-4 sm:p-5 overflow-y-auto custom-scroll space-y-4 bg-slate-50 flex-1"></div>
+
+      <div class="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <button type="button" onclick="openInspectorUnitFiles()"
+          class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-navy-900 transition">
+          📂 เปิดดูไฟล์ทั้งหมดของหน่วยนี้
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="copyBureauSpecificReminderForLine()"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+            📋 คัดลอกข้อความทวงงานเฉพาะหน่วยนี้ (LINE)
+          </button>
+          <button type="button" onclick="closeBureauInspectorModal()"
+            class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            ปิด
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 10: ปรับกำหนดส่งยกชุด (Batch Schedule Control) ==================== -->
+  <div id="batchScheduleModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-3.5 flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold">📅 ปรับกำหนดส่งยกชุด (Batch Schedule)</h3>
+          <p class="text-xs text-blue-200 mt-0.5">เลื่อนวันกำหนดส่งหรือปรับวันแจ้งเตือนล่วงหน้าพร้อมกันทั้งกลุ่มในครั้งเดียว</p>
+        </div>
+        <button type="button" onclick="closeBatchScheduleModal()"
+          class="p-1 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-xs bg-slate-50">
+        <!-- ปุ่มซิงก์ตารางกำหนดส่งใน Google Sheets ให้ตรงตามหนังสือ ผอ. 0007.24/2097 ใน 1 คลิก -->
+        <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="text-navy-900">
+            <p class="font-bold">📘 ซิงก์วันกำหนดส่งให้ตรงหนังสือ ผอ. ที่ 0007.24/2097</p>
+            <p class="text-[11px] text-slate-600">อัปเดตครบทั้ง 27 ฟอร์ม (รวมรายเดือนวันที่ 10, 15 และรอบ 6/12 ด. เม.ย./ต.ค.)</p>
+          </div>
+          <button id="resetSched2097Btn" type="button" onclick="resetFormSchedulesTo2097UI()"
+            class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-navy-700 hover:bg-navy-800 text-white shrink-0 transition disabled:opacity-60">
+            🔄 ซิงก์ตามหนังสือ 2097
+          </button>
+        </div>
+
+        <div>
+          <label for="batchSchedGroup" class="block text-[11px] font-bold text-slate-600 mb-1">1. เลือกกลุ่มแบบฟอร์มที่ต้องการปรับ</label>
+          <select id="batchSchedGroup" onchange="onBatchScheduleGroupChange()"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-navy-900 outline-none focus:ring-2 focus:ring-navy-600">
+            <option value="SEMI_6M">📅 เอกสารโครงการฯ รอบ 6 เดือน ทั้ง 9 แบบฟอร์ม (เอกสาร 8, 10–18-5)</option>
+            <option value="SEMI_12M">🗓️ เอกสารโครงการฯ รอบ 12 เดือน ทั้ง 9 แบบฟอร์ม (เอกสาร 8, 10–18-5)</option>
+            <option value="PROJECT_SETUP">🗂️ เอกสารโครงการฯ ตั้งต้น/อบรม/ใบสมัคร 9 ฟอร์มระบุวันที่ (ไม่ทับเอกสาร 7 รายเดือน)</option>
+            <option value="WEEKLY_WARN">✅ รายงานประจำ ทั้ง 7 แบบฟอร์ม (ปรับเฉพาะจำนวนวันเตือนล่วงหน้า)</option>
+          </select>
+          <p id="batchSchedPreviewText" class="text-[11px] text-indigo-700 mt-1 font-medium"></p>
+        </div>
+
+        <div id="batchSchedDateWrap">
+          <label for="batchSchedNewDate" class="block text-[11px] font-bold text-slate-600 mb-1">2. วันกำหนดส่งใหม่ (เป้าหมาย)</label>
+          <input id="batchSchedNewDate" type="date"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:ring-2 focus:ring-navy-600" />
+        </div>
+
+        <div>
+          <label for="batchSchedWarnDays" class="block text-[11px] font-bold text-slate-600 mb-1">3. แจ้งเตือนล่วงหน้า (วันก่อนถึงกำหนด — ปล่อยว่างหากไม่ต้องการเปลี่ยน)</label>
+          <input id="batchSchedWarnDays" type="number" min="0" max="90" placeholder="เช่น 15 (ปล่อยว่างเพื่อใช้ค่าเดิม)"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-900 outline-none focus:ring-2 focus:ring-navy-600" />
+        </div>
+
+        <div>
+          <label for="batchSchedNote" class="block text-[11px] font-bold text-slate-600 mb-1">4. หมายเหตุ / อ้างอิงหนังสือขยายเวลา (ปล่อยว่างเพื่อคงค่าเดิม)</label>
+          <input id="batchSchedNote" type="text" placeholder="เช่น ขยายเวลาตามหนังสือ ตร. ที่..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium text-slate-800 outline-none focus:ring-2 focus:ring-navy-600" />
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-white border-t border-slate-200 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeBatchScheduleModal()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          ยกเลิก
+        </button>
+        <button id="batchSchedSaveBtn" type="button" onclick="saveBatchScheduleUI()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-60">
+          💾 บันทึกปรับกำหนดส่งยกชุด
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 11: ค้นหาด่วน Command Palette (Ctrl + K) ==================== -->
+  <div id="commandPaletteModal" onclick="if(event.target===this) closeCommandPalette()"
+    class="fixed inset-0 z-50 hidden items-start justify-center pt-16 sm:pt-24 p-3 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[75vh] animate-fade-in">
+      <div class="p-3.5 border-b border-slate-200 flex items-center gap-2.5 bg-slate-50">
+        <span class="text-lg">🔍</span>
+        <input id="cmdPaletteInput" type="text"
+          oninput="onCommandPaletteInput(this.value)"
+          onkeydown="onCommandPaletteKeyDown(event)"
+          placeholder="พิมพ์ค้นหา แบบฟอร์ม (เช่น อปท, 12.1, ชายแดน), หน่วยงาน (เช่น ภ.9, รพ.ตร.), หรือชื่อไฟล์..."
+          class="flex-1 bg-transparent text-sm font-bold text-navy-900 placeholder-slate-400 outline-none" />
+        <button type="button" onclick="closeCommandPalette()"
+          class="px-2 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-600 text-[11px] font-bold">ESC</button>
+      </div>
+      <div id="cmdPaletteResults" class="overflow-y-auto custom-scroll divide-y divide-slate-100 flex-1 bg-white"></div>
+      <div class="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+        <span>คลิกรายการหรือกด <b>Enter</b> เพื่อกระโดดไปยังหน้านั้นทันที</span>
+        <span>คีย์ลัด: <b>Ctrl + K</b></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 12: ยืนยันการลบไฟล์ออกจากระบบและย้ายลงถังขยะ Drive ==================== -->
+  <div id="deleteFileConfirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/65">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-fade-in">
+      <div class="bg-rose-600 text-white px-5 py-3.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">🗑️</span>
+          <h3 class="text-base font-bold">ยืนยันการลบไฟล์ออกจากระบบ</h3>
+        </div>
+        <button type="button" onclick="closeDeleteFileConfirmModal()"
+          class="p-1 rounded-lg hover:bg-white/20 text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs text-slate-700">
+        <input id="deleteFileRecordId" type="hidden" />
+        <p class="text-sm font-bold text-slate-900">คุณต้องการลบไฟล์รายการนี้ใช่หรือไม่?</p>
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
+          <p id="deleteFileNameText" class="font-bold text-rose-950 break-all">-</p>
+          <p id="deleteFileMetaText" class="text-[11px] text-rose-700">-</p>
+        </div>
+        <label class="inline-flex items-start gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+          <input id="deleteFileTrashDriveCheck" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500" />
+          <span>ย้ายไฟล์ต้นฉบับใน Google Drive ลงถังขยะด้วย <span class="text-slate-400 font-normal">(สามารถกู้คืนจากถังขยะ Drive ได้ภายใน 30 วัน)</span></span>
+        </label>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeDeleteFileConfirmModal()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition">
+          ยกเลิก
+        </button>
+        <button id="deleteFileConfirmBtn" type="button" onclick="confirmDeleteInboxFileUI()"
+          class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition disabled:opacity-60">
+          🗑️ ยืนยันลบไฟล์นี้
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Toast แจ้งเตือน ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none no-print"></div>
+
+  <!-- ==================== ดึงไฟล์ JavaScript แยกเป็น 10 โมดูลตามลำดับ ==================== -->
+  <!-- 1. โครงสร้างข้อมูลกลาง 27 แบบฟอร์ม, ปฏิทินกำหนดส่ง และระบบปักหมุด ⭐ -->
+  <?!= include('JS_01_Config_State'); ?>
+
+  <!-- 2. โมดูลหน้า 1 (ภาพรวม & กำหนดส่ง), หน้า 2 (งานประจำ), หน้า 3 (โครงการ 2570) และ หน้า 4 (คัดแยกไฟล์) -->
+  <?!= include('JS_02_Tracker'); ?>
+  <?!= include('JS_02B_Home_Projects'); ?>
+  <?!= include('JS_03_Files_Upload'); ?>
+
+  <!-- 3. โมดูลหน้า 5 (แกนหลักตารางสรุป 27 ฟอร์ม + แดชบอร์ด KPI/กราฟ/LINE) -->
+  <?!= include('JS_04_Summary_Engine'); ?>
+  <?!= include('JS_05_Summary_Dashboard'); ?>
+
+  <!-- 4. โมดูลแบบฟอร์มกรอกรายละเอียดเฉพาะทางเดิม + เครื่องยนต์กลางเอกสารโครงการ 2570 -->
+  <?!= include('JS_Form_1_2_Roster'); ?>
+  <?!= include('JS_Form_Tambon'); ?>
+  <?!= include('JS_Form_Workgroup'); ?>
+  <?!= include('JS_Project_Forms'); ?>
+  <?!= include('JS_06_Executive_Board'); ?>
+</body>
+</html>
