@@ -1,0 +1,1081 @@
+<script>
+  /**
+   * ==========================================================================
+   * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
+   * ไฟล์ฝั่งหน้าเว็บที่ 6: JS_05_Summary_Dashboard.html
+   * เรียกใช้ต่อจาก JS_04_Summary_Engine.html ผ่าน <?!= include('JS_05_Summary_Dashboard'); ?>
+   * หน้าที่:
+   *   1. สร้างการ์ดสรุปข้อมูล (KPI 4 ใบ) รองรับครบทั้ง 27 แบบฟอร์มมาตรฐาน + ฟอร์มใหม่ในอนาคต
+   *   2. สร้างกราฟ Chart.js 2 ชุด (เปรียบเทียบรายหน่วยเป้าหมาย และสัดส่วนองค์ประกอบย่อย)
+   *   3. สร้างข้อความสรุปรายงานผู้บังคับบัญชาพร้อมคัดลอกส่ง LINE (รองรับรอบ 6/12 ด., N/A, ทศนิยม)
+   *   4. วาดตารางเสริมเฉพาะแบบฟอร์ม (ฟอร์ม 2, 3, 4/7, 5) และส่งต่อการวาดตารางกรอกรายละเอียด
+   *      ไปยัง JS_Form_1_2_Roster, JS_Form_Tambon, JS_Form_Workgroup และ JS_Project_Forms
+   * ==========================================================================
+   */
+
+  // ชุดสีมาตรฐานสำหรับกราฟ Chart.js ทุกแบบฟอร์ม
+  const SUMMARY_CHART_COLORS = {
+    navy: '#1B316B',
+    navySoft: 'rgba(27, 49, 107, 0.86)',
+    blue: '#2563EB',
+    sky: '#0EA5E9',
+    emerald: '#10B981',
+    amber: '#F59E0B',
+    rose: '#E11D48',
+    indigo: '#4F46E5',
+    purple: '#8B5CF6',
+    slate: '#94A3B8',
+    multi: [
+      '#1B316B', '#2563EB', '#0EA5E9', '#10B981',
+      '#F59E0B', '#F97316', '#EF4444', '#8B5CF6',
+      '#EC4899', '#14B8A6', '#6366F1', '#64748B'
+    ]
+  };
+
+  // ==========================================================================
+  // 1. ตัวช่วยดึงข้อมูลจากโมดูลฟอร์มชุดเดิมและตัวช่วยจัดรูปแบบอย่างปลอดภัย
+  // ==========================================================================
+  function safeGetForm12ActiveRows(bureauName) {
+    if (typeof getLiveForm12ActiveRows === 'function') return getLiveForm12ActiveRows(bureauName);
+    return (STATE.form12Roster && Array.isArray(STATE.form12Roster[bureauName])) ? STATE.form12Roster[bureauName] : [];
+  }
+
+  function safeGetTambonActiveRows(bureauName) {
+    if (typeof getLiveTambonActiveRows === 'function') return getLiveTambonActiveRows(bureauName);
+    return (STATE.formTambonList && Array.isArray(STATE.formTambonList[bureauName])) ? STATE.formTambonList[bureauName] : [];
+  }
+
+  function safeGetTambonMetrics(bureauName) {
+    if (typeof getTambonBureauMetrics === 'function') return getTambonBureauMetrics(bureauName);
+    const list = safeGetTambonActiveRows(bureauName);
+    let doneCount = 0, pendingCount = 0, otherStatusCount = 0, totalPoints = 0, totalOfficers = 0;
+    const divSet = new Set();
+    list.forEach(item => {
+      if (String(item.division || '').trim()) divSet.add(String(item.division).trim());
+      const st = String(item.orderStatus || '').trim();
+      if (st.includes('ดำเนินการแล้ว')) doneCount++;
+      else if (st.includes('อยู่ระหว่าง')) pendingCount++;
+      else otherStatusCount++;
+      totalPoints += Math.max(0, Number(item.areaPoints || 0) || 0);
+      totalOfficers += Math.max(0, Number(item.assignedOfficers || 0) || 0);
+    });
+    return { stationCount: list.length, doneCount, pendingCount, otherStatusCount, totalPoints, totalOfficers, divCount: divSet.size };
+  }
+
+  function safeGetWorkgroupActiveRows(bureauName) {
+    if (typeof getLiveWorkgroupActiveRows === 'function') return getLiveWorkgroupActiveRows(bureauName);
+    return (STATE.formWorkgroupList && Array.isArray(STATE.formWorkgroupList[bureauName])) ? STATE.formWorkgroupList[bureauName] : [];
+  }
+
+  function safeGetWorkgroupMetrics(bureauName) {
+    if (typeof getWorkgroupBureauMetrics === 'function') return getWorkgroupBureauMetrics(bureauName);
+    const list = safeGetWorkgroupActiveRows(bureauName);
+    let doneCount = 0, pendingCount = 0, otherStatusCount = 0, totalReps = 0;
+    const divSet = new Set();
+    list.forEach(item => {
+      if (String(item.division || '').trim()) divSet.add(String(item.division).trim());
+      const st = String(item.orderStatus || '').trim();
+      if (st.includes('ดำเนินการแล้ว')) doneCount++;
+      else if (st.includes('อยู่ระหว่าง')) pendingCount++;
+      else otherStatusCount++;
+      totalReps += Math.max(0, Number(item.repCount || 0) || 0);
+    });
+    return { stationCount: list.length, doneCount, pendingCount, otherStatusCount, totalReps, divCount: divSet.size };
+  }
+
+  function fmtBaht(val) {
+    return (Number(val || 0) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function getUnitColVal(unitName, colKey) {
+    const d = (STATE.summaryDraft && STATE.summaryDraft[unitName]) ? STATE.summaryDraft[unitName] : {};
+    if (d._isNA) return 0;
+    return Number(d[colKey] || 0) || 0;
+  }
+
+  // ==========================================================================
+  // 2. การ์ดสรุปข้อมูล (KPI Cards 4 ใบ) ครบทั้ง 27 แบบฟอร์ม
+  // ==========================================================================
+  function renderSummaryKpiCards() {
+    const container = document.getElementById('summaryKpiCards');
+    if (!container) return;
+
+    const formDef = getActiveSummaryFormDef();
+    const fk = formDef.key;
+    const targetUnits = getTargetUnitsForFormJS(fk);
+    const totalTargets = targetUnits.length;
+
+    const filledUnits = targetUnits.filter(u => hasBureauMeaningfulData(u, formDef)).length;
+    const isLegacyDetail = (fk === 'FORM_1_2' || fk === 'FORM_TAMBON' || fk === 'FORM_WORKGROUP');
+    const zeroCount = isLegacyDetail ? 0 : countZeroReportBureaus();
+    const naCount = isLegacyDetail ? 0 : countNABureaus();
+    const statusParts = [];
+    if (zeroCount > 0) statusParts.push(`ไม่มีเหตุ ${zeroCount}`);
+    if (naCount > 0) statusParts.push(`N/A ${naCount}`);
+    const extraNote = statusParts.length ? ` (${statusParts.join(', ')})` : '';
+
+    const ranked = targetUnits
+      .map(u => ({ unit: u, val: getSummaryPrimaryValueForBureau(u, formDef) }))
+      .sort((a, b) => b.val - a.val);
+    const topUnit = (ranked[0] && ranked[0].val > 0) ? ranked[0] : null;
+    const grandPrimary = ranked.reduce((s, item) => s + item.val, 0);
+
+    let cards = [];
+
+    // ---------------- กลุ่ม 1: รายงานประจำ 7 ฟอร์ม ----------------
+    if (fk === 'FORM_1_1') {
+      const prevTotal = getSummaryColumnTotal('prevCount');
+      const incTotal = getSummaryColumnTotal('increased');
+      const dutyGrandTotal = getSummaryColumnTotal('dutyTotal');
+      const growthPct = prevTotal > 0 ? ((incTotal / prevTotal) * 100).toFixed(1) : '0.0';
+      const duties = [
+        { label: 'ผู้ช่วยสายตรวจ', val: getSummaryColumnTotal('dutyPatrol') },
+        { label: 'ผู้ช่วยงานจราจร', val: getSummaryColumnTotal('dutyTraffic') },
+        { label: 'ตำรวจชุมชนสัมพันธ์', val: getSummaryColumnTotal('dutyCommunity') },
+        { label: 'ผู้ช่วยพนักงานสอบสวน', val: getSummaryColumnTotal('dutyInvestigator') },
+        { label: 'งานธุรการ', val: getSummaryColumnTotal('dutyAdmin') },
+        { label: 'อื่น ๆ', val: getSummaryColumnTotal('dutyOther') }
+      ].sort((a, b) => b.val - a.val);
+      const topDuty = (duties[0] && duties[0].val > 0) ? duties[0] : null;
+
+      cards = [
+        { label: 'ตำรวจเกษียณจิตอาสา (ใหม่) รวม', value: `${grandPrimary.toLocaleString()} คน`, sub: `ยอดเดิม ${prevTotal.toLocaleString()} คน • รายงาน ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'จำนวนที่เพิ่มขึ้นรวม (อัตโนมัติ)', value: `${incTotal > 0 ? '+' : ''}${incTotal.toLocaleString()} คน`, sub: `เทียบยอดเดิม ${growthPct}%`, accent: incTotal >= 0 ? 'bg-emerald-500' : 'bg-rose-500', valCls: incTotal >= 0 ? 'text-emerald-700' : 'text-rose-700' },
+        { label: 'รวมทุกหน้าที่ (6 ด้านอัตโนมัติ)', value: `${dutyGrandTotal.toLocaleString()} หน้าที่`, sub: topDuty ? `มากสุด: ${topDuty.label} (${topDuty.val.toLocaleString()})` : 'ยังไม่ระบุข้อมูลรายหน้าที่', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่มีจำนวน (ใหม่) สูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} คน` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'FORM_1_2') {
+      let totalRosterRows = 0, totalWithPhone = 0;
+      const allDivSet = new Set(), allStationSet = new Set();
+      const bCounts = targetUnits.map(b => {
+        const list = safeGetForm12ActiveRows(b);
+        totalRosterRows += list.length;
+        list.forEach(x => {
+          if (String(x.division || '').trim()) allDivSet.add(b + '||' + String(x.division).trim());
+          if (String(x.station || '').trim()) allStationSet.add(b + '||' + String(x.station).trim());
+          if (String(x.phone || '').trim()) totalWithPhone++;
+        });
+        return { unit: b, val: list.length };
+      });
+      const filledF12 = bCounts.filter(x => x.val > 0).length;
+      const topF12 = bCounts.slice().sort((a, b) => b.val - a.val)[0];
+      const phonePct = totalRosterRows > 0 ? ((totalWithPhone / totalRosterRows) * 100).toFixed(1) : '0.0';
+
+      cards = [
+        { label: 'รวมรายชื่อตำรวจเกษียณฯ (ทั้ง ตร.)', value: `${totalRosterRows.toLocaleString()} คน`, sub: `บันทึกรายชื่อแล้ว ${filledF12}/${totalTargets} บช.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ครอบคลุม บก./ภ.จว. และ สน./สภ.', value: `${allDivSet.size.toLocaleString()} บก./ภ.จว.`, sub: `ระบุ สน./สภ. แล้ว ${allStationSet.size.toLocaleString()} แห่ง`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ระบุหมายเลขโทรศัพท์ติดต่อได้', value: `${totalWithPhone.toLocaleString()} ราย`, sub: `คิดเป็นร้อยละ ${phonePct}%`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่มีรายชื่อมากที่สุด', value: (topF12 && topF12.val > 0) ? topF12.unit : '-', sub: (topF12 && topF12.val > 0) ? `${topF12.val.toLocaleString()} คน` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'FORM_2' || fk === 'FORM_3') {
+      const resolvedTotal = getSummaryColumnTotal('resolved');
+      const pct = grandPrimary > 0 ? ((resolvedTotal / grandPrimary) * 100).toFixed(1) : '0.0';
+      const pendingResolve = Math.max(0, grandPrimary - resolvedTotal);
+      cards = [
+        { label: fk === 'FORM_3' ? 'รับแจ้งรวม 4 ด้าน (อัตโนมัติ)' : 'รวมความต้องการ ปชช. 12 ข้อ', value: `${grandPrimary.toLocaleString()} เรื่อง`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ดำเนินการแก้ไขแล้ว', value: `${resolvedTotal.toLocaleString()} เรื่อง`, sub: `คิดเป็นร้อยละ ${pct}% ของเรื่องรับแจ้ง`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'อยู่ระหว่างดำเนินการ / คงค้าง', value: `${pendingResolve.toLocaleString()} เรื่อง`, sub: 'ติดตามความคืบหน้าราย บช.', accent: 'bg-rose-500', valCls: 'text-rose-700' },
+        { label: 'บช. ที่มีเรื่องรับแจ้งมากที่สุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} เรื่อง` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'FORM_4' || fk === 'FORM_7') {
+      const med = getSummaryColumnTotal('medicine'), drg = getSummaryColumnTotal('drugs');
+      const alc = getSummaryColumnTotal('alcohol'), psy = getSummaryColumnTotal('psychiatric');
+      cards = [
+        { label: fk === 'FORM_7' ? 'รวมขึ้นทะเบียนคนคลุ้มคลั่ง' : 'รวมคนคลุ้มคลั่งทั้งสิ้น', value: `${grandPrimary.toLocaleString()} คน`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'สารเสพติด / การใช้ยา', value: `${drg.toLocaleString()} / ${med.toLocaleString()} คน`, sub: `สารเสพติด ${drg.toLocaleString()} • การใช้ยา ${med.toLocaleString()}`, accent: 'bg-rose-500', valCls: 'text-rose-700' },
+        { label: 'ดื่มสุรา / จิตเวช', value: `${alc.toLocaleString()} / ${psy.toLocaleString()} คน`, sub: `ดื่มสุรา ${alc.toLocaleString()} • จิตเวช ${psy.toLocaleString()}`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่พบมากที่สุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} คน` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'FORM_5') {
+      const channels = [
+        { label: 'Facebook', val: getSummaryColumnTotal('fb') },
+        { label: 'Instagram', val: getSummaryColumnTotal('ig') },
+        { label: 'TikTok', val: getSummaryColumnTotal('tiktok') },
+        { label: 'LINE official', val: getSummaryColumnTotal('lineOfficial') },
+        { label: 'อื่น ๆ', val: getSummaryColumnTotal('other') }
+      ].sort((a, b) => b.val - a.val);
+      const topCh = (channels[0] && channels[0].val > 0) ? channels[0] : null;
+      const topDivSpecified = targetUnits.filter(b => String((STATE.summaryDraft[b] || {}).topDivision || '').trim() !== '');
+      cards = [
+        { label: 'รวมจำนวน Content ทั้งสิ้น', value: `${grandPrimary.toLocaleString()} โพสต์`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ช่องทาง Social Media สูงสุด', value: topCh ? topCh.label : '-', sub: topCh ? `${topCh.val.toLocaleString()} โพสต์` : 'ยังไม่มีข้อมูล', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'ระบุหน่วยโพสต์สูงสุดแล้ว', value: `${topDivSpecified.length} / ${totalTargets} บช.`, sub: topDivSpecified.length ? `เช่น ${(STATE.summaryDraft[topDivSpecified[0]] || {}).topDivision}` : 'กรอกที่คอลัมน์ท้ายสุด', accent: 'bg-amber-400', valCls: 'text-amber-800' },
+        { label: 'บช. ที่มียอดโพสต์รวมสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} โพสต์` : 'ยังไม่มีข้อมูล', accent: 'bg-emerald-500', valCls: 'text-emerald-700' }
+      ];
+
+    // ---------------- กลุ่ม 2: เอกสารโครงการฯ จัดตั้ง / อบรม / ใบสมัคร ----------------
+    } else if (fk === 'FORM_TAMBON') {
+      let totSt = 0, totDone = 0, totPend = 0, totPts = 0, totOff = 0;
+      const divSet = new Set();
+      const bStats = targetUnits.map(b => {
+        const m = safeGetTambonMetrics(b);
+        totSt += m.stationCount; totDone += m.doneCount; totPend += m.pendingCount; totPts += m.totalPoints; totOff += m.totalOfficers;
+        safeGetTambonActiveRows(b).forEach(r => { if (String(r.division || '').trim()) divSet.add(b + '||' + String(r.division).trim()); });
+        return Object.assign({ unit: b }, m);
+      });
+      const filledT = bStats.filter(x => x.stationCount > 0).length;
+      const topT = bStats.slice().sort((a, b) => b.stationCount - a.stationCount)[0];
+      const donePct = totSt > 0 ? ((totDone / totSt) * 100).toFixed(1) : '0.0';
+      cards = [
+        { label: 'จำนวนสถานีที่รายงาน (เอกสาร 1-1)', value: `${totSt.toLocaleString()} สถานี`, sub: `รายงาน ${filledT}/${totalTargets} บช. • ${divSet.size} บก./ภ.จว.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ออกคำสั่งแต่งตั้งแล้ว', value: `${totDone.toLocaleString()} สถานี (${donePct}%)`, sub: `อยู่ระหว่างดำเนินการ ${totPend.toLocaleString()} สถานี`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'พื้นที่รับผิดชอบ / ผู้รับผิดชอบ', value: `${totPts.toLocaleString()} จุด / ${totOff.toLocaleString()} นาย`, sub: 'รวมทุกสถานีที่รายงาน', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่รายงานสถานีสูงสุด', value: (topT && topT.stationCount > 0) ? topT.unit : '-', sub: (topT && topT.stationCount > 0) ? `${topT.stationCount.toLocaleString()} สถานี` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'FORM_WORKGROUP') {
+      let totSt = 0, totDone = 0, totPend = 0, totReps = 0;
+      const divSet = new Set();
+      const bStats = targetUnits.map(b => {
+        const m = safeGetWorkgroupMetrics(b);
+        totSt += m.stationCount; totDone += m.doneCount; totPend += m.pendingCount; totReps += m.totalReps;
+        safeGetWorkgroupActiveRows(b).forEach(r => { if (String(r.division || '').trim()) divSet.add(b + '||' + String(r.division).trim()); });
+        return Object.assign({ unit: b }, m);
+      });
+      const filledW = bStats.filter(x => x.stationCount > 0).length;
+      const topW = bStats.slice().sort((a, b) => b.stationCount - a.stationCount)[0];
+      const donePct = totSt > 0 ? ((totDone / totSt) * 100).toFixed(1) : '0.0';
+      cards = [
+        { label: 'จำนวนสถานีที่รายงาน (เอกสาร 1-2)', value: `${totSt.toLocaleString()} สถานี`, sub: `รายงาน ${filledW}/${totalTargets} บช. • ${divSet.size} บก./ภ.จว.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ออกคำสั่งจัดตั้งคณะทำงานฯ แล้ว', value: `${totDone.toLocaleString()} สถานี (${donePct}%)`, sub: `อยู่ระหว่างดำเนินการ ${totPend.toLocaleString()} สถานี`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ผู้แทนจากสายงานต่าง ๆ รวม', value: `${totReps.toLocaleString()} นาย`, sub: totSt > 0 ? `เฉลี่ย ${(totReps / totSt).toFixed(1)} นาย/สถานี` : 'ยังไม่มีข้อมูล', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่รายงานสถานีสูงสุด', value: (topW && topW.stationCount > 0) ? topW.unit : '-', sub: (topW && topW.stationCount > 0) ? `${topW.stationCount.toLocaleString()} สถานี` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_2') {
+      const courses = getSummaryColumnTotal('courseCount');
+      cards = [
+        { label: 'จำนวนวิชา ชมส. ที่กำหนดรวม', value: `${grandPrimary.toLocaleString()} วิชา`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} หน่วย${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'จำนวนหลักสูตรที่บรรจุวิชา', value: `${courses.toLocaleString()} หลักสูตร`, sub: 'รวม 10 บช. และหน่วยฝึกอบรม (บช.ศ./รร.นรต.)', accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'หน่วยที่ยังไม่รายงาน', value: `${Math.max(0, totalTargets - filledUnits)} หน่วย`, sub: `จากเป้าหมายทั้งหมด ${totalTargets} หน่วย`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'หน่วยที่กำหนดวิชามากที่สุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} วิชา` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_4_1' || fk === 'DOC_9_1') {
+      const verified = getSummaryColumnTotal('verifiedCount');
+      const linkCnt = targetUnits.filter(u => String((STATE.summaryDraft[u] || {}).fileLink || '').trim() !== '').length;
+      const pct = grandPrimary > 0 ? ((verified / grandPrimary) * 100).toFixed(1) : '0.0';
+      cards = [
+        { label: fk === 'DOC_4_1' ? 'ใบสมัครตำรวจเกษียณฯ รวม' : 'ใบสมัครภาคีเครือข่ายฯ รวม', value: `${grandPrimary.toLocaleString()} คน`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ตรวจสอบเอกสารครบถ้วน', value: `${verified.toLocaleString()} คน`, sub: `คิดเป็นร้อยละ ${pct}%`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'แนบลิงก์โฟลเดอร์ใบสมัครแล้ว', value: `${linkCnt} / ${totalTargets} บช.`, sub: 'ดึงไฟล์จาก LINE ได้ใน 1 คลิก', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่มีผู้สมัครมากที่สุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} คน` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_4_2' || fk === 'DOC_9_2') {
+      const isDoc42 = (fk === 'DOC_4_2');
+      const stCnt = getSummaryColumnTotal('stationCount');
+      const doneCnt = getSummaryColumnTotal(isDoc42 ? 'orderDoneCount' : 'crimesDoneCount');
+      const notDoneCnt = getSummaryColumnTotal(isDoc42 ? 'orderNotDoneCount' : 'crimesNotDoneCount');
+      const donePct = (doneCnt + notDoneCnt) > 0 ? ((doneCnt / (doneCnt + notDoneCnt)) * 100).toFixed(1) : '0.0';
+      cards = [
+        { label: isDoc42 ? 'ผู้ได้รับการคัดเลือก ตร.เกษียณฯ รวม' : 'ภาคีเครือข่ายฯ ที่ผ่านการอบรมรวม', value: `${grandPrimary.toLocaleString()} คน`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช. (${stCnt.toLocaleString()} สน./สภ.)`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: isDoc42 ? 'ออกคำสั่งมอบหมายหน้าที่แล้ว' : 'บันทึกข้อมูลระบบ CRIMES แล้ว', value: `${doneCnt.toLocaleString()} สถานี`, sub: `คิดเป็นร้อยละ ${donePct}%`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ยังไม่ดำเนินการ', value: `${notDoneCnt.toLocaleString()} สถานี`, sub: 'ติดตามเร่งรัดราย สน./สภ.', accent: 'bg-rose-500', valCls: 'text-rose-700' },
+        { label: 'บช. ที่มีจำนวนมากที่สุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} คน` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_5') {
+      const cAdmin = getSummaryColumnTotal('hasAdminCount');
+      const cLocal = getSummaryColumnTotal('hasLocalLeaderCount');
+      const cMeet = getSummaryColumnTotal('hasMeetingCount');
+      const meetPct = grandPrimary > 0 ? ((cMeet / grandPrimary) * 100).toFixed(1) : '0.0';
+      cards = [
+        { label: 'บก./ภ.จว. ที่รายงานบูรณาการฯ', value: `${grandPrimary.toLocaleString()} หน่วย`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'มีการประชุมรับทราบปัญหาแล้ว', value: `${cMeet.toLocaleString()} หน่วย`, sub: `คิดเป็นร้อยละ ${meetPct}% ของหน่วยที่รายงาน`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'มีข้อมูลฝ่ายปกครอง / ผู้นำท้องถิ่น', value: `${cAdmin.toLocaleString()} / ${cLocal.toLocaleString()}`, sub: `ฝ่ายปกครอง ${cAdmin} • ผู้นำท้องถิ่น ${cLocal} หน่วย`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่รายงานจำนวน บก. สูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} บก./ภ.จว.` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_7') {
+      const totSt = getSummaryColumnTotal('totalStations');
+      const unrepSt = getSummaryColumnTotal('unreportedStations');
+      const pct = totSt > 0 ? ((grandPrimary / totSt) * 100).toFixed(1) : '0.0';
+      cards = [
+        { label: 'จำนวนสถานีทั้งหมดตามแผนฯ', value: `${totSt.toLocaleString()} สถานี`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'บันทึกผลตรวจเยี่ยมแล้ว (รายงาน)', value: `${grandPrimary.toLocaleString()} สถานี`, sub: `คิดเป็นร้อยละ ${pct}%`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ยังไม่รายงาน (อัตโนมัติ)', value: `${unrepSt.toLocaleString()} สถานี`, sub: 'คำนวณจาก จำนวนสถานี - รายงาน', accent: 'bg-rose-500', valCls: 'text-rose-700' },
+        { label: 'บช. ที่รายงานสถานีสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} สถานี` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_9_3') {
+      const app = getSummaryColumnTotal('applicants'), att = getSummaryColumnTotal('attended'), abs = getSummaryColumnTotal('absent');
+      const passPct = att > 0 ? ((grandPrimary / att) * 100).toFixed(1) : '0.0';
+      cards = [
+        { label: 'ผู้ผ่านการฝึกอบรมรวม (ทั้ง ตร.)', value: `${grandPrimary.toLocaleString()} คน`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ผู้สมัคร / เข้ารับการฝึกอบรม', value: `${app.toLocaleString()} / ${att.toLocaleString()}`, sub: `สมัคร ${app.toLocaleString()} • เข้ารับการฝึก ${att.toLocaleString()} คน`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ไม่เข้ารับการฝึก / อัตราผ่าน', value: `${abs.toLocaleString()} คน (${passPct}%)`, sub: `ผ่านการฝึกเทียบผู้เข้าอบรม ${passPct}%`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่มีผู้ผ่านการฝึกสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} คน` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+
+    // ---------------- กลุ่ม 3: เอกสารโครงการฯ ผลการปฏิบัติ รอบ 6 / 12 เดือน ----------------
+    } else if (fk === 'DOC_8') {
+      const acts = getSummaryColumnTotal('activityCount');
+      const avg = acts > 0 ? (grandPrimary / acts).toFixed(1) : '0.0';
+      const pLbl = STATE.summarySemiPeriod === '12M' ? 'รอบ 12 เดือน' : 'รอบ 6 เดือน';
+      cards = [
+        { label: `จำนวนครั้งออกหน่วยแพทย์ (${pLbl})`, value: `${acts.toLocaleString()} ครั้ง`, sub: 'หน่วยงานผู้รายงาน: โรงพยาบาลตำรวจ (รพ.ตร.)', accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ผู้ร่วมกิจกรรมรวมทั้งสิ้น', value: `${grandPrimary.toLocaleString()} คน`, sub: 'ประชาชนและผู้เข้ารับบริการทางการแพทย์', accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'เฉลี่ยผู้รับบริการต่อครั้ง', value: `${avg} คน/ครั้ง`, sub: 'คำนวณจากรายการที่บันทึกในรอบนี้', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'สถานะการรายงาน (รพ.ตร.)', value: filledUnits > 0 ? 'รายงานแล้ว' : 'ยังไม่บันทึก', sub: getPeriodLabelThaiJS(STATE.summarySemiPeriod), accent: filledUnits > 0 ? 'bg-emerald-500' : 'bg-amber-400', valCls: filledUnits > 0 ? 'text-emerald-700' : 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_10') {
+      const budget = getSummaryColumnTotal('budgetAmount');
+      const trainedOff = getSummaryColumnTotal('trainedOfficers');
+      const totalReach = getSummaryColumnTotal('copCitizens') + getSummaryColumnTotal('dareStudents') + getSummaryColumnTotal('cptedCitizens') + getSummaryColumnTotal('guardPersons');
+      const planComplete = targetUnits.filter(u => String((STATE.summaryDraft[u] || {}).planStatus || '').trim() === 'ครบ').length;
+      cards = [
+        { label: 'รวมกิจกรรม 4+6+7 (COP/DARE/CPTED)', value: `${grandPrimary.toLocaleString()} ครั้ง`, sub: `รายงาน ${filledUnits}/${totalTargets} บช. • แผนฯ ครบ ${planComplete} บช.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'งบประมาณที่ได้รับจัดสรรรวม', value: `${fmtBaht(budget)} บ.`, sub: getPeriodLabelThaiJS(STATE.summarySemiPeriod), accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ประชาชน/นร./รปภ. ร่วมกิจกรรมรวม', value: `${totalReach.toLocaleString()} คน`, sub: `อบรม จนท. ปรับกระบวนทัศน์ COP ${trainedOff.toLocaleString()} นาย`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่ดำเนินกิจกรรมสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} ครั้ง` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_11_1') {
+      const retDuty = getSummaryColumnTotal('retiredDutyTotal');
+      const netTot = getSummaryColumnTotal('networkTotal');
+      const netDuty = getSummaryColumnTotal('networkDutyTotal');
+      cards = [
+        { label: 'ตำรวจเกษียณจิตอาสารวม (ตาราง 1)', value: `${grandPrimary.toLocaleString()} คน`, sub: `ปฏิบัติหน้าที่รวม ${retDuty.toLocaleString()} หน้าที่ (6 ด้าน)`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ภาคีเครือข่ายภาคประชาชนรวม (ตาราง 2)', value: `${netTot.toLocaleString()} คน`, sub: `ปฏิบัติหน้าที่รวม ${netDuty.toLocaleString()} หน้าที่ (4 ด้าน)`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ความคืบหน้าการรายงาน', value: `${filledUnits} / ${totalTargets} บช.`, sub: getPeriodLabelThaiJS(STATE.summarySemiPeriod), accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่มี ตร.เกษียณฯ สูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} คน` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_11_2') {
+      const s1 = getSummaryColumnTotal('serviceTimes'), s2 = getSummaryColumnTotal('tipOffTimes');
+      const s3 = getSummaryColumnTotal('coordTimes'), s4 = getSummaryColumnTotal('otherTimes');
+      cards = [
+        { label: 'ผลการปฏิบัติ อสตบ. รวมทั้งสิ้น', value: `${grandPrimary.toLocaleString()} ครั้ง`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'บริการฯ / แจ้งเบาะแสอาชญากรรม', value: `${s1.toLocaleString()} / ${s2.toLocaleString()}`, sub: `บริการ ${s1.toLocaleString()} • เบาะแส ${s2.toLocaleString()} ครั้ง`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ประสานแก้ไขปัญหาชุมชน / อื่น ๆ', value: `${s3.toLocaleString()} / ${s4.toLocaleString()}`, sub: `ประสานชุมชน ${s3.toLocaleString()} • อื่น ๆ ${s4.toLocaleString()} ครั้ง`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่ อสตบ. ปฏิบัติสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} ครั้ง` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_12_1' || fk === 'DOC_12_2' || fk === 'DOC_12_3') {
+      const req = getSummaryColumnTotal('budgetRequested');
+      const proj = getSummaryColumnTotal('projectCount');
+      const pct = req > 0 ? ((grandPrimary / req) * 100).toFixed(1) : '0.0';
+      const srcName = fk === 'DOC_12_1' ? 'อปท.' : (fk === 'DOC_12_2' ? 'ภาคเอกชน' : 'ชุมชน');
+      const card3 = (fk === 'DOC_12_1')
+        ? { label: 'จัดทำ MOU กับ อปท. แล้ว', value: `${getSummaryColumnTotal('mouDone').toLocaleString()} / ${getSummaryColumnTotal('mouTarget').toLocaleString()}`, sub: 'แห่ง (จัดทำแล้ว / เป้าหมาย)', accent: 'bg-indigo-500', valCls: 'text-indigo-700' }
+        : { label: `จำนวนโครงการขอรับจาก${srcName}`, value: `${proj.toLocaleString()} โครงการ`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' };
+      cards = [
+        { label: `งบประมาณที่ได้รับจาก${srcName}รวม`, value: `${fmtBaht(grandPrimary)} บ.`, sub: `ได้รับ ${pct}% ของยอดขอรับ (${proj.toLocaleString()} โครงการ)`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: `งบประมาณที่ขอรับจาก${srcName}รวม`, value: `${fmtBaht(req)} บ.`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        card3,
+        { label: 'บช. ที่ได้รับงบสนับสนุนสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${fmtBaht(topUnit.val)} บาท` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_13') {
+      const full4 = targetUnits.filter(u => getUnitColVal(u, 'inspectedCount') >= 4).length;
+      cards = [
+        { label: 'ตรวจติดตามโครงการรวม (ทั้ง ตร.)', value: `${grandPrimary.toLocaleString()} โครงการ`, sub: `จากทั้งหมด ${totalTargets * 4} โครงการเป้าหมาย (4 โครงการ/บช.)`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'บช. ที่ตรวจครบทั้ง 4 โครงการ', value: `${full4} / ${totalTargets} บช.`, sub: getPeriodLabelThaiJS(STATE.summarySemiPeriod), accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'บช. ที่ส่งผลตรวจแล้ว', value: `${filledUnits} / ${totalTargets} บช.`, sub: `คงเหลือยังไม่รายงาน ${Math.max(0, totalTargets - filledUnits)} บช.`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่ตรวจติดตามมากที่สุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val} / 4 โครงการ` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'DOC_18_5') {
+      const totPersons = getSummaryColumnTotal('totalPersons');
+      const activeReported = Math.max(0, filledUnits - naCount);
+      cards = [
+        { label: 'รวมการปฏิบัติชายแดน (5 กิจกรรม)', value: `${grandPrimary.toLocaleString()} ครั้ง`, sub: `รายงานข้อมูล ${activeReported} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ประชาชน/ผู้ร่วมกิจกรรมรวม', value: `${totPersons.toLocaleString()} คน`, sub: getPeriodLabelThaiJS(STATE.summarySemiPeriod), accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'สถานะพื้นที่ (รายงาน / N/A)', value: `${filledUnits} / ${totalTargets} บช.`, sub: naCount > 0 ? `ไม่มีพื้นที่ชายแดน (N/A) ${naCount} บช.` : 'กด N/A ได้หาก บช. ไม่มีชายแดน', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่ปฏิบัติกิจกรรมสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} ครั้ง` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'OTHER') {
+      const linkCount = targetUnits.filter(b => String((STATE.summaryDraft[b] || {}).fileLink || '').trim() !== '').length;
+      const titleCount = targetUnits.filter(b => String((STATE.summaryDraft[b] || {}).docTitle || '').trim() !== '').length;
+      cards = [
+        { label: 'รวมจำนวนคำสั่ง / MOU / เอกสาร', value: `${grandPrimary.toLocaleString()} ฉบับ`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'แนบลิงก์ไฟล์เอกสารแล้ว', value: `${linkCount} / ${totalTargets} บช.`, sub: 'เปิดดูไฟล์ Drive ได้ทันที', accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ระบุชื่อเรื่อง / คำสั่งแล้ว', value: `${titleCount} / ${totalTargets} บช.`, sub: 'บันทึกเลขที่หนังสือและหมายเหตุได้', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'บช. ที่บันทึกจำนวนสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} ฉบับ` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else {
+      const unitStr = formDef.unit || 'รายการ';
+      const avgVal = filledUnits > 0 ? (grandPrimary / filledUnits).toFixed(1) : '0.0';
+      cards = [
+        { label: `ยอดรวมทั้งสิ้น (${formDef.short})`, value: `${grandPrimary.toLocaleString()} ${unitStr}`, sub: `ภาพรวมทั้ง ${STATE.orgName}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'ความคืบหน้าการรายงาน', value: `${filledUnits} / ${totalTargets} หน่วย`, sub: `ยังไม่รายงาน ${Math.max(0, totalTargets - filledUnits)} หน่วย${extraNote}`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+        { label: 'ค่าเฉลี่ยต่อหน่วยที่รายงาน', value: `${avgVal} ${unitStr}`, sub: `คำนวณจาก ${filledUnits} หน่วย`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'หน่วยที่มียอดสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} ${unitStr}` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    }
+
+    container.innerHTML = cards.map(c => `
+      <div class="kpi-summary-card">
+        <div class="kpi-accent-bar ${c.accent}"></div>
+        <p class="text-xs font-semibold text-slate-500 pl-1.5">${escapeHtml(c.label)}</p>
+        <p class="text-xl sm:text-2xl font-extrabold mt-1 pl-1.5 ${c.valCls}">${escapeHtml(c.value)}</p>
+        <p class="text-[11px] text-slate-400 mt-1 pl-1.5 truncate">${escapeHtml(c.sub)}</p>
+      </div>
+    `).join('');
+  }
+
+  // ==========================================================================
+  // 3. กราฟสรุปข้อมูล (Chart.js 2 ชุด) ครบทั้ง 27 แบบฟอร์ม
+  // ==========================================================================
+  function destroySummaryCharts() {
+    if (!STATE.charts) STATE.charts = { primary: null, secondary: null };
+    if (STATE.charts.primary) { try { STATE.charts.primary.destroy(); } catch (e) {} STATE.charts.primary = null; }
+    if (STATE.charts.secondary) { try { STATE.charts.secondary.destroy(); } catch (e) {} STATE.charts.secondary = null; }
+  }
+
+  function renderSummaryCharts() {
+    if (typeof Chart === 'undefined') return;
+    const c1El = document.getElementById('summaryChartPrimary');
+    const c2El = document.getElementById('summaryChartSecondary');
+    if (!c1El || !c2El) return;
+
+    destroySummaryCharts();
+
+    const formDef = getActiveSummaryFormDef();
+    const fk = formDef.key;
+    const unit = formDef.unit || 'รายการ';
+    const labelsUnits = getTargetUnitsForFormJS(fk);
+    const valsUnits = labelsUnits.map(u => getSummaryPrimaryValueForBureau(u, formDef));
+
+    let pTitle = `เปรียบเทียบ${formDef.short} รายหน่วย (${labelsUnits.length} หน่วย)`;
+    let pSub = `หน่วย: ${unit} • อัปเดตสดตามข้อมูลในระบบ`;
+    let pBadge = `${labelsUnits.length} หน่วย`;
+
+    let primaryConfig = {
+      type: 'bar',
+      data: {
+        labels: labelsUnits,
+        datasets: [{ label: `ยอดรวม (${unit})`, data: valsUnits, backgroundColor: SUMMARY_CHART_COLORS.navySoft, borderRadius: 6 }]
+      },
+      options: buildStandardBarOptions(unit, false)
+    };
+
+    // ปรับแต่งกราฟซ้าย (Primary Chart) เฉพาะแบบฟอร์มที่เทียบหลายชุดข้อมูล
+    if (fk === 'FORM_1_1') {
+      pTitle = 'เปรียบเทียบจำนวนตำรวจเกษียณจิตอาสา (เดิม) vs (ใหม่) แยกราย บช.';
+      pSub = 'สีเทา = เดิม • สีน้ำเงิน = ใหม่ (หน่วย: คน)';
+      pBadge = 'เดิม vs ใหม่';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'จำนวน (เดิม)', data: labelsUnits.map(u => getUnitColVal(u, 'prevCount')), backgroundColor: SUMMARY_CHART_COLORS.slate, borderRadius: 6 },
+            { label: 'จำนวน (ใหม่)', data: valsUnits, backgroundColor: SUMMARY_CHART_COLORS.navySoft, borderRadius: 6 }
+          ]
+        },
+        options: buildStandardBarOptions('คน', false)
+      };
+    } else if (fk === 'FORM_2' || fk === 'FORM_3') {
+      const doneCol = (formDef.columns || []).find(c => c.key === 'resolved');
+      const doneArr = labelsUnits.map(u => {
+        const d = (STATE.summaryDraft && STATE.summaryDraft[u]) ? STATE.summaryDraft[u] : {};
+        return (doneCol && doneCol.type === 'computed') ? computeSummaryColumnValue(d, doneCol) : (Number(d.resolved || 0) || 0);
+      });
+      pTitle = fk === 'FORM_3' ? 'เปรียบเทียบรับแจ้งรวม vs แก้ไขแล้วรวม (4 ด้าน) ราย 10 บช.' : 'เปรียบเทียบยอดรวม vs แก้ไขแล้ว ราย 10 บช.';
+      pBadge = 'รับแจ้ง vs แก้ไขแล้ว';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'รับแจ้งรวม (เรื่อง)', data: valsUnits, backgroundColor: SUMMARY_CHART_COLORS.navySoft, borderRadius: 6 },
+            { label: 'แก้ไขแล้ว (เรื่อง)', data: doneArr, backgroundColor: SUMMARY_CHART_COLORS.emerald, borderRadius: 6 }
+          ]
+        },
+        options: buildStandardBarOptions('เรื่อง', false)
+      };
+    } else if (fk === 'FORM_5') {
+      pTitle = 'จำนวน Content แยกตาม 5 ช่องทาง Social Media ราย 10 บช.';
+      pBadge = '5 ช่องทาง';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'Facebook', data: labelsUnits.map(u => getUnitColVal(u, 'fb')), backgroundColor: '#2563EB', borderRadius: 3 },
+            { label: 'Instagram', data: labelsUnits.map(u => getUnitColVal(u, 'ig')), backgroundColor: '#EC4899', borderRadius: 3 },
+            { label: 'TikTok', data: labelsUnits.map(u => getUnitColVal(u, 'tiktok')), backgroundColor: '#0F1F4B', borderRadius: 3 },
+            { label: 'LINE official', data: labelsUnits.map(u => getUnitColVal(u, 'lineOfficial')), backgroundColor: '#10B981', borderRadius: 3 },
+            { label: 'อื่น ๆ', data: labelsUnits.map(u => getUnitColVal(u, 'other')), backgroundColor: '#F59E0B', borderRadius: 3 }
+          ]
+        },
+        options: buildStandardBarOptions('โพสต์', false, true)
+      };
+    } else if (fk === 'FORM_TAMBON' || fk === 'FORM_WORKGROUP') {
+      const fn = (fk === 'FORM_TAMBON') ? safeGetTambonMetrics : safeGetWorkgroupMetrics;
+      pTitle = fk === 'FORM_TAMBON' ? 'สถานะคำสั่งแต่งตั้งตำรวจประจำตำบล ราย 10 บช.' : 'สถานะคำสั่งจัดตั้งคณะทำงานขับเคลื่อนฯ ราย 10 บช.';
+      pBadge = 'สถานะคำสั่ง';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'ดำเนินการแล้ว (สถานี)', data: labelsUnits.map(u => fn(u).doneCount), backgroundColor: SUMMARY_CHART_COLORS.emerald, borderRadius: 4 },
+            { label: 'อยู่ระหว่างดำเนินการ (สถานี)', data: labelsUnits.map(u => fn(u).pendingCount), backgroundColor: SUMMARY_CHART_COLORS.amber, borderRadius: 4 }
+          ]
+        },
+        options: buildStandardBarOptions('สถานี', false, true)
+      };
+    } else if (fk === 'DOC_7') {
+      pTitle = 'สรุปสถานีที่รายงาน vs ไม่รายงานการตรวจเยี่ยมชุมชน ราย 10 บช.';
+      pBadge = 'รายงาน vs ไม่รายงาน';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'รายงานแล้ว (สถานี)', data: labelsUnits.map(u => getUnitColVal(u, 'reportedStations')), backgroundColor: SUMMARY_CHART_COLORS.emerald, borderRadius: 4 },
+            { label: 'ไม่รายงาน (สถานี)', data: labelsUnits.map(u => getUnitColVal(u, 'unreportedStations')), backgroundColor: SUMMARY_CHART_COLORS.rose, borderRadius: 4 }
+          ]
+        },
+        options: buildStandardBarOptions('สถานี', false, true)
+      };
+    } else if (fk === 'DOC_8') {
+      const sum6 = (STATE.bureauSummaries && STATE.bureauSummaries.DOC_8__6M && STATE.bureauSummaries.DOC_8__6M['รพ.ตร.'])
+        ? STATE.bureauSummaries.DOC_8__6M['รพ.ตร.'].data : {};
+      const sum12 = (STATE.bureauSummaries && STATE.bureauSummaries.DOC_8__12M && STATE.bureauSummaries.DOC_8__12M['รพ.ตร.'])
+        ? STATE.bureauSummaries.DOC_8__12M['รพ.ตร.'].data : {};
+      pTitle = 'เปรียบเทียบผู้ร่วมกิจกรรมหน่วยแพทย์เคลื่อนที่ (รพ.ตร.) รอบ 6 เดือน vs 12 เดือน';
+      pSub = 'แสดงยอดผู้ร่วมกิจกรรมสะสมของโรงพยาบาลตำรวจ';
+      pBadge = 'รพ.ตร.';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: ['รอบ 6 เดือน (ต.ค.69–มี.ค.70)', 'รอบ 12 เดือน (ต.ค.69–ก.ย.70)'],
+          datasets: [{
+            label: 'ผู้ร่วมกิจกรรม (คน)',
+            data: [Number(sum6.participantCount || 0), Number(sum12.participantCount || 0)],
+            backgroundColor: [SUMMARY_CHART_COLORS.navySoft, SUMMARY_CHART_COLORS.emerald],
+            borderRadius: 8
+          }]
+        },
+        options: buildStandardBarOptions('คน', false)
+      };
+    } else if (fk === 'DOC_9_3') {
+      pTitle = 'เปรียบเทียบผู้สมัคร vs ผู้ผ่านการฝึกอบรมภาคีเครือข่ายฯ ราย 10 บช.';
+      pBadge = 'สมัคร vs ผ่านอบรม';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'ผู้สมัคร (คน)', data: labelsUnits.map(u => getUnitColVal(u, 'applicants')), backgroundColor: SUMMARY_CHART_COLORS.slate, borderRadius: 5 },
+            { label: 'ผ่านการฝึกอบรม (คน)', data: valsUnits, backgroundColor: SUMMARY_CHART_COLORS.emerald, borderRadius: 5 }
+          ]
+        },
+        options: buildStandardBarOptions('คน', false)
+      };
+    } else if (fk === 'DOC_11_1') {
+      pTitle = 'เปรียบเทียบจำนวนตำรวจเกษียณจิตอาสา vs ภาคีเครือข่ายฯ ราย 10 บช.';
+      pBadge = 'ตร.เกษียณ vs ภาคี';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'ตร.เกษียณจิตอาสา (คน)', data: labelsUnits.map(u => getUnitColVal(u, 'retiredTotal')), backgroundColor: SUMMARY_CHART_COLORS.navySoft, borderRadius: 5 },
+            { label: 'ภาคีเครือข่ายฯ (คน)', data: labelsUnits.map(u => getUnitColVal(u, 'networkTotal')), backgroundColor: SUMMARY_CHART_COLORS.emerald, borderRadius: 5 }
+          ]
+        },
+        options: buildStandardBarOptions('คน', false)
+      };
+    } else if (fk === 'DOC_11_2') {
+      pTitle = 'ผลการปฏิบัติอาสาสมัครตำรวจบ้าน 4 ด้าน ราย 10 บช.';
+      pBadge = '4 ด้าน (ครั้ง)';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'บริการฯ', data: labelsUnits.map(u => getUnitColVal(u, 'serviceTimes')), backgroundColor: '#2563EB', borderRadius: 3 },
+            { label: 'แจ้งเบาะแส', data: labelsUnits.map(u => getUnitColVal(u, 'tipOffTimes')), backgroundColor: '#E11D48', borderRadius: 3 },
+            { label: 'ประสานชุมชน', data: labelsUnits.map(u => getUnitColVal(u, 'coordTimes')), backgroundColor: '#10B981', borderRadius: 3 },
+            { label: 'อื่น ๆ', data: labelsUnits.map(u => getUnitColVal(u, 'otherTimes')), backgroundColor: '#F59E0B', borderRadius: 3 }
+          ]
+        },
+        options: buildStandardBarOptions('ครั้ง', false, true)
+      };
+    } else if (fk === 'DOC_12_1' || fk === 'DOC_12_2' || fk === 'DOC_12_3') {
+      const srcName = fk === 'DOC_12_1' ? 'อปท.' : (fk === 'DOC_12_2' ? 'ภาคเอกชน' : 'ชุมชน');
+      pTitle = `งบประมาณขอรับ vs ได้รับการสนับสนุนจาก${srcName} ราย 10 บช.`;
+      pSub = 'หน่วย: บาท • แสดงเทียบยอดขอรับและยอดได้รับจริง';
+      pBadge = 'งบสนับสนุน (บาท)';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'ขอรับการสนับสนุน (บาท)', data: labelsUnits.map(u => getUnitColVal(u, 'budgetRequested')), backgroundColor: SUMMARY_CHART_COLORS.slate, borderRadius: 5 },
+            { label: 'ได้รับการสนับสนุน (บาท)', data: valsUnits, backgroundColor: SUMMARY_CHART_COLORS.emerald, borderRadius: 5 }
+          ]
+        },
+        options: buildStandardBarOptions('บาท', false)
+      };
+    }
+
+    // ---------------- กราฟขวา (Secondary Chart): สัดส่วนองค์ประกอบย่อย ----------------
+    let sTitle = 'สัดส่วนจำแนกตามหมวดหมู่ย่อย';
+    let sSub = `ภาพรวมทั้ง ${STATE.orgName}`;
+    let sBadge = 'ภาพรวม ตร.';
+    let secondaryConfig = null;
+
+    if (fk === 'FORM_1_1') {
+      sTitle = 'จำนวนตำรวจเกษียณจิตอาสา จำแนกตาม 6 หน้าที่';
+      sBadge = '6 หน้าที่';
+      secondaryConfig = {
+        type: 'bar',
+        data: {
+          labels: ['สายตรวจ', 'จราจร', 'ชมส.', 'ผู้ช่วย พงส.', 'ธุรการ', 'อื่น ๆ'],
+          datasets: [{ label: 'จำนวน (คน)', data: ['dutyPatrol', 'dutyTraffic', 'dutyCommunity', 'dutyInvestigator', 'dutyAdmin', 'dutyOther'].map(getSummaryColumnTotal), backgroundColor: SUMMARY_CHART_COLORS.multi.slice(0, 6), borderRadius: 6 }]
+        },
+        options: buildStandardBarOptions('คน', true)
+      };
+    } else if (fk === 'FORM_1_2') {
+      const divCounts = {};
+      labelsUnits.forEach(b => safeGetForm12ActiveRows(b).forEach(r => {
+        const dName = String(r.division || '').trim() || b;
+        divCounts[dName] = (divCounts[dName] || 0) + 1;
+      }));
+      const topDivs = Object.entries(divCounts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      if (topDivs.length > 0) {
+        sTitle = 'อันดับ บก./ภ.จว. ที่มีรายชื่อตำรวจเกษียณฯ สูงสุด';
+        sBadge = 'ราย บก./ภ.จว.';
+        secondaryConfig = {
+          type: 'bar',
+          data: { labels: topDivs.map(x => x[0]), datasets: [{ label: 'จำนวน (คน)', data: topDivs.map(x => x[1]), backgroundColor: SUMMARY_CHART_COLORS.multi.slice(0, topDivs.length), borderRadius: 6 }] },
+          options: buildStandardBarOptions('คน', true)
+        };
+      }
+    } else if (fk === 'FORM_2') {
+      const items12 = (STATE.form2FullItems && STATE.form2FullItems.length) ? STATE.form2FullItems : DEFAULT_FORM_2_ITEMS;
+      sTitle = 'สัดส่วนความต้องการของประชาชนทั้ง 12 ข้อ';
+      sBadge = '12 ข้อ';
+      secondaryConfig = {
+        type: 'bar',
+        data: { labels: items12.map(it => it.short || ('ข้อ ' + it.no)), datasets: [{ label: 'จำนวน (เรื่อง)', data: items12.map(it => getSummaryColumnTotal(it.key)), backgroundColor: SUMMARY_CHART_COLORS.multi, borderRadius: 5 }] },
+        options: buildStandardBarOptions('เรื่อง', true)
+      };
+    } else if (fk === 'FORM_3') {
+      sTitle = 'รับแจ้ง vs แก้ไขแล้ว แยก 4 ด้านเร่งด่วน (ทั้ง ตร.)';
+      sBadge = '4 ด้าน';
+      secondaryConfig = {
+        type: 'bar',
+        data: {
+          labels: ['เด็กแว้น', 'ยาเสพติด', 'คนคลุ้มคลั่ง', 'ความรุนแรงครอบครัว'],
+          datasets: [
+            { label: 'รับแจ้ง', data: ['streetRacingReported', 'drugReported', 'mentalReported', 'domesticReported'].map(getSummaryColumnTotal), backgroundColor: SUMMARY_CHART_COLORS.navySoft, borderRadius: 6 },
+            { label: 'แก้ไขแล้ว', data: ['streetRacingResolved', 'drugResolved', 'mentalResolved', 'domesticResolved'].map(getSummaryColumnTotal), backgroundColor: SUMMARY_CHART_COLORS.emerald, borderRadius: 6 }
+          ]
+        },
+        options: buildStandardBarOptions('เรื่อง', true)
+      };
+    } else if (fk === 'FORM_4' || fk === 'FORM_7') {
+      sTitle = 'สัดส่วนประเภทคนคลุ้มคลั่ง (4 ประเภท)';
+      sBadge = '4 ประเภท';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: { labels: ['การใช้ยา', 'สารเสพติด', 'ดื่มสุรา', 'จิตเวช'], datasets: [{ data: ['medicine', 'drugs', 'alcohol', 'psychiatric'].map(getSummaryColumnTotal), backgroundColor: ['#0EA5E9', '#E11D48', '#F59E0B', '#4F46E5'] }] },
+        options: buildDoughnutOptions('คน')
+      };
+    } else if (fk === 'FORM_5') {
+      sTitle = 'สัดส่วน Content แยก 5 ช่องทาง Social Media';
+      sBadge = '5 ช่องทาง';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: { labels: ['Facebook', 'Instagram', 'TikTok', 'LINE official', 'อื่น ๆ'], datasets: [{ data: ['fb', 'ig', 'tiktok', 'lineOfficial', 'other'].map(getSummaryColumnTotal), backgroundColor: ['#2563EB', '#EC4899', '#0F1F4B', '#10B981', '#F59E0B'] }] },
+        options: buildDoughnutOptions('โพสต์')
+      };
+    } else if (fk === 'FORM_TAMBON' || fk === 'FORM_WORKGROUP') {
+      const fn = (fk === 'FORM_TAMBON') ? safeGetTambonMetrics : safeGetWorkgroupMetrics;
+      let d = 0, p = 0;
+      labelsUnits.forEach(u => { const m = fn(u); d += m.doneCount; p += m.pendingCount; });
+      sTitle = 'สัดส่วนความคืบหน้าการออกคำสั่ง (ทั้ง ตร.)';
+      sBadge = 'ความคืบหน้า';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: { labels: ['ดำเนินการแล้ว', 'อยู่ระหว่างดำเนินการ'], datasets: [{ data: [d, p], backgroundColor: ['#10B981', '#F59E0B'] }] },
+        options: buildDoughnutOptions('สถานี')
+      };
+    } else if (fk === 'DOC_4_2' || fk === 'DOC_9_2') {
+      const is42 = (fk === 'DOC_4_2');
+      sTitle = is42 ? 'สถานะการออกคำสั่งมอบหมายหน้าที่' : 'สถานะการบันทึกข้อมูลระบบ CRIMES';
+      sBadge = 'สถานะ สน./สภ.';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: {
+          labels: ['ดำเนินการแล้ว', 'ยังไม่ดำเนินการ'],
+          datasets: [{ data: [getSummaryColumnTotal(is42 ? 'orderDoneCount' : 'crimesDoneCount'), getSummaryColumnTotal(is42 ? 'orderNotDoneCount' : 'crimesNotDoneCount')], backgroundColor: ['#10B981', '#E11D48'] }]
+        },
+        options: buildDoughnutOptions('สถานี')
+      };
+    } else if (fk === 'DOC_5') {
+      sTitle = 'ความครบถ้วนข้อมูลภาคีเครือข่าย 5 ด้าน (จำนวน บก./ภ.จว.)';
+      sBadge = '5 ด้าน';
+      secondaryConfig = {
+        type: 'bar',
+        data: {
+          labels: ['ฝ่ายปกครอง', 'ผู้นำท้องถิ่น', 'สถานที่สำคัญ', 'ข้อมูลสำคัญอื่นๆ', 'ประชุมรับทราบปัญหา'],
+          datasets: [{ label: 'จำนวน บก./ภ.จว. ที่มี', data: ['hasAdminCount', 'hasLocalLeaderCount', 'hasLandmarkCount', 'hasOtherInfoCount', 'hasMeetingCount'].map(getSummaryColumnTotal), backgroundColor: SUMMARY_CHART_COLORS.multi.slice(0, 5), borderRadius: 6 }]
+        },
+        options: buildStandardBarOptions('หน่วย', true)
+      };
+    } else if (fk === 'DOC_7') {
+      sTitle = 'สัดส่วนสถานีที่รายงานการตรวจเยี่ยมชุมชน';
+      sBadge = 'ความครบถ้วน';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: { labels: ['รายงานแล้ว', 'ไม่รายงาน'], datasets: [{ data: [getSummaryColumnTotal('reportedStations'), getSummaryColumnTotal('unreportedStations')], backgroundColor: ['#10B981', '#E11D48'] }] },
+        options: buildDoughnutOptions('สถานี')
+      };
+    } else if (fk === 'DOC_8') {
+      const sum6 = (STATE.bureauSummaries && STATE.bureauSummaries.DOC_8__6M && STATE.bureauSummaries.DOC_8__6M['รพ.ตร.'])
+        ? STATE.bureauSummaries.DOC_8__6M['รพ.ตร.'].data : {};
+      const sum12 = (STATE.bureauSummaries && STATE.bureauSummaries.DOC_8__12M && STATE.bureauSummaries.DOC_8__12M['รพ.ตร.'])
+        ? STATE.bureauSummaries.DOC_8__12M['รพ.ตร.'].data : {};
+      sTitle = 'จำนวนครั้งการออกหน่วยแพทย์เคลื่อนที่ (รอบ 6 ด. vs 12 ด.)';
+      sBadge = 'จำนวนครั้ง';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: { labels: ['รอบ 6 เดือน (ครั้ง)', 'รอบ 12 เดือน (ครั้ง)'], datasets: [{ data: [Number(sum6.activityCount || 0), Number(sum12.activityCount || 0)], backgroundColor: ['#1B316B', '#10B981'] }] },
+        options: buildDoughnutOptions('ครั้ง')
+      };
+    } else if (fk === 'DOC_9_3') {
+      sTitle = 'ภาพรวมการฝึกอบรมภาคีเครือข่ายฯ (ทั้ง ตร.)';
+      sBadge = '4 ตัวชี้วัด';
+      secondaryConfig = {
+        type: 'bar',
+        data: {
+          labels: ['ผู้สมัคร', 'เข้ารับการฝึก', 'ไม่เข้ารับการฝึก', 'ผ่านการฝึกอบรม'],
+          datasets: [{ label: 'จำนวน (คน)', data: ['applicants', 'attended', 'absent', 'passed'].map(getSummaryColumnTotal), backgroundColor: ['#1B316B', '#2563EB', '#E11D48', '#10B981'], borderRadius: 6 }]
+        },
+        options: buildStandardBarOptions('คน', true)
+      };
+    } else if (fk === 'DOC_10') {
+      sTitle = 'จำนวนผู้เข้าร่วมกิจกรรมจำแนกตามโครงการย่อย (ทั้ง ตร.)';
+      sBadge = 'กลุ่มเป้าหมาย';
+      secondaryConfig = {
+        type: 'bar',
+        data: {
+          labels: ['ปชช. X-Ray/COP', 'อบรม จนท. COP', 'นักเรียน D.A.R.E', 'ปชช. CPTED', 'เครือข่าย รปภ.'],
+          datasets: [{ label: 'จำนวน (คน/นาย)', data: ['copCitizens', 'trainedOfficers', 'dareStudents', 'cptedCitizens', 'guardPersons'].map(getSummaryColumnTotal), backgroundColor: SUMMARY_CHART_COLORS.multi.slice(0, 5), borderRadius: 6 }]
+        },
+        options: buildStandardBarOptions('คน', true)
+      };
+    } else if (fk === 'DOC_11_2') {
+      sTitle = 'สัดส่วนผลการปฏิบัติ อสตบ. ทั้ง 4 ด้าน';
+      sBadge = '4 ด้าน';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: { labels: ['บริการ/อำนวยความสะดวก', 'แจ้งเบาะแส', 'ประสานแก้ไขชุมชน', 'อื่น ๆ'], datasets: [{ data: ['serviceTimes', 'tipOffTimes', 'coordTimes', 'otherTimes'].map(getSummaryColumnTotal), backgroundColor: ['#2563EB', '#E11D48', '#10B981', '#F59E0B'] }] },
+        options: buildDoughnutOptions('ครั้ง')
+      };
+    } else if (fk === 'DOC_12_1') {
+      const mDone = getSummaryColumnTotal('mouDone');
+      const mPend = Math.max(0, getSummaryColumnTotal('mouTarget') - mDone);
+      sTitle = 'ความคืบหน้าการจัดทำ MOU กับ อปท. (ทั้ง ตร.)';
+      sBadge = 'MOU อปท.';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: { labels: ['จัดทำ MOU แล้ว (แห่ง)', 'คงเหลือเป้าหมาย (แห่ง)'], datasets: [{ data: [mDone, mPend], backgroundColor: ['#10B981', '#CBD5E1'] }] },
+        options: buildDoughnutOptions('แห่ง')
+      };
+    }
+
+    // ค่าเริ่มต้นกราฟขวาสำหรับแบบฟอร์มอื่นๆ (สัดส่วนรายหน่วย)
+    if (!secondaryConfig) {
+      sTitle = `สัดส่วนภาพรวมรายหน่วย (${labelsUnits.length} หน่วย)`;
+      sBadge = 'สัดส่วน';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: { labels: labelsUnits, datasets: [{ data: valsUnits, backgroundColor: SUMMARY_CHART_COLORS.multi.slice(0, labelsUnits.length) }] },
+        options: buildDoughnutOptions(unit)
+      };
+    }
+
+    setElText('chartPrimaryTitle', pTitle);
+    setElText('chartPrimarySub', pSub);
+    setElText('chartPrimaryBadge', pBadge);
+    setElText('chartSecondaryTitle', sTitle);
+    setElText('chartSecondarySub', sSub);
+    setElText('chartSecondaryBadge', sBadge);
+
+    try { STATE.charts.primary = new Chart(c1El.getContext('2d'), primaryConfig); } catch (e) {}
+    if (secondaryConfig) {
+      try { STATE.charts.secondary = new Chart(c2El.getContext('2d'), secondaryConfig); } catch (e) {}
+    }
+  }
+
+  function buildStandardBarOptions(unitLabel, horizontal, stacked) {
+    const xTicks = { font: { family: 'Sarabun', size: 11 } };
+    const yTicks = { font: { family: 'Sarabun', size: 11 } };
+    if (horizontal) xTicks.callback = (v) => Number(v).toLocaleString();
+    else yTicks.callback = (v) => Number(v).toLocaleString();
+
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      indexAxis: horizontal ? 'y' : 'x',
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 12, font: { family: 'Sarabun', size: 11, weight: '600' } } },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              const v = horizontal ? ctx.parsed.x : ctx.parsed.y;
+              return ` ${ctx.dataset.label || ''}: ${Number(v || 0).toLocaleString()} ${unitLabel}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { stacked: Boolean(stacked), beginAtZero: true, ticks: xTicks, grid: { display: horizontal } },
+        y: { stacked: Boolean(stacked), beginAtZero: true, ticks: yTicks, grid: { display: !horizontal } }
+      }
+    };
+  }
+
+  function buildDoughnutOptions(unitLabel) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '56%',
+      plugins: {
+        legend: { position: 'right', labels: { boxWidth: 11, padding: 10, font: { family: 'Sarabun', size: 11, weight: '600' } } },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              const total = (ctx.dataset.data || []).reduce((a, b) => a + (Number(b) || 0), 0);
+              const val = Number(ctx.raw || 0);
+              const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+              return ` ${ctx.label}: ${val.toLocaleString()} ${unitLabel} (${pct}%)`;
+            }
+          }
+        }
+      }
+    };
+  }
+
+  // ==========================================================================
+  // 4. คัดลอกข้อความสรุปรายงานส่ง LINE ผู้บังคับบัญชา (ครบทั้ง 27 แบบฟอร์ม)
+  // ==========================================================================
+  function copyExecutiveSummaryForLine() {
+    const formDef = getActiveSummaryFormDef();
+    const fk = formDef.key;
+    const targetUnits = getTargetUnitsForFormJS(fk);
+    const period = (formDef.periodMode === 'SEMI_ANNUAL')
+      ? getPeriodLabelThaiJS(STATE.summarySemiPeriod)
+      : (getElVal('summaryReportPeriod', '').trim() || new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }));
+
+    const filledUnits = targetUnits.filter(u => hasBureauMeaningfulData(u, formDef));
+    const naList = targetUnits.filter(u => Boolean((STATE.summaryDraft[u] || {})._isNA));
+    const zeroList = targetUnits.filter(u => Boolean((STATE.summaryDraft[u] || {})._zeroReport));
+    const missingUnits = targetUnits.filter(u => !hasBureauMeaningfulData(u, formDef));
+
+    const ranked = targetUnits
+      .map(u => ({ unit: u, val: getSummaryPrimaryValueForBureau(u, formDef) }))
+      .sort((a, b) => b.val - a.val);
+    const grandPrimary = ranked.reduce((s, x) => s + x.val, 0);
+    const top3 = ranked.filter(x => x.val > 0).slice(0, 3);
+
+    const lines = [
+      `📊 สรุปรายงาน ${formDef.short} (${period})`,
+      `หน่วย: ${STATE.orgName} • รายงานแล้ว ${filledUnits.length}/${targetUnits.length} หน่วย`,
+      '━━━━━━━━━━━━━━━━━━'
+    ];
+
+    if (fk === 'FORM_1_1') {
+      lines.push(`• ตำรวจเกษียณจิตอาสา (ใหม่): ${grandPrimary.toLocaleString()} คน (เดิม ${getSummaryColumnTotal('prevCount').toLocaleString()} | เพิ่มขึ้น ${getSummaryColumnTotal('increased').toLocaleString()})`);
+      lines.push(`• รวมทุกหน้าที่ (6 ด้าน): ${getSummaryColumnTotal('dutyTotal').toLocaleString()} หน้าที่`);
+    } else if (fk === 'FORM_2' || fk === 'FORM_3') {
+      const resTot = getSummaryColumnTotal('resolved');
+      const pct = grandPrimary > 0 ? ((resTot / grandPrimary) * 100).toFixed(1) : '0.0';
+      lines.push(`• รับแจ้งรวม: ${grandPrimary.toLocaleString()} เรื่อง | แก้ไขแล้ว: ${resTot.toLocaleString()} เรื่อง (${pct}%)`);
+    } else if (fk === 'FORM_4' || fk === 'FORM_7') {
+      lines.push(`• ยอดรวมคนคลุ้มคลั่ง: ${grandPrimary.toLocaleString()} คน (สารเสพติด ${getSummaryColumnTotal('drugs').toLocaleString()} | ยา ${getSummaryColumnTotal('medicine').toLocaleString()} | สุรา ${getSummaryColumnTotal('alcohol').toLocaleString()} | จิตเวช ${getSummaryColumnTotal('psychiatric').toLocaleString()})`);
+    } else if (fk === 'FORM_5') {
+      lines.push(`• รวม Content Social Media: ${grandPrimary.toLocaleString()} โพสต์ (FB ${getSummaryColumnTotal('fb').toLocaleString()} | LINE ${getSummaryColumnTotal('lineOfficial').toLocaleString()} | TikTok ${getSummaryColumnTotal('tiktok').toLocaleString()} | IG ${getSummaryColumnTotal('ig').toLocaleString()})`);
+    } else if (fk === 'DOC_10') {
+      lines.push(`• กิจกรรมรวม (COP/DARE/CPTED): ${grandPrimary.toLocaleString()} ครั้ง | งบประมาณ: ${fmtBaht(getSummaryColumnTotal('budgetAmount'))} บาท`);
+      lines.push(`• อบรม จนท. COP: ${getSummaryColumnTotal('trainedOfficers').toLocaleString()} นาย | นักเรียน D.A.R.E: ${getSummaryColumnTotal('dareStudents').toLocaleString()} คน | ปชช. CPTED: ${getSummaryColumnTotal('cptedCitizens').toLocaleString()} คน | รปภ.: ${getSummaryColumnTotal('guardPersons').toLocaleString()} คน`);
+    } else if (fk === 'DOC_12_1' || fk === 'DOC_12_2' || fk === 'DOC_12_3') {
+      const req = getSummaryColumnTotal('budgetRequested');
+      const proj = getSummaryColumnTotal('projectCount');
+      lines.push(`• จำนวนโครงการ: ${proj.toLocaleString()} โครงการ`);
+      if (fk === 'DOC_12_1') lines.push(`• จัดทำ MOU กับ อปท.: ${getSummaryColumnTotal('mouDone').toLocaleString()}/${getSummaryColumnTotal('mouTarget').toLocaleString()} แห่ง`);
+      lines.push(`• งบขอรับ: ${fmtBaht(req)} บาท | งบได้รับ: ${fmtBaht(grandPrimary)} บาท`);
+    } else if (fk === 'DOC_8') {
+      lines.push(`• หน่วยแพทย์เคลื่อนที่ (รพ.ตร.): ออกหน่วย ${getSummaryColumnTotal('activityCount').toLocaleString()} ครั้ง | ผู้ร่วมกิจกรรม ${grandPrimary.toLocaleString()} คน`);
+    } else {
+      const unitStr = formDef.unit || 'รายการ';
+      lines.push(`• ยอดรวมทั้งสิ้น: ${grandPrimary.toLocaleString()} ${unitStr}`);
+      const subCols = (formDef.columns || []).filter(c => isNumericSummaryCol(c.type) && c.key !== formDef.primaryMetricKey).slice(0, 5);
+      if (subCols.length > 0) {
+        lines.push('• รายละเอียด: ' + subCols.map(c => `${c.label} ${formatSummaryNum(getSummaryColumnTotal(c.key), c.type)}`).join(' | '));
+      }
+    }
+
+    if (top3.length > 0 && targetUnits.length > 1) {
+      const unitStr = formDef.unit || 'รายการ';
+      const isMoney = (unitStr === 'บาท');
+      lines.push('🏆 สูงสุด: ' + top3.map(x => `${x.unit} (${isMoney ? fmtBaht(x.val) : x.val.toLocaleString()} ${unitStr})`).join(', '));
+    }
+    if (naList.length > 0) lines.push(`⚪ ไม่มีพื้นที่/ไม่เกี่ยวข้อง N/A (${naList.length}): ${naList.join(', ')}`);
+    if (zeroList.length > 0) lines.push(`⚪ ไม่มีเหตุ 0 (${zeroList.length}): ${zeroList.join(', ')}`);
+    if (missingUnits.length > 0) lines.push(`⏳ รอข้อมูล (${missingUnits.length}): ${missingUnits.join(', ')}`);
+    else lines.push(`✅ รายงานครบทั้ง ${targetUnits.length} หน่วยเรียบร้อยแล้ว`);
+
+    copyTextToClipboard(lines.join('\n'), 'คัดลอกสรุปรายงานส่ง LINE เรียบร้อยแล้ว! กดวาง (Ctrl+V) ได้เลย');
+  }
+
+  // ==========================================================================
+  // 5. ตารางเสริมเฉพาะแบบฟอร์ม และส่งต่อพื้นที่กรอกรายละเอียดให้โมดูลเฉพาะทาง
+  // ==========================================================================
+  function renderSummaryExtraPanel(formDef) {
+    const panel = document.getElementById('summaryExtraPanel');
+    if (!panel) return;
+
+    // 1) แบบฟอร์มรายละเอียดชุดเดิม (1.2, เอกสาร 1-1, เอกสาร 1-2)
+    if (formDef.key === 'FORM_1_2') {
+      panel.classList.remove('hidden');
+      if (typeof renderForm12InlineWorkspace === 'function') renderForm12InlineWorkspace(panel);
+      return;
+    }
+    if (formDef.key === 'FORM_TAMBON') {
+      panel.classList.remove('hidden');
+      if (typeof renderFormTambonInlineWorkspace === 'function') renderFormTambonInlineWorkspace(panel);
+      return;
+    }
+    if (formDef.key === 'FORM_WORKGROUP') {
+      panel.classList.remove('hidden');
+      if (typeof renderFormWorkgroupInlineWorkspace === 'function') renderFormWorkgroupInlineWorkspace(panel);
+      return;
+    }
+
+    // 2) เอกสารโครงการ ชมส. 2570 ชุดใหม่ทั้ง 15 แบบฟอร์มรายละเอียด (ส่งต่อให้ JS_Project_Forms.html)
+    if (typeof isProjectDetailFormDef === 'function' && isProjectDetailFormDef(formDef)) {
+      panel.classList.remove('hidden');
+      if (typeof renderProjectFormInlineWorkspace === 'function') {
+        renderProjectFormInlineWorkspace(panel, formDef);
+      } else {
+        panel.innerHTML = '<div class="p-6 text-center text-xs text-rose-600 bg-white rounded-2xl border border-rose-200">กำลังรอติดตั้งไฟล์โมดูลกลาง JS_Project_Forms.html</div>';
+      }
+      return;
+    }
+
+    // 3) แบบฟอร์ม 2: ตารางสรุปแนวตั้ง 12 ข้อพร้อมร้อยละ (%)
+    if (formDef.key === 'FORM_2') {
+      panel.classList.remove('hidden');
+      const items12 = (STATE.form2FullItems && STATE.form2FullItems.length) ? STATE.form2FullItems : DEFAULT_FORM_2_ITEMS;
+      const sum12 = items12.reduce((s, it) => s + getSummaryColumnTotal(it.key), 0);
+      const vRowsHtml = items12.map(it => {
+        const cnt = getSummaryColumnTotal(it.key);
+        const pctNum = sum12 > 0 ? ((cnt / sum12) * 100) : 0;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 text-center font-semibold text-slate-500">${it.no}</td>
+            <td class="px-3 py-2 text-slate-800 font-medium">${escapeHtml(it.title)}</td>
+            <td class="px-3 py-2 text-right font-extrabold text-navy-900">${cnt.toLocaleString()}</td>
+            <td class="px-3 py-2 text-right font-bold text-indigo-700">${pctNum.toFixed(2)}%</td>
+            <td class="px-3 py-2"><div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-navy-600 rounded-full" style="width:${Math.min(100, pctNum * 2.5)}%"></div></div></td>
+          </tr>`;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-4 py-3 bg-navy-800 text-white">
+            <h4 class="text-sm font-bold">สรุปภาพรวมความต้องการในการแก้ไขปัญหาของประชาชน 12 ข้อ (รวมทั้ง ${escapeHtml(STATE.orgName)})</h4>
+          </div>
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-xs border-collapse">
+              <thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300"><th class="px-3 py-2 text-center w-14">ลำดับ</th><th class="px-3 py-2 text-left">หัวข้อปัญหา</th><th class="px-3 py-2 text-right w-28">จำนวน (เรื่อง)</th><th class="px-3 py-2 text-right w-28">ร้อยละ</th><th class="px-3 py-2 text-left w-44">สัดส่วน</th></tr></thead>
+              <tbody class="divide-y divide-slate-200">${vRowsHtml}</tbody>
+              <tfoot><tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/30"><td colspan="2" class="px-3 py-2.5 text-right">รวมผลบวกทั้ง 12 ข้อ</td><td class="px-3 py-2.5 text-right">${sum12.toLocaleString()}</td><td class="px-3 py-2.5 text-right">${sum12 > 0 ? '100.00%' : '0.00%'}</td><td></td></tr></tfoot>
+            </table>
+          </div>
+        </div>`;
+      return;
+    }
+
+    // 4) แบบฟอร์ม 3: ตารางสรุปผลการแก้ไข 4 ด้านเร่งด่วน
+    if (formDef.key === 'FORM_3') {
+      panel.classList.remove('hidden');
+      const f3Items = [
+        { no: 1, title: 'เด็กแว้น', rep: getSummaryColumnTotal('streetRacingReported'), res: getSummaryColumnTotal('streetRacingResolved') },
+        { no: 2, title: 'ยาเสพติด', rep: getSummaryColumnTotal('drugReported'), res: getSummaryColumnTotal('drugResolved') },
+        { no: 3, title: 'คนคลุ้มคลั่ง', rep: getSummaryColumnTotal('mentalReported'), res: getSummaryColumnTotal('mentalResolved') },
+        { no: 4, title: 'ความรุนแรงในครอบครัว', rep: getSummaryColumnTotal('domesticReported'), res: getSummaryColumnTotal('domesticResolved') }
+      ];
+      const totalRep = f3Items.reduce((s, r) => s + r.rep, 0);
+      const totalRes = f3Items.reduce((s, r) => s + r.res, 0);
+      const f3Rows = f3Items.map(r => {
+        const pct = r.rep > 0 ? ((r.res / r.rep) * 100) : 0;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 text-center font-semibold text-slate-500">${r.no}</td>
+            <td class="px-3 py-2 font-bold text-slate-800">${escapeHtml(r.title)}</td>
+            <td class="px-3 py-2 text-right font-bold text-navy-900">${r.rep.toLocaleString()}</td>
+            <td class="px-3 py-2 text-right font-bold text-emerald-700">${r.res.toLocaleString()}</td>
+            <td class="px-3 py-2 text-right font-bold text-rose-600">${Math.max(0, r.rep - r.res).toLocaleString()}</td>
+            <td class="px-3 py-2 text-right font-bold text-indigo-700">${pct.toFixed(2)}%</td>
+            <td class="px-3 py-2"><div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${Math.min(100, pct)}%"></div></div></td>
+          </tr>`;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-4 py-3 bg-navy-800 text-white"><h4 class="text-sm font-bold">สรุปผลการแก้ไขปัญหาเร่งด่วน 4 ด้าน (รวมทั้ง ${escapeHtml(STATE.orgName)})</h4></div>
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-xs border-collapse">
+              <thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300"><th class="px-3 py-2 text-center w-14">ลำดับ</th><th class="px-3 py-2 text-left">ด้านปัญหา</th><th class="px-3 py-2 text-right w-28">รับแจ้ง</th><th class="px-3 py-2 text-right w-28">แก้ไขแล้ว</th><th class="px-3 py-2 text-right w-28">คงค้าง</th><th class="px-3 py-2 text-right w-28">ร้อยละ</th><th class="px-3 py-2 text-left w-44">ความคืบหน้า</th></tr></thead>
+              <tbody class="divide-y divide-slate-200">${f3Rows}</tbody>
+              <tfoot><tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/30"><td colspan="2" class="px-3 py-2.5 text-right">รวมทั้งหมด (4 ด้าน)</td><td class="px-3 py-2.5 text-right">${totalRep.toLocaleString()}</td><td class="px-3 py-2.5 text-right text-emerald-700">${totalRes.toLocaleString()}</td><td class="px-3 py-2.5 text-right text-rose-600">${Math.max(0, totalRep - totalRes).toLocaleString()}</td><td class="px-3 py-2.5 text-right text-indigo-700">${totalRep > 0 ? ((totalRes / totalRep) * 100).toFixed(2) : '0.00'}%</td><td></td></tr></tfoot>
+            </table>
+          </div>
+        </div>`;
+      return;
+    }
+
+    // 5) แบบฟอร์ม 4 และ 7: สรุปประเภทคนคลุ้มคลั่ง 4 ประเภท
+    if (formDef.key === 'FORM_4' || formDef.key === 'FORM_7') {
+      panel.classList.remove('hidden');
+      const f4Items = [
+        { no: 1, title: 'การใช้ยา (คน)', val: getSummaryColumnTotal('medicine'), color: 'bg-sky-500' },
+        { no: 2, title: 'สารเสพติด (คน)', val: getSummaryColumnTotal('drugs'), color: 'bg-rose-500' },
+        { no: 3, title: 'ดื่มสุรา (คน)', val: getSummaryColumnTotal('alcohol'), color: 'bg-amber-500' },
+        { no: 4, title: 'จิตเวช (คน)', val: getSummaryColumnTotal('psychiatric'), color: 'bg-indigo-500' }
+      ];
+      const sum4 = f4Items.reduce((s, r) => s + r.val, 0);
+      panel.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-4 py-3 bg-navy-800 text-white"><h4 class="text-sm font-bold">สรุปภาพรวมประเภทคนคลุ้มคลั่ง 4 ประเภท (รวมทั้ง ${escapeHtml(STATE.orgName)})</h4></div>
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-xs border-collapse">
+              <thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300"><th class="px-3 py-2 text-center w-14">ลำดับ</th><th class="px-3 py-2 text-left">ประเภทคนคลุ้มคลั่ง</th><th class="px-3 py-2 text-right w-32">จำนวน (คน)</th><th class="px-3 py-2 text-right w-32">ร้อยละ</th><th class="px-3 py-2 text-left w-52">สัดส่วน</th></tr></thead>
+              <tbody class="divide-y divide-slate-200">${f4Items.map(r => {
+                const pct = sum4 > 0 ? ((r.val / sum4) * 100) : 0;
+                return `<tr class="hover:bg-slate-50"><td class="px-3 py-2 text-center text-slate-500">${r.no}</td><td class="px-3 py-2 font-bold">${escapeHtml(r.title)}</td><td class="px-3 py-2 text-right font-extrabold text-navy-900">${r.val.toLocaleString()}</td><td class="px-3 py-2 text-right font-bold text-indigo-700">${pct.toFixed(2)}%</td><td class="px-3 py-2"><div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${r.color} rounded-full" style="width:${Math.min(100, pct)}%"></div></div></td></tr>`;
+              }).join('')}</tbody>
+              <tfoot><tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/30"><td colspan="2" class="px-3 py-2.5 text-right">รวมทั้ง 4 ประเภท</td><td class="px-3 py-2.5 text-right">${sum4.toLocaleString()}</td><td class="px-3 py-2.5 text-right text-indigo-700">${sum4 > 0 ? '100.00%' : '0.00%'}</td><td></td></tr></tfoot>
+            </table>
+          </div>
+        </div>`;
+      return;
+    }
+
+    // 6) แบบฟอร์ม 5: ทำเนียบหน่วยที่มียอดการโพสต์มากที่สุด
+    if (formDef.key === 'FORM_5') {
+      panel.classList.remove('hidden');
+      const totalColDef = (formDef.columns || []).find(c => c.key === 'total');
+      const grandTotalPosts = getSummaryColumnTotal('total');
+      const topList = STATE.bureaus.map(bName => {
+        const d = STATE.summaryDraft[bName] || {};
+        const bTotal = computeSummaryColumnValue(d, totalColDef);
+        return { bureauName: bName, topDiv: String(d.topDivision || '').trim(), bTotal, share: grandTotalPosts > 0 ? ((bTotal / grandTotalPosts) * 100).toFixed(1) + '%' : '-' };
+      }).filter(x => x.topDiv || x.bTotal > 0).sort((a, b) => b.bTotal - a.bTotal);
+
+      panel.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-4 py-3 bg-navy-800 text-white"><h4 class="text-sm font-bold">ทำเนียบหน่วยที่มียอดการโพสต์มากที่สุดในสังกัด (แบบฟอร์ม 5)</h4></div>
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-xs border-collapse">
+              <thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300"><th class="px-3 py-2 text-center w-14">อันดับ</th><th class="px-3 py-2 text-left">สังกัด บช./ภ.</th><th class="px-3 py-2 text-left">หน่วยที่มียอดการโพสต์มากที่สุด</th><th class="px-3 py-2 text-right">ยอดโพสต์รวม (โพสต์)</th><th class="px-3 py-2 text-right">สัดส่วนของ ตร.</th></tr></thead>
+              <tbody class="divide-y divide-slate-200">${topList.length ? topList.map((it, idx) => `<tr class="hover:bg-slate-50"><td class="px-3 py-2 text-center font-bold text-amber-700">${idx + 1}</td><td class="px-3 py-2 font-bold text-navy-900">${escapeHtml(it.bureauName)}</td><td class="px-3 py-2 font-bold text-amber-900">${escapeHtml(it.topDiv || '(ยังไม่ระบุชื่อหน่วย)')}</td><td class="px-3 py-2 text-right font-extrabold text-emerald-700">${it.bTotal.toLocaleString()}</td><td class="px-3 py-2 text-right font-bold text-indigo-700">${escapeHtml(it.share)}</td></tr>`).join('') : '<tr><td colspan="5" class="p-6 text-center text-slate-400">กรอกข้อมูลในตารางด้านบนเพื่อแสดงทำเนียบหน่วยเด่น</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>`;
+      return;
+    }
+
+    panel.classList.add('hidden');
+    panel.innerHTML = '';
+  }
+</script>
