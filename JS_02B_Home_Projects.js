@@ -1639,8 +1639,10 @@
     const formStatsMap = {};
     const fileCountMap = {};
     (STATE.files || []).forEach(f => {
-      if (f.status === 'ไม่เกี่ยวข้อง' || !f.bureauName || !f.topicKey) return;
-      const k = f.bureauName + '||' + f.topicKey;
+      const bKey = String(f.bureauName || '').trim();
+      const tKey = String(f.topicKey || '').trim();
+      if (f.status === 'ไม่เกี่ยวข้อง' || !bKey || !tKey) return;
+      const k = bKey + '||' + tKey;
       fileCountMap[k] = (fileCountMap[k] || 0) + 1;
     });
     topics.forEach(t => {
@@ -1765,9 +1767,22 @@
     else if (sched.dueDate) dueText = formatThaiShortDateJS(sched.dueDate);
     setElText('projectSelectedDueBadge', `กำหนดส่ง: ${dueText}`);
 
-    const doneChips = stats.reportedUnits.map(u =>
-      `<button type="button" onclick="jumpToSummaryForm('${escapeJs(topicKey)}','${escapeJs(u)}','${escapeJs(pk)}')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 transition">✓ ${escapeHtml(u)}</button>`
-    ).concat(stats.naUnits.map(u =>
+    // นับจำนวนไฟล์แนบของแต่ละหน่วยในเอกสารที่เลือก เพื่อแยกพฤติกรรมการคลิกชิปสีเขียว
+    const unitFileCounts = {};
+    (STATE.files || []).forEach(f => {
+      const bKey = String(f.bureauName || '').trim();
+      const tKey = String(f.topicKey || '').trim();
+      if (f.status === 'ไม่เกี่ยวข้อง' || !bKey || tKey !== topicKey) return;
+      unitFileCounts[bKey] = (unitFileCounts[bKey] || 0) + 1;
+    });
+
+    const doneChips = stats.reportedUnits.map(u => {
+      const fCnt = unitFileCounts[u] || 0;
+      if (fCnt > 0) {
+        return `<button type="button" onclick="openProjectCellFiles('${escapeJs(u)}','${escapeJs(topicKey)}')" title="คลิกเพื่อเปิดดูพรีวิวไฟล์ (${fCnt} ไฟล์) ในหน้าคัดแยกไฟล์" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 transition">✓ ${escapeHtml(u)} (${fCnt} ไฟล์)</button>`;
+      }
+      return `<button type="button" onclick="jumpToSummaryForm('${escapeJs(topicKey)}','${escapeJs(u)}','${escapeJs(pk)}')" title="ยังไม่มีไฟล์แนบ คลิกเพื่อเปิดหน้าสรุปตัวเลขและกรอกข้อมูล" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 transition">✓ ${escapeHtml(u)}</button>`;
+    }).concat(stats.naUnits.map(u =>
       `<button type="button" onclick="jumpToSummaryForm('${escapeJs(topicKey)}','${escapeJs(u)}','${escapeJs(pk)}')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-300 transition">⚪ ${escapeHtml(u)} (N/A)</button>`
     ));
 
