@@ -1,8 +1,8 @@
 /**
    * ==========================================================================
    * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
-   * ไฟล์ฝั่งหน้าเว็บที่ 3: JS_02B_Home_Projects.html
-   * เรียกใช้ต่อจาก JS_02_Tracker.html ผ่าน <?!= include('JS_02B_Home_Projects'); ?>
+   * ไฟล์ฝั่งหน้าเว็บที่ 3: JS_02B_Home_Projects.js
+   * เรียกใช้ต่อจาก JS_02_Tracker.js
    * หน้าที่:
    *   1. หน้า 1 (HOME - Command & Control Center 5 โซน):
    *      - โซน 1: แถบควบคุมหลัก, เกจ % งานประจำ/โครงการฯ, ปุ่มสรุปสถานการณ์วันนี้ส่ง LINE
@@ -11,6 +11,8 @@
    *      - โซน 4: เรดาร์ความพร้อม 10 บช. + หน่วยพิเศษ/ศฝร. (คลิกเปิดแผงเจาะรายหน่วยได้ทันที)
    *      - โซน 5: สถิติคลังไฟล์ LINE Bot (จำนวน/ขนาด/ประเภท/แต่ละถังโฟลเดอร์ Google Drive)
    *   2. หน้า 3 (PROJECTS): ตาราง Matrix ติดตามเอกสารโครงการ ชมส. 2570 (19 ฟอร์ม)
+   *      - ช่องที่มีไฟล์แนบ -> คลิกเปิดหน้า 📂 คัดแยกไฟล์ พร้อมกรองเฉพาะหน่วย+เอกสาร และเปิดพรีวิวไฟล์แรกทันที
+   *      - ช่องที่ยังไม่มีไฟล์ -> คลิกเปิดหน้า 📊 สรุปตัวเลข & กราฟ ของเอกสารและหน่วยนั้นทันที
    *   3. Modal 8: แก้ไขวันกำหนดส่งรายแบบฟอร์ม (saveFormSchedule)
    *   4. Modal 9: แผงเจาะลึกรายกองบัญชาการ/หน่วย (Bureau Inspector + ทวงงานเฉพาะหน่วย)
    *   5. Modal 10: ปรับกำหนดส่งยกชุด (Batch Schedule Control)
@@ -652,6 +654,8 @@
       ? precomputedEvalList
       : ORDERED_ALL_FORM_KEYS.map(fk => evaluateFormScheduleStatus(fk)).filter(ev => ev && ev.schema);
     const filtered = getFilteredHomeEvalList(evalList);
+    const groupFilter = getElVal('homeCalendarGroupFilter', STATE.homeCalendarFilter || 'ALL');
+    const q = normalizeThaiDigitsJS(getElVal('homeCalendarSearch', '').trim()).toLowerCase();
 
     // ซิงก์ปุ่มและสถานะการแสดงผลทั้ง 4 มุมมอง
     syncHomeCalendarViewButtons();
@@ -673,11 +677,6 @@
 
     if (homeCalendarViewMode === 'TIMELINE') {
       renderHomeTimelineView(filtered, evalList);
-      return;
-    }
-
-    if (homeCalendarViewMode === 'CALENDAR') {
-      renderHomeMonthlyCalendar(evalList);
       return;
     }
 
@@ -1526,6 +1525,84 @@
     sel.value = topics.some(t => t.key === prev) ? prev : (topics[0] ? topics[0].key : '');
   }
 
+  /**
+   * ตั้งค่า dropdown โดยเติม <option> ให้อัตโนมัติหากยังไม่มีค่าที่ต้องการ
+   */
+  function setSelectValEnsureOption(id, val) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (val && !Array.from(el.options).some(o => o.value === val)) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = val;
+      el.appendChild(opt);
+    }
+    el.value = val;
+  }
+
+  /**
+   * เมื่อคลิกช่องที่มีไฟล์แนบในตารางโครงการ 2570:
+   * เด้งไปหน้า 📂 คัดแยกไฟล์ โดยกรองเฉพาะ บช./หน่วย + เอกสารนั้น (รีเซ็ตวงรอบเป็นทั้งหมด)
+   * และเปิดพรีวิวไฟล์แรกให้ดูทันที
+   */
+  function openProjectCellFiles(unitName, topicKey) {
+    const doOpen = () => {
+      if (typeof toggleExecutivePresentationMode === 'function') {
+        toggleExecutivePresentationMode(false);
+      }
+      if (typeof clearFileFolderFilter === 'function') {
+        clearFileFolderFilter(true);
+      }
+
+      STATE.fileQuickFilter = 'ALL';
+      STATE.activeTab = 'FILES';
+
+      setElVal('fileSearchInput', '');
+      setElVal('fileFilterRound', 'ALL');
+      setSelectValEnsureOption('fileFilterBureau', unitName || 'ALL');
+      setSelectValEnsureOption('fileFilterTopic', topicKey || 'ALL');
+
+      if (typeof refreshAllViews === 'function') {
+        refreshAllViews();
+      }
+
+      // ย้ำค่าตัวกรองอีกรอบหลัง refreshAllViews() เพื่อให้แน่ใจว่าไม่ถูกเขียนทับ
+      setElVal('fileSearchInput', '');
+      setElVal('fileFilterRound', 'ALL');
+      setSelectValEnsureOption('fileFilterBureau', unitName || 'ALL');
+      setSelectValEnsureOption('fileFilterTopic', topicKey || 'ALL');
+
+      if (typeof renderFilesView === 'function') {
+        renderFilesView();
+      }
+
+      // เลือกไฟล์แรกที่ตรงเงื่อนไข (ข้ามสถานะ "ไม่เกี่ยวข้อง") แล้วเปิดพรีวิวทันที
+      const matchedList = (typeof getFilteredFilesList === 'function')
+        ? getFilteredFilesList()
+        : (STATE.files || []).filter(f =>
+            (!unitName || f.bureauName === unitName) &&
+            (!topicKey || f.topicKey === topicKey)
+          );
+      const firstFile = matchedList.find(f => f.status !== 'ไม่เกี่ยวข้อง') || matchedList[0];
+
+      if (firstFile && typeof selectFileForSort === 'function') {
+        selectFileForSort(firstFile.recordId);
+      }
+      try {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (e) {}
+    };
+
+    if (STATE.activeTab === 'SUMMARY' && typeof guardUnsavedChanges === 'function') {
+      guardUnsavedChanges(
+        doOpen,
+        'คุณมีการแก้ไขข้อมูลในหน้าสรุปตัวเลขที่ยังไม่ได้กดบันทึก ต้องการบันทึกก่อนเปิดดูไฟล์เอกสารหรือไม่?'
+      );
+    } else {
+      doOpen();
+    }
+  }
+
   function renderProjectsView() {
     if (!document.getElementById('view-PROJECTS')) return;
 
@@ -1606,21 +1683,39 @@
           return `
             <td class="px-1.5 py-2 text-center border-l border-slate-100">
               <button type="button" onclick="jumpToSummaryForm('${escapeJs(t.key)}','${escapeJs(uName)}','${escapeJs(info.periodKey)}')"
+                title="คลิกเพื่อเปิดหน้าสรุปตัวเลขและกรอกข้อมูล"
                 class="w-full px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-300 transition">⚪ N/A</button>
             </td>`;
         }
         if (isRep) {
           doneCnt++;
-          const label = fCnt > 0 ? `✅ (${fCnt} ไฟล์)` : '✅ บันทึกแล้ว';
+          if (fCnt > 0) {
+            return `
+              <td class="px-1.5 py-2 text-center border-l border-slate-100">
+                <button type="button" onclick="openProjectCellFiles('${escapeJs(uName)}','${escapeJs(t.key)}')"
+                  title="คลิกเพื่อเปิดดูพรีวิวไฟล์ (${fCnt} ไฟล์) ในหน้าคัดแยกไฟล์"
+                  class="w-full px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 transition">✅ (${fCnt} ไฟล์)</button>
+              </td>`;
+          }
           return `
             <td class="px-1.5 py-2 text-center border-l border-slate-100">
               <button type="button" onclick="jumpToSummaryForm('${escapeJs(t.key)}','${escapeJs(uName)}','${escapeJs(info.periodKey)}')"
-                class="w-full px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 transition">${label}</button>
+                title="ยังไม่มีไฟล์แนบ คลิกเพื่อเปิดหน้าสรุปตัวเลขและกรอกข้อมูล"
+                class="w-full px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 transition">✅ บันทึกแล้ว</button>
+            </td>`;
+        }
+        if (fCnt > 0) {
+          return `
+            <td class="px-1.5 py-2 text-center border-l border-slate-100">
+              <button type="button" onclick="openProjectCellFiles('${escapeJs(uName)}','${escapeJs(t.key)}')"
+                title="คลิกเพื่อเปิดดูพรีวิวไฟล์ (${fCnt} ไฟล์) ในหน้าคัดแยกไฟล์"
+                class="w-full px-2 py-1 rounded-lg text-[10px] font-bold bg-blue-100 hover:bg-blue-200 text-navy-800 border border-blue-300 transition">📄 (${fCnt} ไฟล์)</button>
             </td>`;
         }
         return `
           <td class="px-1.5 py-2 text-center border-l border-slate-100">
             <button type="button" onclick="jumpToSummaryForm('${escapeJs(t.key)}','${escapeJs(uName)}','${escapeJs(info.periodKey)}')"
+              title="ยังไม่มีไฟล์ คลิกเพื่อเปิดหน้าสรุปตัวเลขและกรอกข้อมูล"
               class="w-full px-2 py-1 rounded-lg text-[10px] font-bold text-slate-400 hover:bg-blue-50 hover:text-navy-800 transition">—</button>
           </td>`;
       }).join('');
