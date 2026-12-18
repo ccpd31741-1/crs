@@ -1,24 +1,22 @@
 /**
  * ============================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์โมดูลเสริมที่ 12: JS_07_Smart_Import.js (V2 — Diff, Merge, Validation)
- * หน้าที่ (ปรับปรุงเฉพาะไฟล์นี้ไฟล์เดียว ครบทั้งวิธีที่ 1 + วิธีที่ 2):
- *   1. โหมดการนำเข้า 3 รูปแบบ (ปุ่มการ์ดเลือกชัด ไม่สับสน):
- *      - 🔄 อัปเดตทับเฉพาะที่ตรงกัน (UPDATE - ค่าเริ่มต้น): แก้แถวที่ตรงกัน + เพิ่มแถวใหม่ (ข้อมูล บก. อื่นไม่หาย)
- *      - ➕ บวกตัวเลขสะสมจากของเดิม (SUM): เอาตัวเลขใหม่บวกทบยอดเดิมในแถวที่ตรงกัน (แสดงสมการ เดิม + ใหม่ = รวม)
- *      - 🗑️ แทนที่ทั้งหมดของหน่วยนี้ (REPLACE): ล้างข้อมูลเดิมของหน่วยนี้แล้วใช้ชุดใหม่แทนทั้งหมด
- *   2. ระบบสีตรวจสอบเทียบกับฐานข้อมูลเดิมแบบไม่ลายตา (4 ระดับ):
- *      - 🔴 สีแดงเข้ม (ERROR): ผิดพลาด/ไม่ตรงมาตรฐาน ต้องเช็ก (คีย์หลักว่าง, ค่าไม่ตรงตัวเลือก, ช่องตัวเลขมีข้อความแปลก, ชื่อคล้ายของเดิม/ซ้ำในไฟล์)
- *      - 〰️ เส้นประสีส้มอ่อน (HINT): ข้อสังเกตเสริม ไม่บังคับแก้ (เช่น ไม่มีเบอร์โทร, เบอร์โทรไม่ครบหลัก, สถานะดำเนินการแล้วแต่ยอดเป็น 0)
- *      - 🟡 สีเหลือง (CHANGED): ค่ามีการอัปเดตหรือบวกเพิ่มจากของเดิม พร้อมป้ายเทียบค่าเดิมใต้ช่อง
- *      - 🟢 ป้ายเขียว (NEW): แถวรายการใหม่ที่ยังไม่เคยมีในระบบมาก่อน
- *   3. ปุ่มกรองด่วนตามสีเหนือตารางพรีวิว + พับแผงตั้งค่าคอลัมน์อัตโนมัติเมื่อระบบจับคู่ได้ครบ
- *   4. โหลดข้อมูลเดิมของเอกสารโครงการฯ จาก Google Apps Script มาเทียบอัตโนมัติ (Lazy Load)
+ * ไฟล์โมดูลเสริมที่ 12: JS_07_Smart_Import.js (V3 — รูปแบบ A: Wizard ทีละขั้น 1 → 2 → 3)
+ * หน้าที่:
+ *   1. หน้าต่างนำเข้าข้อมูลแบบทีละขั้นตอน 3 ขั้น (1 หน้าทำ 1 เรื่อง ไม่รก ไม่งง):
+ *      - ขั้นที่ 1: เลือกต้นทาง (ดูดจากพรีวิว Excel / วาง Ctrl+V / เปิดไฟล์จากเครื่อง) & ฟอร์มปลายทาง
+ *      - ขั้นที่ 2: เลือกรูปแบบการบันทึก 3 การ์ดใหญ่ (อัปเดต / บวกเลขสะสม / แทนที่ทั้งหมด)
+ *                  + ถามชื่อ บก./ภ.จว. เฉพาะเมื่อไฟล์ไม่มีคอลัมน์ บก. เท่านั้น
+ *      - ขั้นที่ 3: ตรวจสีเทียบกับข้อมูลเดิม (🔴 ต้องเช็ก / 🟡 อัปเดต-บวกเพิ่ม / 🟢 ใหม่ / 〰️ ข้อสังเกตเสริม) แล้วกดบันทึก
+ *   2. เมื่อบันทึกสำเร็จ ระบบจะเปลี่ยนสถานะไฟล์ต้นทางเป็น "บันทึกแล้ว" อัตโนมัติ (ทั้งในหน้าเว็บและ Google Sheets)
+ *   3. บันทึกร่องรอยแถวที่ "เพิ่มใหม่" และ "แก้ไขแล้ว" ส่งต่อให้ JS_08_Row_Status_Tracker.js แสดงป้ายรายบรรทัดทันที
  * ============================================================================
  */
 
 (function () {
   'use strict';
+
+  const ROW_LOG_STORAGE_KEY = 'chms2570_row_change_log_v1';
 
   // ==========================================================================
   // 1. ตัวช่วยเข้าถึง State และฟังก์ชันกลางของระบบอย่างปลอดภัย
@@ -67,13 +65,6 @@
       .replace(/'/g, '&#39;');
   }
 
-  function escJs(str) {
-    return String(str == null ? '' : str)
-      .replace(/\\/g, '\\\\')
-      .replace(/'/g, "\\'")
-      .replace(/\r?\n/g, ' ');
-  }
-
   function toArabicDigits(str) {
     const thai = '๐๑๒๓๔๕๖๗๘๙';
     return String(str == null ? '' : str).replace(/[๐-๙]/g, function (ch) {
@@ -95,6 +86,15 @@
       .replace(/\s+/g, '')
       .replace(/[.\-–—_()]/g, '')
       .toLowerCase();
+  }
+
+  function nowThaiStampShort() {
+    const d = new Date();
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const be = String(d.getFullYear() + 543).slice(-2);
+    return d.getDate() + ' ' + months[d.getMonth()] + ' ' + be + ' ' + hh + ':' + mm;
   }
 
   function safeGetSchema(formKey) {
@@ -355,10 +355,13 @@
   }
 
   // ==========================================================================
-  // 3. สถานะภายในของ Modal นำเข้าอัจฉริยะ V2
+  // 3. สถานะภายในของ Modal Wizard V3 (รูปแบบ A: ทีละขั้น 1 → 2 → 3)
   // ==========================================================================
   const SI = {
+    step: 1,                      // 1 | 2 | 3
     sourceMode: 'EXCEL',          // 'EXCEL' | 'PASTE' | 'LOCAL_XLSX'
+    sourceRecordId: '',           // รหัสไฟล์ต้นทางในหน้าคัดแยกไฟล์ (สำหรับติ๊ก "บันทึกแล้ว" อัตโนมัติ)
+    autoMarkFileRecorded: true,
     workbook: null,
     workbookName: '',
     sheetIndex: 0,
@@ -366,26 +369,26 @@
     headerRowIndex: 0,
     dataStartRow: 1,
     colMapping: [],
-    parsedRows: [],               // [{ checked, rawRowNum, rawValues, inputValues, effectiveValues, matchedIndex, matchedRow, fuzzySuggestion, rowStatus, cellMeta, hasError, hasChanged, hasHint }]
-    existingRows: [],             // ข้อมูลเดิมของ (formKey, unitName, periodKey, subTable) สำหรับเทียบ Diff
+    parsedRows: [],
+    existingRows: [],
     isLoadingExisting: false,
     formKey: 'FORM_TAMBON',
     unitName: 'บช.น.',
     periodKey: '6M',
     subTable: 'primary',
     importMode: 'UPDATE',         // 'UPDATE' | 'SUM' | 'REPLACE'
-    previewFilter: 'ALL',         // 'ALL' | 'ERROR' | 'UPDATED' | 'NEW' | 'HINT' | 'SAME'
-    mapperExpanded: false,        // พับแผงตั้งค่าคอลัมน์ไว้ให้จอโล่ง (เปิดอัตโนมัติถ้าจับคู่ไม่ได้)
+    previewFilter: 'ALL',
+    mapperExpanded: false,
     bulkDivision: '',
     autoFillDownDiv: true,
     skipTotalRows: true,
-    confirmRedPending: false,     // ยืนยัน 2 จังหวะแบบ Inline เมื่อยังมีช่องสีแดง
+    confirmRedPending: false,
     isSaving: false,
     modalMounted: false
   };
 
   // ==========================================================================
-  // 4. ตัวอ่านข้อมูลอัจฉริยะ: วิธีที่ 1 (Excel Unmerge) & วิธีที่ 2 (RFC 4180 TSV)
+  // 4. ตัวอ่านข้อมูลอัจฉริยะ: Excel Unmerge & RFC 4180 Smart Paste
   // ==========================================================================
   function cleanCellWhitespace(val) {
     return String(val == null ? '' : val)
@@ -531,7 +534,7 @@
   }
 
   // ==========================================================================
-  // 5. เดาหัวตาราง เดาคอลัมน์ ล้างข้อมูล และดึงข้อมูลเดิมมาเปรียบเทียบ (Diff Engine)
+  // 5. เดาหัวตาราง เดาคอลัมน์ ล้างข้อมูล และเทียบ Diff กับฐานข้อมูลเดิม
   // ==========================================================================
   function detectHeaderRowIndex(grid, targetCfg) {
     if (!grid.length || !targetCfg) return -1;
@@ -639,7 +642,6 @@
       }
     }
 
-    // รอบที่ 1: จับคู่จากหัวตาราง
     if (headerRowIdx >= 0) {
       const candidates = [];
       for (let c = 0; c < numCols; c++) {
@@ -668,7 +670,6 @@
       });
     }
 
-    // รอบที่ 2: จับคู่จากลักษณะข้อมูลจริง
     for (let c = 0; c < numCols; c++) {
       if (serialCols[c] || mapping[c] !== '') continue;
       const vals = sampleRows.map(function (r) { return toArabicDigits(r[c] || '').trim(); }).filter(Boolean);
@@ -707,7 +708,6 @@
       }
     }
 
-    // รอบที่ 3: ถ้ายังไม่แมปเลย (ข้อมูลดิบล้วนไม่มีหัว) ให้เรียงตามลำดับคอลัมน์ฟอร์ม
     if (mapping.filter(Boolean).length === 0) {
       let targetIdx = 0;
       for (let c = 0; c < numCols && targetIdx < targetCfg.columns.length; c++) {
@@ -758,9 +758,6 @@
     return '';
   }
 
-  /**
-   * ทำความสะอาดค่าและคืนทั้งค่าสะอาด + ธงแจ้งว่าต้นฉบับไม่ใช่ตัวเลข (สำหรับแจ้งเตือนสีแดง)
-   */
   function cleanValueForColumn(rawVal, colDef, unitName) {
     const str = toArabicDigits(cleanCellWhitespace(rawVal));
     if (!colDef) return { value: str, nonNumericGarbage: false };
@@ -770,10 +767,7 @@
         return { value: 0, nonNumericGarbage: false };
       }
       const m = str.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
-      if (!m) {
-        // มีตัวหนังสือที่ไม่ใช่ตัวเลขและไม่ใช่เครื่องหมายขีด/ไม่มี -> แจ้งสีแดงเตือน
-        return { value: 0, nonNumericGarbage: true };
-      }
+      if (!m) return { value: 0, nonNumericGarbage: true };
       const parsed = Number(m[0]);
       const val = (colDef.type === 'decimal')
         ? Math.max(0, Math.round(parsed * 100) / 100)
@@ -809,7 +803,6 @@
       if (/ดำเนินการแล้ว|เสร็จสิ้น|เรียบร้อย|ออกคำสั่งแล้ว|แล้ว|✓|✔|☑/.test(low)) {
         if (colDef.options.includes('ดำเนินการแล้ว')) return { value: 'ดำเนินการแล้ว', nonNumericGarbage: false };
       }
-      // หากไม่ตรงเงื่อนไขใดเลย ให้เก็บข้อความเดิมไว้เพื่อให้ระบบ Diff จับเป็นสีแดงเตือน!
       return { value: str, nonNumericGarbage: false };
     }
 
@@ -829,9 +822,6 @@
     return { value: str, nonNumericGarbage: false };
   }
 
-  /**
-   * ดึงรายการข้อมูลเดิมของ (formKey, unitName, periodKey, subTable) จาก STATE หรือโหลดจาก Apps Script
-   */
   function getExistingRowsFromState(formKey, unitName, periodKey, subTable) {
     const st = safeState();
     const cfg = getImportTargetConfig(formKey, subTable);
@@ -852,10 +842,7 @@
     const slotKey = formKey + '__' + pk;
     const cachedSlot = (st.projectDetailsCache && st.projectDetailsCache[slotKey]) ? st.projectDetailsCache[slotKey] : null;
 
-    if (!cachedSlot) {
-      return { rows: [], needsFetch: safeIsGas() };
-    }
-
+    if (!cachedSlot) return { rows: [], needsFetch: safeIsGas() };
     const rec = cachedSlot[unitName];
     if (!rec || !rec.payload) return { rows: [], needsFetch: false };
     if (cfg.mode === 'PROJECT_DUAL_TABLE') {
@@ -877,12 +864,12 @@
     if (!info.needsFetch) {
       SI.isLoadingExisting = false;
       analyzeAllParsedRows();
-      renderAllUI();
+      renderWizardUI();
       return;
     }
 
     SI.isLoadingExisting = true;
-    renderModeCardsAndExistingBadge();
+    renderWizardUI();
 
     const schema = safeGetSchema(fk);
     const normPk = (schema && schema.periodMode === 'SEMI_ANNUAL') ? (pk || '6M') : 'INIT';
@@ -895,25 +882,21 @@
           if (!st.projectDetailsCache) st.projectDetailsCache = {};
           st.projectDetailsCache[slotKey] = loaded.units;
         }
-        // เช็กว่าผู้ใช้ยังอยู่ที่เป้าหมายเดิม
         if (SI.formKey === fk && SI.unitName === u && SI.periodKey === pk && SI.subTable === stSub) {
           SI.isLoadingExisting = false;
           const refreshed = getExistingRowsFromState(fk, u, pk, stSub);
           SI.existingRows = refreshed.rows || [];
           analyzeAllParsedRows();
-          renderAllUI();
+          renderWizardUI();
         }
       })
       .catch(function () {
         SI.isLoadingExisting = false;
         analyzeAllParsedRows();
-        renderAllUI();
+        renderWizardUI();
       });
   }
 
-  /**
-   * แปลงตารางดิบ (SI.rawGrid) เป็นโครงสร้าง SI.parsedRows ก่อนเข้าเครื่องยนต์เทียบ Diff
-   */
   function rebuildParsedRows() {
     const cfg = getImportTargetConfig(SI.formKey, SI.subTable);
     if (!cfg || !SI.rawGrid.length) {
@@ -1010,9 +993,6 @@
     analyzeAllParsedRows();
   }
 
-  // ==========================================================================
-  // 6. เครื่องยนต์เปรียบเทียบข้อมูลเดิม (Diff) & ตรวจสอบ 4 ระดับสี (🔴 〰️ 🟡 🟢)
-  // ==========================================================================
   function buildExactMatchKey(obj, matchKeys) {
     if (!matchKeys || !matchKeys.length) return '';
     const parts = matchKeys.map(function (k) { return normKeyStr(obj[k]); });
@@ -1031,7 +1011,6 @@
       mappedKeySet[cfg.divisionKey] = true;
     }
 
-    // สร้างดัชนีค้นหาแถวเดิม (Exact + Station-only + Fuzzy)
     const exactIndex = {};
     const stationOnlyIndex = {};
     const fuzzyPrimaryIndex = {};
@@ -1054,7 +1033,6 @@
       }
     });
 
-    // ตรวจการซ้ำซ้อนภายในไฟล์ที่กำลังนำเข้าเอง
     const seenInFile = {};
 
     SI.parsedRows.forEach(function (rowObj, rIdx) {
@@ -1064,19 +1042,16 @@
       let matchedIndex = -1;
       let fuzzySuggestion = null;
 
-      // 1) ค้นหาแถวเดิมที่ตรงกัน
       const ek = buildExactMatchKey(inp, cfg.matchKeys);
       if (ek && exactIndex[ek] !== undefined) {
         matchedIndex = exactIndex[ek];
       } else if (cfg.matchKeys.includes('station') && inp.station) {
-        // กรณีไฟล์ไม่ได้ระบุ บก. หรือ บก. ว่าง แต่ชื่อสถานีตรงกับของเดิมเป๊ะ
         const stNorm = normKeyStr(inp.station);
         if (!inp.division && stNorm && stationOnlyIndex[stNorm] !== undefined) {
           matchedIndex = stationOnlyIndex[stNorm];
         }
       }
 
-      // ถ้ายังไม่เจอตรงเป๊ะ ลองหาชื่อที่คล้ายกัน (เช่น พญาไท vs สน.พญาไท หรือ สภ.พญาไท)
       if (matchedIndex === -1 && cfg.primaryDisplayKey && inp[cfg.primaryDisplayKey]) {
         const fz = (cfg.primaryDisplayKey === 'station')
           ? stripStationPrefix(inp[cfg.primaryDisplayKey])
@@ -1099,7 +1074,6 @@
       rowObj.matchedRow = matchedRow;
       rowObj.fuzzySuggestion = fuzzySuggestion;
 
-      // 2) คำนวณค่าผลลัพธ์ (effectiveValues) และตรวจสีทีละช่อง
       let hasError = false;
       let hasChanged = false;
       let hasHint = false;
@@ -1113,7 +1087,6 @@
           ? (isNum ? (Number(matchedRow[k]) || 0) : String(matchedRow[k] == null ? '' : matchedRow[k]).trim())
           : (isNum ? 0 : '');
 
-        // คำนวณ effectiveVal ตามโหมดการนำเข้า
         let effVal = inVal;
         let preservedUnmapped = false;
 
@@ -1126,7 +1099,6 @@
             if (!inVal && oldVal) preservedUnmapped = true;
           }
         } else if (hasOld && SI.importMode === 'UPDATE') {
-          // หากคอลัมน์นี้ถูกข้ามใน Mapper (ไม่ได้แมป) และในระบบมีค่าเดิมอยู่ ให้คงค่าเดิมไว้ไม่ลบทิ้ง!
           if (!mappedKeySet[k] && (oldVal !== '' && oldVal !== 0)) {
             effVal = oldVal;
             preservedUnmapped = true;
@@ -1138,18 +1110,17 @@
 
         effective[k] = effVal;
 
-        // ตรวจสถานะของช่องนี้ (ลำดับความสำคัญ: ERROR > CHANGED > HINT > NORMAL)
         let level = 'NORMAL';
         let message = '';
         let actionType = '';
 
-        // --- กฎสีแดง (ERROR): ผิดพลาด/ไม่ตรงมาตรฐาน ---
+        // 🔴 ERROR
         if (cfg.requiredKeys.includes(k) && String(effVal == null ? '' : effVal).trim() === '') {
           level = 'ERROR';
-          message = '⚠️ จำเป็นต้องระบุ ' + col.label;
+          message = '⚠️ ต้องระบุ ' + col.label;
         } else if (col.type === 'select' && Array.isArray(col.options) && inVal && !col.options.includes(String(inVal))) {
           level = 'ERROR';
-          message = '⚠️ ไม่ตรงตัวเลือกมาตรฐาน (' + String(inVal).slice(0, 22) + ')';
+          message = '⚠️ ไม่ตรงตัวเลือก (' + String(inVal).slice(0, 22) + ')';
         } else if (isNum && rowObj.nonNumericFlags && rowObj.nonNumericFlags[k]) {
           level = 'ERROR';
           message = '⚠️ ต้นฉบับไม่ใช่ตัวเลข: "' + String(rowObj.rawValues[k] || '').slice(0, 18) + '"';
@@ -1159,7 +1130,6 @@
           actionType = 'APPLY_FUZZY';
         }
 
-        // ตรวจคีย์ซ้ำภายในไฟล์เดียวกัน
         if (level !== 'ERROR' && k === cfg.primaryDisplayKey && ek) {
           if (seenInFile[ek] !== undefined) {
             level = 'ERROR';
@@ -1167,7 +1137,7 @@
           }
         }
 
-        // --- กฎสีเหลือง (CHANGED): มีการอัปเดตหรือบวกเพิ่มจากของเดิม ---
+        // 🟡 CHANGED
         if (level === 'NORMAL' && hasOld && !preservedUnmapped) {
           const changed = isNum
             ? (Number(effVal) !== Number(oldVal))
@@ -1186,7 +1156,7 @@
           message = 'คงค่าเดิมจากระบบ';
         }
 
-        // --- กฎข้อสังเกตเสริม (HINT - เส้นประสีส้มอ่อน ไม่ตีกับสีแดง) ---
+        // 〰️ HINT
         if (level === 'NORMAL') {
           if (col.type === 'phone' || k === 'phone' || k === 'contactPhone') {
             const pStr = String(effVal || '').trim();
@@ -1216,9 +1186,7 @@
         cellMeta[k] = { level: level, message: message, actionType: actionType, preservedUnmapped: preservedUnmapped };
       });
 
-      if (ek && seenInFile[ek] === undefined) {
-        seenInFile[ek] = rIdx;
-      }
+      if (ek && seenInFile[ek] === undefined) seenInFile[ek] = rIdx;
 
       rowObj.effectiveValues = effective;
       rowObj.cellMeta = cellMeta;
@@ -1234,7 +1202,7 @@
   }
 
   // ==========================================================================
-  // 7. สร้างและควบคุม Modal หน้าต่างนำเข้าอัจฉริยะ V2 (3 ขั้นตอนชัดเจน)
+  // 6. สร้าง Modal รูปแบบ A: Wizard ทีละขั้น (1 → 2 → 3)
   // ==========================================================================
   function ensureModalMounted() {
     const existingEl = document.getElementById('smartImportModal');
@@ -1244,186 +1212,248 @@
     const wrapper = document.createElement('div');
     wrapper.innerHTML = `
       <div id="smartImportModal" class="fixed inset-0 z-50 hidden items-center justify-center p-2 sm:p-4 bg-slate-900/70">
-        <div class="bg-white rounded-2xl max-w-[1400px] w-full shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-fade-in">
+        <div class="bg-white rounded-2xl max-w-[1360px] w-full shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-fade-in">
 
-          <!-- หัว Modal -->
-          <div class="bg-navy-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div>
+          <!-- หัว Modal + แถบ 3 ขั้นตอน (Stepper 1 → 2 → 3) -->
+          <div class="bg-navy-900 text-white px-5 py-3.5 shrink-0 space-y-3">
+            <div class="flex items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-navy-900">SMART IMPORT V2</span>
-                <h3 class="text-sm sm:text-base font-extrabold">⚡ นำเข้าข้อมูลอัจฉริยะ (เทียบของเดิม • อัปเดต / บวกสะสม • เตือนสีแดง/เหลือง)</h3>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-navy-900">WIZARD 1→2→3</span>
+                <h3 class="text-sm sm:text-base font-extrabold">⚡ นำเข้าข้อมูลจากไฟล์ / ตารางลงแบบฟอร์ม</h3>
               </div>
-              <p class="text-[11px] text-blue-200 mt-0.5">
-                ดูดตรงจากพรีวิว Excel หรือวาง Smart Paste (รองรับ Alt+Enter) &bull; ระบบเทียบข้อมูลเดิมทีละช่องให้ตรวจทานก่อนบันทึก
-              </p>
+              <button type="button" onclick="closeSmartImportModal()"
+                class="p-1.5 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
             </div>
-            <button type="button" onclick="closeSmartImportModal()"
-              class="p-1.5 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
+
+            <!-- แถบขั้นบันได 3 ขั้น -->
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <button type="button" id="siStepTab-1" onclick="SmartImport.goToStep(1)"
+                class="flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition">
+                <span id="siStepNum-1" class="w-6 h-6 rounded-full flex items-center justify-center font-extrabold text-xs shrink-0">1</span>
+                <div class="min-w-0">
+                  <p class="font-extrabold truncate">เลือกต้นทาง &amp; ฟอร์ม</p>
+                  <p class="text-[10px] opacity-80 truncate">ไฟล์ Excel หรือวาง Ctrl+V</p>
+                </div>
+              </button>
+              <button type="button" id="siStepTab-2" onclick="SmartImport.goToStep(2)"
+                class="flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition">
+                <span id="siStepNum-2" class="w-6 h-6 rounded-full flex items-center justify-center font-extrabold text-xs shrink-0">2</span>
+                <div class="min-w-0">
+                  <p class="font-extrabold truncate">เลือกรูปแบบบันทึก</p>
+                  <p class="text-[10px] opacity-80 truncate">อัปเดต / บวกเลข / แทนที่</p>
+                </div>
+              </button>
+              <button type="button" id="siStepTab-3" onclick="SmartImport.goToStep(3)"
+                class="flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition">
+                <span id="siStepNum-3" class="w-6 h-6 rounded-full flex items-center justify-center font-extrabold text-xs shrink-0">3</span>
+                <div class="min-w-0">
+                  <p class="font-extrabold truncate">ตรวจสี &amp; กดบันทึก</p>
+                  <p class="text-[10px] opacity-80 truncate">เช็กแดง/เหลืองก่อนลงชีต</p>
+                </div>
+              </button>
+            </div>
           </div>
 
-          <!-- เนื้อหาหลักเลื่อนได้ -->
-          <div class="p-4 overflow-y-auto custom-scroll flex-1 bg-slate-50 space-y-3.5 text-xs">
+          <!-- เนื้อหาของแต่ละขั้น (โชว์ทีละขั้น ไม่รก) -->
+          <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 bg-slate-50 space-y-4 text-xs">
 
-            <!-- กล่องแจ้งเตือนสถานะ -->
             <div id="siInlineAlert" class="hidden px-3.5 py-2.5 rounded-xl border font-bold"></div>
 
-            <!-- ==================== ขั้นตอนที่ 1: ปลายทาง + แหล่งข้อมูล ==================== -->
-            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-2xs space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="font-extrabold text-navy-900 text-xs sm:text-sm">1️⃣ เลือกฟอร์มปลายทางและแหล่งข้อมูล</span>
-                <div class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
-                  <button type="button" id="siSrcBtn-EXCEL" onclick="SmartImport.switchSource('EXCEL')"
-                    class="px-3 py-1 rounded-lg text-[11px] font-bold transition">📊 ดูดจากพรีวิว Excel</button>
-                  <button type="button" id="siSrcBtn-PASTE" onclick="SmartImport.switchSource('PASTE')"
-                    class="px-3 py-1 rounded-lg text-[11px] font-bold transition">📋 วาง Smart Paste</button>
-                  <button type="button" id="siSrcBtn-LOCAL_XLSX" onclick="SmartImport.switchSource('LOCAL_XLSX')"
-                    class="px-3 py-1 rounded-lg text-[11px] font-bold transition">📁 เปิดไฟล์จากเครื่อง</button>
+            <!-- ==================== ขั้นที่ 1: เลือกต้นทาง & ปลายทาง ==================== -->
+            <div id="siStepPane-1" class="space-y-4">
+              <!-- การ์ด 1A: ปลายทางที่จะเอาข้อมูลไปลง -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h4 class="text-sm font-extrabold text-navy-900">📌 ต้องการนำข้อมูลไปลงที่แบบฟอร์มและหน่วยใด?</h4>
+                  <span class="text-[11px] text-slate-500">ระบบเดาให้อัตโนมัติ เปลี่ยนได้ถ้าไม่ตรง</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                  <div class="lg:col-span-5">
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">แบบฟอร์มปลายทาง</label>
+                    <select id="siFormSelect" onchange="SmartImport.onTargetChanged()"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-navy-900 bg-white outline-none focus:ring-2 focus:ring-navy-600"></select>
+                  </div>
+                  <div class="lg:col-span-3">
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">กองบัญชาการ / หน่วย</label>
+                    <select id="siUnitSelect" onchange="SmartImport.onUnitChanged()"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-navy-900 bg-amber-50 outline-none focus:ring-2 focus:ring-navy-600"></select>
+                  </div>
+                  <div id="siPeriodWrap" class="hidden lg:col-span-2">
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">รอบรายงาน</label>
+                    <select id="siPeriodSelect" onchange="SmartImport.onPeriodChanged()"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-indigo-900 bg-indigo-50 outline-none">
+                      <option value="6M">รอบ 6 เดือน</option>
+                      <option value="12M">รอบ 12 เดือน</option>
+                    </select>
+                  </div>
+                  <div id="siSubTableWrap" class="hidden lg:col-span-2">
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">ตารางย่อย</label>
+                    <select id="siSubTableSelect" onchange="SmartImport.onSubTableChanged()"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold text-navy-900 bg-white outline-none">
+                      <option value="primary">ตาราง 1: ตร.เกษียณฯ</option>
+                      <option value="secondary">ตาราง 2: ภาคีเครือข่ายฯ</option>
+                    </select>
+                  </div>
+                  <div class="lg:col-span-4">
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">ข้อความรอบการรายงาน (แสดงบนหัวชีต)</label>
+                    <input id="siReportPeriodInput" type="text" placeholder="เช่น ประจำปีงบประมาณ 2570"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-800 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                  </div>
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
-                <div class="lg:col-span-4">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">แบบฟอร์มปลายทาง</label>
-                  <select id="siFormSelect" onchange="SmartImport.onTargetChanged()"
-                    class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-navy-900 bg-white outline-none focus:ring-2 focus:ring-navy-600"></select>
-                </div>
-                <div class="lg:col-span-2">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">กองบัญชาการ / หน่วย</label>
-                  <select id="siUnitSelect" onchange="SmartImport.onUnitChanged()"
-                    class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-navy-900 bg-amber-50 outline-none focus:ring-2 focus:ring-navy-600"></select>
-                </div>
-                <div id="siPeriodWrap" class="hidden lg:col-span-2">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">รอบรายงาน</label>
-                  <select id="siPeriodSelect" onchange="SmartImport.onPeriodChanged()"
-                    class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-indigo-900 bg-indigo-50 outline-none">
-                    <option value="6M">รอบ 6 เดือน</option>
-                    <option value="12M">รอบ 12 เดือน</option>
-                  </select>
-                </div>
-                <div id="siSubTableWrap" class="hidden lg:col-span-2">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">ตารางย่อย (เอกสาร 11-1)</label>
-                  <select id="siSubTableSelect" onchange="SmartImport.onSubTableChanged()"
-                    class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-navy-900 bg-white outline-none">
-                    <option value="primary">ตาราง 1: ตร.เกษียณฯ</option>
-                    <option value="secondary">ตาราง 2: ภาคีเครือข่ายฯ</option>
-                  </select>
-                </div>
-                <div class="lg:col-span-4">
-                  <label class="block text-[11px] font-bold text-slate-600 mb-1">รอบการรายงาน (ข้อความหัวตาราง)</label>
-                  <input id="siReportPeriodInput" type="text" placeholder="เช่น ประจำปีงบประมาณ 2570"
-                    class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-medium text-slate-800 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
-                </div>
-              </div>
-
-              <!-- พื้นที่รับข้อมูลตามโหมด (Excel / Paste / Local) -->
-              <div class="pt-2.5 border-t border-slate-100">
-                <div id="siPane-EXCEL" class="flex flex-wrap items-center justify-between gap-2">
-                  <p id="siExcelFileLabel" class="text-[11px] font-semibold text-slate-600">-</p>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <label class="font-bold text-slate-600">ชีต:</label>
-                    <select id="siSheetSelect" onchange="SmartImport.onSheetChanged(this.value)"
-                      class="px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-navy-900 bg-slate-50 outline-none"></select>
-                    <button type="button" onclick="SmartImport.reparseSource()"
-                      class="px-3 py-1.5 rounded-xl bg-navy-700 hover:bg-navy-800 text-white font-bold transition">🔄 อ่านชีตนี้ใหม่</button>
+              <!-- การ์ด 1B: เลือกต้นทางข้อมูล -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h4 class="text-sm font-extrabold text-navy-900">📂 ดึงข้อมูลจากที่ไหน?</h4>
+                  <div class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button type="button" id="siSrcBtn-EXCEL" onclick="SmartImport.switchSource('EXCEL')"
+                      class="px-3 py-1.5 rounded-lg text-xs font-bold transition">📊 ไฟล์ Excel ที่เปิดอยู่</button>
+                    <button type="button" id="siSrcBtn-PASTE" onclick="SmartImport.switchSource('PASTE')"
+                      class="px-3 py-1.5 rounded-lg text-xs font-bold transition">📋 วางด้วย Ctrl+V</button>
+                    <button type="button" id="siSrcBtn-LOCAL_XLSX" onclick="SmartImport.switchSource('LOCAL_XLSX')"
+                      class="px-3 py-1.5 rounded-lg text-xs font-bold transition">📁 เปิดไฟล์จากเครื่อง</button>
                   </div>
                 </div>
 
+                <!-- โหมด EXCEL จากพรีวิว -->
+                <div id="siPane-EXCEL" class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="space-y-0.5 min-w-0">
+                    <p id="siExcelFileLabel" class="text-xs sm:text-sm font-extrabold text-navy-900 truncate">-</p>
+                    <p class="text-[11px] text-slate-600">เลือกชีตที่มีตารางข้อมูลของหน่วย หากใช่ชีตนี้แล้วกด <b>"ถัดไป →"</b> ด้านล่างได้เลย</p>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <label class="font-bold text-navy-900">ชีต:</label>
+                    <select id="siSheetSelect" onchange="SmartImport.onSheetChanged(this.value)"
+                      class="px-3 py-2 rounded-xl border border-blue-300 font-bold text-navy-900 bg-white outline-none"></select>
+                  </div>
+                </div>
+
+                <!-- โหมด PASTE (Ctrl+V) -->
                 <div id="siPane-PASTE" class="hidden space-y-2">
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-[11px] text-slate-600">ลากคลุมตารางใน Excel/Word แล้วกด <b>Ctrl+V</b> วางลงกล่อง (รองรับ <b>Alt+Enter</b> ในเซลล์ไม่ให้แถวแตก)</span>
-                    <div class="flex items-center gap-1.5">
-                      <button type="button" onclick="SmartImport.clearPasteBox()"
-                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold transition">ล้างกล่อง</button>
-                      <button type="button" onclick="SmartImport.parseFromPasteBox()"
-                        class="px-3 py-1 rounded-lg bg-navy-700 hover:bg-navy-800 text-white font-bold transition">⚡ ประมวลผล</button>
-                    </div>
+                    <p class="text-[11px] text-slate-600">ลากคลุมตารางใน Excel / Word / PDF แล้วกด <b>Ctrl+V</b> วางในกล่องนี้ได้เลย (รองรับ <b>Alt+Enter</b>)</p>
+                    <button type="button" onclick="SmartImport.clearPasteBox()"
+                      class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold transition">ล้างกล่อง</button>
                   </div>
-                  <textarea id="siPasteTextarea" rows="4"
+                  <textarea id="siPasteTextarea" rows="6"
                     oninput="SmartImport.onPasteInputDebounced()"
-                    placeholder="คลิกที่นี่แล้วกด Ctrl+V เพื่อวางตารางจาก Excel / Google Sheets / Word ได้ทันที..."
-                    class="w-full p-2.5 rounded-xl border-2 border-dashed border-navy-600/40 bg-slate-50 focus:bg-white focus:border-navy-600 font-mono text-[11px] outline-none transition"></textarea>
+                    placeholder="คลิกที่นี่แล้วกด Ctrl+V เพื่อวางตารางข้อมูล..."
+                    class="w-full p-3 rounded-xl border-2 border-dashed border-navy-600/40 bg-slate-50 focus:bg-white focus:border-navy-600 font-mono text-xs outline-none transition"></textarea>
                 </div>
 
-                <div id="siPane-LOCAL_XLSX" class="hidden flex flex-wrap items-center justify-between gap-2">
-                  <p id="siLocalFileLabel" class="text-[11px] text-slate-600">เลือกไฟล์ Excel (.xlsx / .xls / .csv) จากเครื่อง</p>
+                <!-- โหมดเปิดไฟล์จากเครื่อง -->
+                <div id="siPane-LOCAL_XLSX" class="hidden p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                  <p id="siLocalFileLabel" class="text-xs font-bold text-slate-700">เลือกไฟล์ Excel (.xlsx / .xls / .csv) จากเครื่องของท่าน</p>
                   <div class="flex flex-wrap items-center gap-2">
                     <input id="siLocalFileInput" type="file" accept=".xlsx,.xls,.xlsm,.csv"
                       onchange="SmartImport.onLocalFileSelected(event)"
                       class="text-xs file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-navy-700 file:text-white hover:file:bg-navy-800 cursor-pointer" />
                     <select id="siLocalSheetSelect" onchange="SmartImport.onSheetChanged(this.value)"
-                      class="hidden px-2.5 py-1.5 rounded-xl border border-slate-300 font-bold text-navy-900 bg-slate-50 outline-none"></select>
+                      class="hidden px-3 py-1.5 rounded-xl border border-slate-300 font-bold text-navy-900 bg-white outline-none"></select>
                   </div>
+                </div>
+
+                <!-- แถบสถานะการอ่านเบื้องต้นในขั้นที่ 1 -->
+                <div id="siStep1ReadSummary" class="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
+                  <span>รอรับข้อมูลตาราง...</span>
                 </div>
               </div>
             </div>
 
-            <!-- ==================== ขั้นตอนที่ 2: เลือกโหมดการนำเข้า (3 การ์ดชัดเจน) ==================== -->
-            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-2xs space-y-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="font-extrabold text-navy-900 text-xs sm:text-sm">2️⃣ เลือกรูปแบบการนำเข้าข้อมูลเทียบกับฐานข้อมูลเดิม</span>
-                <span id="siExistingStatusBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-navy-800 border border-blue-200">
-                  ข้อมูลเดิมของหน่วยนี้: 0 แถว
-                </span>
+            <!-- ==================== ขั้นที่ 2: เลือกรูปแบบการบันทึก ==================== -->
+            <div id="siStepPane-2" class="hidden space-y-4">
+              <!-- แถบสรุปบริบท 1 บรรทัด -->
+              <div id="siStep2ContextBanner" class="px-4 py-3 rounded-2xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-xs text-navy-900 font-bold">
+                <span>-</span>
               </div>
 
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                <button type="button" id="siModeCard-UPDATE" onclick="SmartImport.setImportMode('UPDATE')"
-                  class="text-left p-3 rounded-xl border-2 transition space-y-0.5">
-                  <div class="flex items-center justify-between">
-                    <span class="font-extrabold text-xs sm:text-sm">🔄 อัปเดตทับเฉพาะที่ตรงกัน</span>
-                    <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">แนะนำ</span>
-                  </div>
-                  <p class="text-[11px] text-slate-600 leading-snug">แก้เฉพาะแถวที่ชื่อตรงกัน + เพิ่มแถวใหม่ (ข้อมูล บก. อื่นที่ไม่ได้อยู่ในไฟล์นี้จะไม่หาย)</p>
-                </button>
+              <!-- 3 การ์ดใหญ่เลือกรูปแบบการบันทึก -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3">
+                <h4 class="text-sm sm:text-base font-extrabold text-navy-900">เลือกวิธีนำข้อมูลชุดนี้ไปรวมกับข้อมูลเดิมในระบบ:</h4>
 
-                <button type="button" id="siModeCard-SUM" onclick="SmartImport.setImportMode('SUM')"
-                  class="text-left p-3 rounded-xl border-2 transition space-y-0.5">
-                  <div class="flex items-center justify-between">
-                    <span class="font-extrabold text-xs sm:text-sm">➕ บวกตัวเลขสะสมจากของเดิม</span>
-                    <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-extrabold">สะสมยอด</span>
-                  </div>
-                  <p class="text-[11px] text-slate-600 leading-snug">นำตัวเลขใหม่บวกทบกับยอดเดิมในแถวที่ตรงกัน (แสดงสมการ เดิม + ใหม่ = รวม ให้ดูก่อนบันทึก)</p>
-                </button>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <button type="button" id="siModeCard-UPDATE" onclick="SmartImport.setImportMode('UPDATE')"
+                    class="text-left p-4 rounded-2xl border-2 transition space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-extrabold text-sm">🔄 อัปเดตข้อมูล</span>
+                      <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">ใช้บ่อยสุด</span>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                      <b>หน่วยไหนมีอยู่แล้ว</b> &rarr; แก้ทับให้เป็นค่าล่าสุด<br/>
+                      <b>หน่วยไหนยังไม่มี</b> &rarr; เพิ่มแถวใหม่ต่อท้าย<br/>
+                      <span class="text-emerald-700 font-semibold">(ข้อมูล บก. อื่นในระบบจะไม่หาย)</span>
+                    </p>
+                  </button>
 
-                <button type="button" id="siModeCard-REPLACE" onclick="SmartImport.setImportMode('REPLACE')"
-                  class="text-left p-3 rounded-xl border-2 transition space-y-0.5">
-                  <div class="flex items-center justify-between">
-                    <span class="font-extrabold text-xs sm:text-sm">🗑️ ล้างของเดิมแล้วแทนที่ทั้งหมด</span>
-                    <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-extrabold">แทนที่ทั้ง บช.</span>
-                  </div>
-                  <p class="text-[11px] text-slate-600 leading-snug">ลบแถวเดิมทั้งหมดของหน่วยนี้แล้วใช้ชุดใหม่แทน (ใช้เมื่อหน่วยส่งไฟล์ครบทุก บก. มาใหม่)</p>
-                </button>
-              </div>
+                  <button type="button" id="siModeCard-SUM" onclick="SmartImport.setImportMode('SUM')"
+                    class="text-left p-4 rounded-2xl border-2 transition space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-extrabold text-sm">➕ บวกเลขสะสมเพิ่ม</span>
+                      <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold">บวกยอด</span>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                      <b>หน่วยไหนมีอยู่แล้ว</b> &rarr; เอาตัวเลขใหม่บวกเพิ่มจากของเดิม<br/>
+                      <b>หน่วยไหนยังไม่มี</b> &rarr; เพิ่มแถวใหม่ต่อท้าย<br/>
+                      <span class="text-amber-800 font-semibold">(แสดงสมการ เดิม + ใหม่ = รวม ในขั้นถัดไป)</span>
+                    </p>
+                  </button>
 
-              <!-- คำเตือนเฉพาะเมื่อเลือกโหมด REPLACE และจะมีข้อมูลเดิมถูกลบ -->
-              <div id="siReplaceWarningBar" class="hidden px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 font-bold text-[11px]"></div>
-
-              <!-- แถบเครื่องมือเสริม + ปุ่มกาง/พับตัวจับคู่คอลัมน์ (พับไว้เป็นค่าเริ่มต้นเพื่อให้จอสะอาด) -->
-              <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div class="flex flex-wrap items-center gap-2.5">
-                  <div id="siBulkDivWrap" class="flex items-center gap-1.5">
-                    <span class="font-bold text-indigo-900">🏛️ เติม บก./ภ.จว. ยกชุด:</span>
-                    <input id="siBulkDivisionInput" list="siBulkDivDatalist" type="text"
-                      oninput="SmartImport.onBulkDivisionChanged(this.value)"
-                      placeholder="เช่น บก.น.1 / ภ.จว.ชลบุรี"
-                      class="px-2.5 py-1 rounded-lg border border-indigo-300 bg-indigo-50/50 font-bold text-indigo-950 w-40 outline-none focus:bg-white" />
-                    <datalist id="siBulkDivDatalist"></datalist>
-                    <button type="button" onclick="SmartImport.applyBulkDivisionToAllRows()"
-                      class="px-2 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-900 font-bold transition">ทับทุกแถว</button>
-                  </div>
-                  <span id="siMapperSummaryPill" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">
-                    ยังไม่ได้โหลดตาราง
-                  </span>
+                  <button type="button" id="siModeCard-REPLACE" onclick="SmartImport.setImportMode('REPLACE')"
+                    class="text-left p-4 rounded-2xl border-2 transition space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-extrabold text-sm">🗑️ แทนที่ทั้งหมด</span>
+                      <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold">ล้างของเดิม</span>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                      <b>ลบข้อมูลเดิมทั้งหมดของ บช. นี้ทิ้ง</b> แล้วใช้ชุดใหม่นี้แทนทั้งหมด<br/>
+                      <span class="text-rose-700 font-semibold">(ใช้เฉพาะเมื่อหน่วยส่งไฟล์ครบทุก บก. มาใหม่)</span>
+                    </p>
+                  </button>
                 </div>
 
+                <!-- คำเตือนเฉพาะเมื่อเลือกโหมด REPLACE -->
+                <div id="siReplaceWarningBar" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 font-bold text-xs"></div>
+
+                <!-- สรุปตัวอย่างผลลัพธ์ล่วงหน้าของโหมดที่เลือก -->
+                <div id="siStep2ImpactPreview" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 font-semibold"></div>
+              </div>
+
+              <!-- การ์ดถาม บก./ภ.จว. แบบมีเงื่อนไข (โชว์เด่นเฉพาะเมื่อไฟล์ไม่มีคอลัมน์ บก./ภ.จว.) -->
+              <div id="siStep2DivisionCard" class="hidden bg-amber-50 rounded-2xl border-2 border-amber-300 p-4 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 class="text-sm font-extrabold text-amber-950">🏛️ พบแถวที่ยังไม่ได้ระบุ "บก./ภ.จว." (<span id="siMissingDivCount">0</span> แถว)</h4>
+                    <p class="text-xs text-amber-900">ไฟล์นี้อาจไม่ได้ใส่คอลัมน์ บก. มาในตาราง — เลือกชื่อ บก./ภ.จว. ด้านล่าง 1 ครั้ง ระบบจะเติมให้ครบทุกแถวทันที</p>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <input id="siBulkDivisionInput" list="siBulkDivDatalist" type="text"
+                    oninput="SmartImport.onBulkDivisionChanged(this.value)"
+                    placeholder="พิมพ์หรือเลือก เช่น บก.น.1 / ภ.จว.ชลบุรี"
+                    class="px-3 py-2 rounded-xl border border-amber-400 bg-white font-bold text-navy-900 w-64 outline-none focus:ring-2 focus:ring-amber-400" />
+                  <datalist id="siBulkDivDatalist"></datalist>
+                  <button type="button" onclick="SmartImport.applyBulkDivisionToAllRows()"
+                    class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold shadow-xs transition">
+                    เติม บก. นี้ให้ครบทุกแถว
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ==================== ขั้นที่ 3: ตรวจสี & กดบันทึก ==================== -->
+            <div id="siStepPane-3" class="hidden space-y-3">
+              <!-- แถบสรุปการตั้งค่าแบบกระชับ + ปุ่มกางแผงปรับคอลัมน์กรณีไฟล์เพี้ยน -->
+              <div class="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div id="siStep3SummaryBar" class="text-xs font-bold text-navy-900">-</div>
                 <button id="siToggleMapperBtn" type="button" onclick="SmartImport.toggleMapperExpanded()"
-                  class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy-900 border border-slate-300 font-bold transition">
-                  ⚙️ ปรับการจับคู่คอลัมน์ / แถวเริ่มต้น
+                  class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy-900 border border-slate-300 text-[11px] font-bold transition">
+                  ⚙️ คอลัมน์ไม่ตรง? กดปรับตรงนี้
                 </button>
               </div>
 
-              <!-- แผงตั้งค่าขั้นสูง (พับ/กางได้) -->
-              <div id="siAdvancedPanel" class="hidden pt-3 border-t border-indigo-100 space-y-2.5 bg-indigo-50/30 -mx-3.5 -mb-3.5 px-3.5 py-3 rounded-b-xl">
+              <!-- แผงปรับคอลัมน์ (ซ่อนไว้เป็นค่าเริ่มต้น กางเฉพาะตอนกดปุ่มหรือจับคู่ไม่ได้) -->
+              <div id="siAdvancedPanel" class="hidden bg-indigo-50/50 rounded-xl border border-indigo-200 p-3.5 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <div class="flex flex-wrap items-center gap-3">
                     <div class="flex items-center gap-1.5">
@@ -1448,50 +1478,60 @@
                 </div>
                 <div id="siMapperGrid" class="flex flex-wrap gap-2"></div>
               </div>
-            </div>
 
-            <!-- ==================== ขั้นตอนที่ 3: ตารางพรีวิวเทียบสี (แดง / เหลือง / เขียว / เส้นประส้ม) ==================== -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-              <div class="px-4 py-2.5 bg-navy-800 text-white flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-bold text-xs sm:text-sm">3️⃣ ตรวจสอบข้อมูลก่อนบันทึก (แก้ไขในตารางได้ทันที)</span>
-                  <span id="siRowCountBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-navy-900 text-[11px] font-extrabold">0 แถว</span>
+              <!-- ตารางพรีวิวเทียบสี -->
+              <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+                <div class="px-4 py-2.5 bg-navy-800 text-white flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-bold text-xs sm:text-sm">ตารางตรวจสอบข้อมูลก่อนบันทึก (คลิกแก้ในช่องได้ทันที)</span>
+                    <span id="siRowCountBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-navy-900 text-[11px] font-extrabold">0 แถว</span>
+                  </div>
+                  <div id="siQuickSumBadge" class="text-[11px] text-emerald-200 font-bold"></div>
                 </div>
-                <div id="siQuickSumBadge" class="text-[11px] text-emerald-200 font-bold"></div>
+
+                <div class="px-3.5 py-2 bg-slate-100/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div id="siFilterPillsBar" class="flex flex-wrap items-center gap-1.5"></div>
+                  <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold text-slate-600">
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-500 inline-block"></span> ผิดปกติ</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-400 inline-block"></span> อัปเดต/บวกเพิ่ม</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span> รายการใหม่</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded border border-dashed border-orange-500 bg-orange-50 inline-block"></span> ข้อสังเกตเสริม</span>
+                  </div>
+                </div>
+
+                <div id="siPreviewTableWrap" class="overflow-x-auto max-h-[380px] custom-scroll"></div>
               </div>
 
-              <!-- แถบปุ่มกรองด่วนตามสี + คำอธิบายสี 4 ระดับ -->
-              <div class="px-3.5 py-2 bg-slate-100/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                <div id="siFilterPillsBar" class="flex flex-wrap items-center gap-1.5"></div>
-                <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold text-slate-600">
-                  <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-500 inline-block"></span> ผิดปกติ/ต้องเช็ก</span>
-                  <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-400 inline-block"></span> อัปเดต/บวกเพิ่ม</span>
-                  <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span> รายการใหม่</span>
-                  <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded border border-dashed border-orange-500 bg-orange-50 inline-block"></span> ข้อสังเกตเสริม</span>
-                </div>
-              </div>
-
-              <div id="siPreviewTableWrap" class="overflow-x-auto max-h-[360px] custom-scroll">
-                <div class="p-8 text-center text-slate-400">
-                  เลือกชีต Excel หรือวางข้อมูลด้วย <b>Ctrl+V</b> ด้านบน เพื่อดูตารางเปรียบเทียบกับข้อมูลเดิม
-                </div>
+              <!-- ตัวเลือกเปลี่ยนสถานะไฟล์ต้นทางเป็น "บันทึกแล้ว" อัตโนมัติ -->
+              <div id="siAutoMarkFileWrap" class="hidden px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                <label class="inline-flex items-center gap-2 text-xs font-bold text-emerald-900 cursor-pointer select-none">
+                  <input id="siAutoMarkFileChk" type="checkbox" checked onchange="SmartImport.onAutoMarkToggle(this.checked)"
+                    class="w-4 h-4 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500" />
+                  <span>✅ เมื่อบันทึกสำเร็จ ให้เปลี่ยนสถานะไฟล์ต้นทาง (<b id="siAutoMarkFileName">-</b>) เป็น <b>"บันทึกลงฟอร์มแล้ว"</b> อัตโนมัติ</span>
+                </label>
               </div>
             </div>
           </div>
 
-          <!-- ท้าย Modal: แถบยืนยันเมื่อมีช่องสีแดง + ปุ่มบันทึกจริง -->
+          <!-- แถบปุ่มนำทางด้านล่างของ Wizard -->
           <div class="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
-            <div id="siFooterSummary" class="text-[11px] text-slate-600 font-medium">
-              💡 ระบบจะบันทึกเข้า Google Sheets และซิงก์ยอดสรุป 10 บช. ให้อัตโนมัติ
-            </div>
+            <div id="siFooterSummary" class="text-[11px] text-slate-600 font-medium"></div>
             <div class="flex flex-wrap items-center justify-end gap-2">
+              <button id="siPrevBtn" type="button" onclick="SmartImport.prevStep()"
+                class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-navy-900 border border-slate-300 transition">
+                &larr; ย้อนกลับ
+              </button>
               <button type="button" onclick="closeSmartImportModal()"
-                class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
                 ยกเลิก
               </button>
+              <button id="siNextBtn" type="button" onclick="SmartImport.nextStep()"
+                class="px-5 py-2 rounded-xl text-xs font-extrabold bg-navy-700 hover:bg-navy-800 text-white shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed">
+                ถัดไป &rarr;
+              </button>
               <button id="siConfirmImportBtn" type="button" onclick="SmartImport.executeImport()" disabled
-                class="px-5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
-                ✅ ยืนยันนำเข้าและบันทึกลงระบบ (0 แถว)
+                class="hidden px-5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
+                ✅ ยืนยันนำเข้าและบันทึกลงระบบ
               </button>
             </div>
           </div>
@@ -1555,10 +1595,6 @@
     }
 
     populateBulkDivisionDatalist();
-
-    const cfg = getImportTargetConfig(SI.formKey, SI.subTable);
-    const bulkWrap = document.getElementById('siBulkDivWrap');
-    if (bulkWrap) bulkWrap.classList.toggle('hidden', !(cfg && cfg.hasDivisionCol));
   }
 
   function populateBulkDivisionDatalist() {
@@ -1577,47 +1613,11 @@
       const active = (SI.sourceMode === mode);
       if (btn) {
         btn.className = active
-          ? 'px-3 py-1 rounded-lg text-[11px] font-extrabold bg-navy-700 text-white shadow-2xs transition'
-          : 'px-3 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white transition';
+          ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-navy-700 text-white shadow-2xs transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white transition';
       }
       if (pane) pane.classList.toggle('hidden', !active);
     });
-  }
-
-  function renderModeCardsAndExistingBadge() {
-    const modes = {
-      UPDATE:  { active: 'border-emerald-500 bg-emerald-50/70 text-emerald-950 shadow-xs ring-2 ring-emerald-200', idle: 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700' },
-      SUM:     { active: 'border-amber-500 bg-amber-50/70 text-amber-950 shadow-xs ring-2 ring-amber-200',         idle: 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700' },
-      REPLACE: { active: 'border-rose-500 bg-rose-50/70 text-rose-950 shadow-xs ring-2 ring-rose-200',             idle: 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700' }
-    };
-    Object.keys(modes).forEach(function (m) {
-      const btn = document.getElementById('siModeCard-' + m);
-      if (!btn) return;
-      btn.className = 'text-left p-3 rounded-xl border-2 transition space-y-0.5 ' + (SI.importMode === m ? modes[m].active : modes[m].idle);
-    });
-
-    const badge = document.getElementById('siExistingStatusBadge');
-    if (badge) {
-      if (SI.isLoadingExisting) {
-        badge.textContent = '⏳ กำลังโหลดข้อมูลเดิมของ ' + SI.unitName + ' มาเทียบ...';
-      } else {
-        badge.textContent = 'ข้อมูลเดิมในระบบ (' + SI.unitName + '): ' + SI.existingRows.length + ' แถว';
-      }
-    }
-
-    const repBar = document.getElementById('siReplaceWarningBar');
-    if (repBar) {
-      if (SI.importMode === 'REPLACE' && SI.existingRows.length > 0) {
-        const matchedIdxSet = {};
-        SI.parsedRows.forEach(function (r) { if (r.checked && r.matchedIndex >= 0) matchedIdxSet[r.matchedIndex] = true; });
-        const willBeDeleted = Math.max(0, SI.existingRows.length - Object.keys(matchedIdxSet).length);
-        repBar.textContent = '⚠️ โหมดแทนที่ทั้งหมด: ข้อมูลเดิมของ ' + SI.unitName + ' จำนวน ' + SI.existingRows.length + ' แถว จะถูกเขียนทับ' +
-          (willBeDeleted > 0 ? ' (โดยมีข้อมูลเดิมอีก ' + willBeDeleted + ' แถวที่ไม่อยู่ในไฟล์นี้จะถูกลบออก)' : '');
-        repBar.classList.remove('hidden');
-      } else {
-        repBar.classList.add('hidden');
-      }
-    }
   }
 
   function populateSheetDropdowns() {
@@ -1646,7 +1646,7 @@
     if (!cfg) {
       SI.rawGrid = [];
       SI.parsedRows = [];
-      renderAllUI();
+      renderWizardUI();
       return;
     }
 
@@ -1654,7 +1654,7 @@
       if (!SI.workbook || !SI.workbook.SheetNames || !SI.workbook.SheetNames.length) {
         SI.rawGrid = [];
         SI.parsedRows = [];
-        renderAllUI();
+        renderWizardUI();
         return;
       }
       const safeIdx = Math.max(0, Math.min(SI.sheetIndex, SI.workbook.SheetNames.length - 1));
@@ -1668,7 +1668,7 @@
 
     if (!SI.rawGrid.length) {
       SI.parsedRows = [];
-      renderAllUI();
+      renderWizardUI();
       return;
     }
 
@@ -1678,51 +1678,208 @@
     if (startInp) startInp.value = String(SI.dataStartRow + 1);
 
     SI.colMapping = autoDetectColumnMapping(SI.rawGrid, SI.headerRowIndex, SI.dataStartRow, cfg);
-    // พับแผงตั้งค่าคอลัมน์อัตโนมัติถ้าจับคู่ได้แล้วอย่างน้อย 2 คอลัมน์ เพื่อให้หน้าจอโล่งสะอาด
     const mappedCnt = SI.colMapping.filter(Boolean).length;
     SI.mapperExpanded = (mappedCnt < 2);
     SI.previewFilter = 'ALL';
 
     rebuildParsedRows();
-    renderAllUI();
+    renderWizardUI();
   }
 
-  function renderAllUI() {
-    renderModeCardsAndExistingBadge();
-    renderMapperPanel();
-    renderPreviewAndFooter();
-  }
-
-  function renderMapperPanel() {
+  // ==========================================================================
+  // 7. แสดงผล Wizard ทั้ง 3 ขั้น (renderWizardUI)
+  // ==========================================================================
+  function renderWizardUI() {
     const cfg = getImportTargetConfig(SI.formKey, SI.subTable);
-    const advPanel = document.getElementById('siAdvancedPanel');
-    const toggleBtn = document.getElementById('siToggleMapperBtn');
-    const summaryPill = document.getElementById('siMapperSummaryPill');
-    const mapperGrid = document.getElementById('siMapperGrid');
 
-    const mappedCnt = SI.colMapping.filter(Boolean).length;
-    const totalTargetCols = cfg ? cfg.columns.length : 0;
+    // 1) อัปเดตหัว Stepper 1 → 2 → 3 และสลับหน้าจอแสดงเฉพาะขั้นปัจจุบัน
+    [1, 2, 3].forEach(function (s) {
+      const tab = document.getElementById('siStepTab-' + s);
+      const num = document.getElementById('siStepNum-' + s);
+      const pane = document.getElementById('siStepPane-' + s);
+      const isCur = (SI.step === s);
+      const isDone = (SI.step > s);
 
-    if (summaryPill) {
+      if (pane) pane.classList.toggle('hidden', !isCur);
+      if (tab && num) {
+        if (isCur) {
+          tab.className = 'flex items-center gap-2 px-3 py-2 rounded-xl border border-amber-300 bg-amber-400 text-navy-900 shadow-xs text-left transition';
+          num.className = 'w-6 h-6 rounded-full flex items-center justify-center font-extrabold text-xs shrink-0 bg-navy-900 text-amber-300';
+          num.textContent = String(s);
+        } else if (isDone) {
+          tab.className = 'flex items-center gap-2 px-3 py-2 rounded-xl border border-emerald-400/50 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30 text-left transition';
+          num.className = 'w-6 h-6 rounded-full flex items-center justify-center font-extrabold text-xs shrink-0 bg-emerald-400 text-navy-900';
+          num.textContent = '✓';
+        } else {
+          tab.className = 'flex items-center gap-2 px-3 py-2 rounded-xl border border-white/15 bg-white/5 text-blue-200 hover:bg-white/10 text-left transition';
+          num.className = 'w-6 h-6 rounded-full flex items-center justify-center font-extrabold text-xs shrink-0 bg-white/15 text-blue-100';
+          num.textContent = String(s);
+        }
+      }
+    });
+
+    // 2) เนื้อหาเฉพาะขั้นที่ 1
+    const s1Sum = document.getElementById('siStep1ReadSummary');
+    if (s1Sum) {
       if (!SI.rawGrid.length) {
-        summaryPill.className = 'px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 font-bold';
-        summaryPill.textContent = 'รอรับตารางข้อมูล';
+        s1Sum.className = 'px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-500';
+        s1Sum.innerHTML = '<span>⏳ ยังไม่มีข้อมูลตาราง — เลือกไฟล์/ชีต Excel หรือกดวาง Ctrl+V ด้านบน</span>';
       } else {
-        summaryPill.className = mappedCnt > 0
-          ? 'px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold'
-          : 'px-2.5 py-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 font-bold';
-        summaryPill.textContent = (mappedCnt > 0 ? '✓ จับคู่คอลัมน์อัตโนมัติแล้ว ' : '⚠️ ยังไม่ได้จับคู่คอลัมน์ ') +
-          mappedCnt + '/' + totalTargetCols + ' ช่อง • เริ่มแถวที่ ' + (SI.dataStartRow + 1);
+        const mappedCnt = SI.colMapping.filter(Boolean).length;
+        const totCols = cfg ? cfg.columns.length : 0;
+        const ok = SI.parsedRows.length > 0;
+        s1Sum.className = ok
+          ? 'px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-emerald-900'
+          : 'px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-900';
+        s1Sum.innerHTML = ok
+          ? `<span>✅ อ่านข้อมูลสำเร็จ <b>${SI.parsedRows.length} แถว</b> (จับคู่คอลัมน์อัตโนมัติ ${mappedCnt}/${totCols} ช่อง)</span><span>กดปุ่ม <b>"ถัดไป →"</b> ด้านล่างได้เลย</span>`
+          : `<span>⚠️ อ่านพบตาราง ${SI.rawGrid.length} แถว แต่จับคู่คอลัมน์ได้ 0 แถว — กด <b>"ถัดไป →"</b> เพื่อปรับคอลัมน์ในขั้นที่ 3 ได้</span>`;
       }
     }
 
+    // 3) เนื้อหาเฉพาะขั้นที่ 2
+    if (SI.step === 2) {
+      renderStep2Content(cfg);
+    }
+
+    // 4) เนื้อหาเฉพาะขั้นที่ 3
+    if (SI.step === 3) {
+      renderStep3Content(cfg);
+    }
+
+    // 5) อัปเดตแถบปุ่มนำทางด้านล่าง
+    const prevBtn = document.getElementById('siPrevBtn');
+    const nextBtn = document.getElementById('siNextBtn');
+    const confirmBtn = document.getElementById('siConfirmImportBtn');
+    const footerSum = document.getElementById('siFooterSummary');
+
+    if (prevBtn) prevBtn.classList.toggle('hidden', SI.step === 1 || SI.isSaving);
+
+    if (SI.step < 3) {
+      if (confirmBtn) confirmBtn.classList.add('hidden');
+      if (nextBtn) {
+        nextBtn.classList.remove('hidden');
+        nextBtn.disabled = (SI.step === 1 && !SI.rawGrid.length);
+        nextBtn.textContent = SI.step === 1 ? 'ถัดไป: เลือกรูปแบบบันทึก →' : 'ถัดไป: ตรวจสีและบันทึก →';
+      }
+      if (footerSum) {
+        footerSum.innerHTML = SI.step === 1
+          ? 'ขั้นที่ 1 จาก 3: ตรวจสอบแบบฟอร์ม หน่วย และตารางต้นทาง'
+          : 'ขั้นที่ 2 จาก 3: เลือกรูปแบบการนำข้อมูลไปรวมกับของเดิมในระบบ';
+      }
+    } else {
+      if (nextBtn) nextBtn.classList.add('hidden');
+      if (confirmBtn) confirmBtn.classList.remove('hidden');
+    }
+  }
+
+  function renderStep2Content(cfg) {
+    const schema = safeGetSchema(SI.formKey);
+    const periodTxt = (schema && schema.periodMode === 'SEMI_ANNUAL')
+      ? (' • ' + (SI.periodKey === '12M' ? 'รอบ 12 เดือน' : 'รอบ 6 เดือน'))
+      : '';
+    const ctxBanner = document.getElementById('siStep2ContextBanner');
+    if (ctxBanner) {
+      const exText = SI.isLoadingExisting
+        ? '⏳ กำลังโหลดข้อมูลเดิมมาเทียบ...'
+        : ('ข้อมูลเดิมในระบบ: ' + SI.existingRows.length + ' แถว');
+      ctxBanner.innerHTML = `
+        <span>📌 ปลายทาง: <b>${escHtml(cfg ? cfg.label : SI.formKey)}</b> (${escHtml(SI.unitName)}${periodTxt})</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-white border border-blue-200 text-navy-800">นำเข้า ${SI.parsedRows.length} แถว &bull; ${exText}</span>`;
+    }
+
+    const modes = {
+      UPDATE:  { active: 'border-emerald-500 bg-emerald-50/70 text-emerald-950 shadow-xs ring-2 ring-emerald-200', idle: 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700' },
+      SUM:     { active: 'border-amber-500 bg-amber-50/70 text-amber-950 shadow-xs ring-2 ring-amber-200',         idle: 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700' },
+      REPLACE: { active: 'border-rose-500 bg-rose-50/70 text-rose-950 shadow-xs ring-2 ring-rose-200',             idle: 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700' }
+    };
+    Object.keys(modes).forEach(function (m) {
+      const btn = document.getElementById('siModeCard-' + m);
+      if (!btn) return;
+      btn.className = 'text-left p-4 rounded-2xl border-2 transition space-y-1.5 ' + (SI.importMode === m ? modes[m].active : modes[m].idle);
+    });
+
+    // นับผลกระทบเบื้องต้น
+    let cntUpd = 0, cntNew = 0, cntSame = 0, cntErr = 0, missingDivCnt = 0;
+    SI.parsedRows.forEach(function (r) {
+      if (r.hasError) cntErr++;
+      if (r.rowStatus === 'UPDATED') cntUpd++;
+      else if (r.rowStatus === 'NEW') cntNew++;
+      else if (r.rowStatus === 'SAME') cntSame++;
+      if (cfg && cfg.hasDivisionCol && cfg.divisionKey && !String(r.effectiveValues[cfg.divisionKey] || '').trim()) {
+        missingDivCnt++;
+      }
+    });
+
+    const impactEl = document.getElementById('siStep2ImpactPreview');
+    if (impactEl) {
+      const modeName = SI.importMode === 'SUM' ? 'บวกเลขสะสม' : (SI.importMode === 'REPLACE' ? 'แทนที่ทั้งหมด' : 'อัปเดตเฉพาะที่ตรงกัน');
+      impactEl.innerHTML = `📊 ผลลัพธ์โดยสรุปของโหมด <b>"${modeName}"</b>: ` +
+        `<span class="text-amber-800">🟡 ${SI.importMode === 'SUM' ? 'บวกเพิ่ม' : 'อัปเดต'} ${cntUpd} แถว</span> &bull; ` +
+        `<span class="text-emerald-700">🆕 เพิ่มใหม่ ${cntNew} แถว</span> &bull; ` +
+        `<span class="text-slate-500">⚪ เหมือนเดิม ${cntSame} แถว</span>` +
+        (cntErr > 0 ? ` &bull; <span class="text-rose-700">🔴 ต้องเช็ก ${cntErr} แถว (แก้ได้ในขั้นที่ 3)</span>` : '');
+    }
+
+    const repBar = document.getElementById('siReplaceWarningBar');
+    if (repBar) {
+      if (SI.importMode === 'REPLACE' && SI.existingRows.length > 0) {
+        const matchedIdxSet = {};
+        SI.parsedRows.forEach(function (r) { if (r.checked && r.matchedIndex >= 0) matchedIdxSet[r.matchedIndex] = true; });
+        const willBeDeleted = Math.max(0, SI.existingRows.length - Object.keys(matchedIdxSet).length);
+        repBar.textContent = '⚠️ คำเตือนโหมดแทนที่ทั้งหมด: ข้อมูลเดิมของ ' + SI.unitName + ' จำนวน ' + SI.existingRows.length + ' แถว จะถูกเขียนทับทั้งหมด' +
+          (willBeDeleted > 0 ? ' (ข้อมูลเดิมอีก ' + willBeDeleted + ' แถวที่ไม่อยู่ในไฟล์นี้จะถูกลบออก)' : '');
+        repBar.classList.remove('hidden');
+      } else {
+        repBar.classList.add('hidden');
+      }
+    }
+
+    // แสดงการ์ดถามชื่อ บก./ภ.จว. เฉพาะเมื่อมีแถวที่ขาด บก. เท่านั้น (ไม่รกหน้าจอถ้าครบอยู่แล้ว)
+    const divCard = document.getElementById('siStep2DivisionCard');
+    if (divCard) {
+      const needDiv = Boolean(cfg && cfg.hasDivisionCol && missingDivCnt > 0);
+      divCard.classList.toggle('hidden', !needDiv);
+      const cntEl = document.getElementById('siMissingDivCount');
+      if (cntEl) cntEl.textContent = String(missingDivCnt);
+    }
+  }
+
+  function renderStep3Content(cfg) {
+    const modeLabel = SI.importMode === 'SUM' ? '➕ บวกเลขสะสม' : (SI.importMode === 'REPLACE' ? '🗑️ แทนที่ทั้งหมด' : '🔄 อัปเดตข้อมูล');
+    const sumBar = document.getElementById('siStep3SummaryBar');
+    if (sumBar) {
+      sumBar.innerHTML = `📌 <b>${escHtml(cfg ? cfg.label : SI.formKey)}</b> (${escHtml(SI.unitName)}) &bull; โหมด: <span class="text-indigo-700">${modeLabel}</span>`;
+    }
+
+    // แสดง/ซ่อนตัวเลือกติ๊ก "บันทึกลงฟอร์มแล้ว" อัตโนมัติเมื่อเปิดมาจากไฟล์ในหน้า 4
+    const autoWrap = document.getElementById('siAutoMarkFileWrap');
+    if (autoWrap) {
+      const hasSourceFile = Boolean(SI.sourceRecordId);
+      autoWrap.classList.toggle('hidden', !hasSourceFile);
+      if (hasSourceFile) {
+        const nameEl = document.getElementById('siAutoMarkFileName');
+        if (nameEl) nameEl.textContent = SI.workbookName || SI.sourceRecordId;
+        const chk = document.getElementById('siAutoMarkFileChk');
+        if (chk) chk.checked = Boolean(SI.autoMarkFileRecorded);
+      }
+    }
+
+    renderMapperPanel(cfg);
+    renderPreviewAndFooter(cfg);
+  }
+
+  function renderMapperPanel(cfg) {
+    const advPanel = document.getElementById('siAdvancedPanel');
+    const toggleBtn = document.getElementById('siToggleMapperBtn');
+    const mapperGrid = document.getElementById('siMapperGrid');
+
     if (toggleBtn) {
-      toggleBtn.textContent = SI.mapperExpanded ? '▲ ซ่อนแผงปรับคอลัมน์' : '⚙️ ปรับการจับคู่คอลัมน์ / แถวเริ่มต้น';
+      toggleBtn.textContent = SI.mapperExpanded ? '▲ ซ่อนแผงปรับคอลัมน์' : '⚙️ คอลัมน์ไม่ตรง? กดปรับตรงนี้';
     }
     if (advPanel) {
       advPanel.classList.toggle('hidden', !SI.mapperExpanded || !SI.rawGrid.length);
     }
-
     if (!cfg || !SI.rawGrid.length || !mapperGrid || !SI.mapperExpanded) return;
 
     const numCols = SI.rawGrid[0].length;
@@ -1762,8 +1919,7 @@
     mapperGrid.innerHTML = cardsHtml.join('');
   }
 
-  function renderPreviewAndFooter() {
-    const cfg = getImportTargetConfig(SI.formKey, SI.subTable);
+  function renderPreviewAndFooter(cfg) {
     const wrap = document.getElementById('siPreviewTableWrap');
     const pillsBar = document.getElementById('siFilterPillsBar');
     const badge = document.getElementById('siRowCountBadge');
@@ -1775,19 +1931,11 @@
       if (pillsBar) pillsBar.innerHTML = '';
       if (badge) badge.textContent = '0 แถว';
       if (sumBadge) sumBadge.textContent = '';
-      if (footerSummary) footerSummary.textContent = '💡 ระบบจะบันทึกเข้า Google Sheets และซิงก์ยอดสรุป 10 บช. ให้อัตโนมัติ';
-      if (confirmBtn) {
-        confirmBtn.disabled = true;
-        confirmBtn.className = 'px-5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow-sm transition opacity-50 cursor-not-allowed';
-        confirmBtn.textContent = '✅ ยืนยันนำเข้าและบันทึกลงระบบ (0 แถว)';
-      }
-      if (wrap) {
-        wrap.innerHTML = '<div class="p-8 text-center text-slate-400">ยังไม่มีข้อมูลตาราง — เลือกไฟล์/ชีต Excel หรือกด <b>Ctrl+V</b> วางตารางด้านบนได้เลยครับ</div>';
-      }
+      if (confirmBtn) confirmBtn.disabled = true;
+      if (wrap) wrap.innerHTML = '<div class="p-8 text-center text-slate-400">ไม่มีข้อมูลตาราง กรุณากด "← ย้อนกลับ" ไปขั้นที่ 1</div>';
       return;
     }
 
-    // นับจำนวนแถวแยกตามสถานะสี
     const counts = { ALL: SI.parsedRows.length, ERROR: 0, UPDATED: 0, NEW: 0, HINT: 0, SAME: 0 };
     let checkedErrorCount = 0;
     let checkedUpdatedCount = 0;
@@ -1809,15 +1957,14 @@
       }
     });
 
-    // วาดปุ่มกรองด่วนตามสี
     if (pillsBar) {
       const defs = [
-        { k: 'ALL',     label: 'ทั้งหมด',              cnt: counts.ALL,     act: 'bg-navy-700 text-white border-navy-700',       idle: 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' },
-        { k: 'ERROR',   label: '🔴 ต้องเช็ก',          cnt: counts.ERROR,   act: 'bg-rose-600 text-white border-rose-600',       idle: 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50' },
+        { k: 'ALL',     label: 'ทั้งหมด',           cnt: counts.ALL,     act: 'bg-navy-700 text-white border-navy-700',       idle: 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50' },
+        { k: 'ERROR',   label: '🔴 ต้องเช็ก',       cnt: counts.ERROR,   act: 'bg-rose-600 text-white border-rose-600',       idle: 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50' },
         { k: 'UPDATED', label: SI.importMode === 'SUM' ? '🟡 บวกเพิ่ม' : '🟡 อัปเดต', cnt: counts.UPDATED, act: 'bg-amber-500 text-white border-amber-500', idle: 'bg-white text-amber-900 border-amber-300 hover:bg-amber-50' },
-        { k: 'NEW',     label: '🆕 เพิ่มใหม่',         cnt: counts.NEW,     act: 'bg-emerald-600 text-white border-emerald-600', idle: 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-50' },
-        { k: 'HINT',    label: '💡 ข้อสังเกตเสริม',    cnt: counts.HINT,    act: 'bg-orange-500 text-white border-orange-500',   idle: 'bg-white text-orange-800 border-orange-200 hover:bg-orange-50' },
-        { k: 'SAME',    label: '⚪ เหมือนเดิม',        cnt: counts.SAME,    act: 'bg-slate-600 text-white border-slate-600',     idle: 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50' }
+        { k: 'NEW',     label: '🆕 เพิ่มใหม่',      cnt: counts.NEW,     act: 'bg-emerald-600 text-white border-emerald-600', idle: 'bg-white text-emerald-800 border-emerald-200 hover:bg-emerald-50' },
+        { k: 'HINT',    label: '💡 ข้อสังเกตเสริม', cnt: counts.HINT,    act: 'bg-orange-500 text-white border-orange-500',   idle: 'bg-white text-orange-800 border-orange-200 hover:bg-orange-50' },
+        { k: 'SAME',    label: '⚪ เหมือนเดิม',     cnt: counts.SAME,    act: 'bg-slate-600 text-white border-slate-600',     idle: 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50' }
       ];
       pillsBar.innerHTML = defs.map(function (d) {
         const isAct = (SI.previewFilter === d.k);
@@ -1831,7 +1978,6 @@
     const selectedRows = SI.parsedRows.filter(function (r) { return r.checked; });
     if (badge) badge.textContent = 'เลือก ' + selectedRows.length + ' / ' + SI.parsedRows.length + ' แถว';
 
-    // คำนวณยอดรวมสุทธิหลังรวมโหมด UPDATE / SUM
     if (sumBadge) {
       const numCols = cfg.columns.filter(function (c) { return c.type === 'number' || c.type === 'decimal'; }).slice(0, 3);
       if (numCols.length > 0 && selectedRows.length > 0) {
@@ -1844,7 +1990,6 @@
       }
     }
 
-    // สรุปผลท้าย Modal และปุ่มยืนยัน
     if (footerSummary) {
       const parts = [];
       if (checkedUpdatedCount > 0) parts.push((SI.importMode === 'SUM' ? '🟡 บวกสะสม ' : '🟡 อัปเดต ') + checkedUpdatedCount + ' แถว');
@@ -1852,8 +1997,8 @@
       if (checkedSameCount > 0) parts.push('⚪ เหมือนเดิม ' + checkedSameCount + ' แถว');
       if (checkedErrorCount > 0) parts.push('🔴 มีจุดสีแดง ' + checkedErrorCount + ' แถว');
       footerSummary.innerHTML = parts.length
-        ? 'สรุปสิ่งที่จะเกิดขึ้น: <b>' + parts.join(' &bull; ') + '</b>'
-        : 'กรุณาติ๊กเลือกอย่างน้อย 1 แถวเพื่อนำเข้า';
+        ? 'สรุปสิ่งที่จะบันทึก: <b>' + parts.join(' &bull; ') + '</b>'
+        : 'กรุณาติ๊กเลือกอย่างน้อย 1 แถวเพื่อบันทึก';
     }
 
     if (confirmBtn) {
@@ -1863,10 +2008,10 @@
         confirmBtn.textContent = '⏳ กำลังบันทึกลง Google Sheets...';
       } else if (SI.confirmRedPending && checkedErrorCount > 0) {
         confirmBtn.className = 'px-5 py-2 rounded-xl text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition animate-pulse';
-        confirmBtn.textContent = '⚠️ พบช่องสีแดง ' + checkedErrorCount + ' แถว — กดอีกครั้งเพื่อยืนยันบันทึกต่อ';
+        confirmBtn.textContent = '⚠️ พบสีแดง ' + checkedErrorCount + ' แถว — กดอีกครั้งเพื่อยืนยันบันทึก';
       } else if (checkedErrorCount > 0) {
         confirmBtn.className = 'px-5 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition';
-        confirmBtn.textContent = '⚠️ บันทึกลงระบบ (' + selectedRows.length + ' แถว • มีสีแดง ' + checkedErrorCount + ')';
+        confirmBtn.textContent = '⚠️ บันทึกลงระบบ (' + selectedRows.length + ' แถว • สีแดง ' + checkedErrorCount + ')';
       } else {
         confirmBtn.className = 'px-5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed';
         confirmBtn.textContent = '✅ ยืนยันนำเข้าและบันทึกลงระบบ (' + selectedRows.length + ' แถว)';
@@ -1875,11 +2020,10 @@
 
     if (!wrap) return;
     if (!SI.parsedRows.length) {
-      wrap.innerHTML = '<div class="p-8 text-center text-amber-800 bg-amber-50/40 font-semibold">ไม่พบแถวข้อมูล — ลองกดปุ่ม <b>⚙️ ปรับการจับคู่คอลัมน์ / แถวเริ่มต้น</b> ด้านบนดูครับ</div>';
+      wrap.innerHTML = '<div class="p-8 text-center text-amber-800 bg-amber-50/40 font-semibold">ไม่พบแถวข้อมูล — กดปุ่ม <b>⚙️ คอลัมน์ไม่ตรง? กดปรับตรงนี้</b> ด้านบนเพื่อปรับแถวเริ่มอ่านหรือจับคู่คอลัมน์ครับ</div>';
       return;
     }
 
-    // กรองแถวตามปุ่มกรองสีที่เลือก
     const visiblePairs = [];
     SI.parsedRows.forEach(function (rowObj, idx) {
       const f = SI.previewFilter;
@@ -1932,8 +2076,6 @@
       const tds = cfg.columns.map(function (c) {
         const meta = rowObj.cellMeta[c.key] || { level: 'NORMAL', message: '' };
         const isNum = (c.type === 'number' || c.type === 'decimal');
-        // ในโหมด SUM ช่องตัวเลขให้แสดงค่า "ที่กำลังจะบวกเพิ่ม" (inputValues) และโชว์ผลรวมในป้ายใต้ช่อง
-        // ส่วนโหมดอื่นหรือช่องข้อความที่คงค่าเดิม ให้แสดง effectiveValues
         const displayVal = (SI.importMode === 'SUM' && isNum)
           ? (rowObj.inputValues[c.key] != null ? rowObj.inputValues[c.key] : 0)
           : (rowObj.effectiveValues[c.key] != null ? rowObj.effectiveValues[c.key] : '');
@@ -1970,7 +2112,6 @@
             class="w-full ${isNum ? 'min-w-[78px] text-right font-bold' : 'min-w-[120px]'} px-1.5 py-1 rounded text-[11px] outline-none ${boxCls}" />`;
         }
 
-        // ปุ่มแก้ด่วน 1 คลิกเมื่อพบชื่อคล้ายของเดิม (Fuzzy Match)
         let actionBtnHtml = '';
         if (meta.actionType === 'APPLY_FUZZY' && rowObj.fuzzySuggestion) {
           actionBtnHtml = `<button type="button" onclick="SmartImport.applyFuzzyMatch(${rIdx})"
@@ -2001,7 +2142,7 @@
   }
 
   // ==========================================================================
-  // 8. บันทึกข้อมูลที่ผสานแล้วลง Google Apps Script + ซิงก์หน้าเว็บทันที
+  // 8. บันทึกข้อมูล + บันทึกประวัติแถว (สำหรับ JS_08) + ติ๊กไฟล์ต้นทางเป็น "บันทึกแล้ว"
   // ==========================================================================
   function getCurrentReportPeriodText() {
     const inp = document.getElementById('siReportPeriodInput');
@@ -2031,19 +2172,13 @@
     });
   }
 
-  /**
-   * รวมแถวที่เลือกเข้ากับข้อมูลเดิมตามโหมด (UPDATE / SUM / REPLACE)
-   */
   function buildMergedFinalRows(existingRows, chosenRowObjs, importMode) {
     if (importMode === 'REPLACE') {
       return chosenRowObjs.map(function (r) { return Object.assign({}, r.effectiveValues); });
     }
-
-    // โหมด UPDATE และ SUM: เริ่มจากสำเนาข้อมูลเดิมทั้งหมด (เพื่อไม่ให้ บก. อื่นหาย)
     const merged = (Array.isArray(existingRows) ? existingRows : []).map(function (ex) {
       return Object.assign({}, ex);
     });
-
     chosenRowObjs.forEach(function (r) {
       const cleanObj = Object.assign({}, r.effectiveValues);
       if (r.matchedIndex >= 0 && r.matchedIndex < merged.length) {
@@ -2052,8 +2187,110 @@
         merged.push(cleanObj);
       }
     });
-
     return merged;
+  }
+
+  /**
+   * บันทึกร่องรอยแถวที่ "เพิ่มใหม่" / "แก้ไขแล้ว" ลง localStorage เพื่อให้ JS_08_Row_Status_Tracker.js แสดงป้ายสีรายบรรทัด
+   */
+  function recordRowChangeLogAfterImport(formKey, unitName, periodKey, cfg, chosenObjs) {
+    try {
+      const raw = localStorage.getItem(ROW_LOG_STORAGE_KEY);
+      const store = raw ? JSON.parse(raw) : {};
+      const slotId = formKey + '__' + (periodKey || 'INIT') + '__' + unitName;
+      const stamp = nowThaiStampShort();
+
+      if (!store[slotId]) store[slotId] = {};
+      if (!store.__BUREAU_SUMMARY__) store.__BUREAU_SUMMARY__ = {};
+
+      let addedCnt = 0;
+      let updatedCnt = 0;
+
+      chosenObjs.forEach(function (r) {
+        const keyStr = buildExactMatchKey(r.effectiveValues, cfg.matchKeys);
+        if (!keyStr) return;
+
+        if (r.rowStatus === 'NEW') {
+          addedCnt++;
+          store[slotId][keyStr] = {
+            status: 'NEW',
+            at: stamp,
+            detail: 'เพิ่มใหม่จากการนำเข้า (' + (SI.importMode === 'SUM' ? 'บวกสะสม' : (SI.importMode === 'REPLACE' ? 'แทนที่' : 'อัปเดต')) + ')'
+          };
+        } else if (r.rowStatus === 'UPDATED') {
+          updatedCnt++;
+          const diffParts = [];
+          Object.keys(r.cellMeta || {}).forEach(function (ck) {
+            if (r.cellMeta[ck] && r.cellMeta[ck].level === 'CHANGED' && r.cellMeta[ck].message) {
+              diffParts.push(r.cellMeta[ck].message);
+            }
+          });
+          store[slotId][keyStr] = {
+            status: 'UPDATED',
+            at: stamp,
+            detail: diffParts.slice(0, 3).join(' | ') || 'อัปเดตข้อมูลแล้ว'
+          };
+        }
+      });
+
+      // บันทึกสถานะระดับ บช. ในตารางสรุป 10 บช. ด้วย
+      const sumSlot = formKey + '__' + (periodKey || 'INIT');
+      if (!store.__BUREAU_SUMMARY__[sumSlot]) store.__BUREAU_SUMMARY__[sumSlot] = {};
+      store.__BUREAU_SUMMARY__[sumSlot][unitName] = {
+        status: SI.existingRows.length === 0 ? 'NEW' : 'UPDATED',
+        at: stamp,
+        detail: 'นำเข้าข้อมูล (+ใหม่ ' + addedCnt + ', แก้ไข ' + updatedCnt + ' แถว)'
+      };
+
+      localStorage.setItem(ROW_LOG_STORAGE_KEY, JSON.stringify(store));
+      if (window.CRSRowStatusTracker && typeof window.CRSRowStatusTracker.refresh === 'function') {
+        setTimeout(function () { window.CRSRowStatusTracker.refresh(); }, 250);
+      }
+    } catch (e) {}
+  }
+
+  /**
+   * เปลี่ยนสถานะไฟล์ต้นทางในกล่องรับเข้าเป็น "บันทึกแล้ว" อัตโนมัติหลังนำเข้าสำเร็จ
+   */
+  async function autoMarkSourceFileAsRecorded(recordId, cfg, countSaved) {
+    if (!recordId || !SI.autoMarkFileRecorded) return false;
+    const st = safeState();
+    const file = (st.files || []).find(function (f) { return f.recordId === recordId; });
+    if (!file) return false;
+
+    const stamp = nowThaiStampShort();
+    const tagText = '[บันทึกลง ' + (cfg ? cfg.label : SI.formKey) + ' แล้ว ' + countSaved + ' แถว • ' + stamp + ']';
+    const cleanOldNote = String(file.note || '').replace(/\[บันทึกลง[^\]]*\]/g, '').trim();
+    const nextNote = cleanOldNote ? (cleanOldNote + ' ' + tagText) : tagText;
+
+    const payload = {
+      recordId: file.recordId,
+      bureauName: file.bureauName || SI.unitName || '',
+      topicKey: file.topicKey || SI.formKey || '',
+      roundId: file.roundId || '',
+      fileDate: file.fileDate || '',
+      status: 'บันทึกแล้ว',
+      note: nextNote
+    };
+
+    try {
+      if (safeIsGas()) {
+        const res = await callGasPromise('updateInboxFileClassification', payload);
+        if (res && res.success) {
+          file.status = 'บันทึกแล้ว';
+          file.note = nextNote;
+          if (res.category) file.category = res.category;
+          return true;
+        }
+      } else {
+        file.status = 'บันทึกแล้ว';
+        file.note = nextNote;
+        return true;
+      }
+    } catch (e) {
+      console.warn('autoMarkSourceFileAsRecorded error:', e);
+    }
+    return false;
   }
 
   async function executeImport() {
@@ -2061,29 +2298,29 @@
     const chosenObjs = SI.parsedRows.filter(function (r) { return r.checked; });
     if (!cfg || !chosenObjs.length || SI.isSaving) return;
 
-    // เช็กการยืนยัน 2 จังหวะแบบ Inline หากยังมีช่องสีแดงหลงเหลืออยู่
     const redCount = chosenObjs.filter(function (r) { return r.hasError; }).length;
     if (redCount > 0 && !SI.confirmRedPending) {
       SI.confirmRedPending = true;
-      showInlineAlert('warning', '⚠️ พบแถวที่มีช่องสีแดงแจ้งเตือนจำนวน ' + redCount + ' แถว — แนะนำให้กดปุ่มกรอง "🔴 ต้องเช็ก" เพื่อตรวจแก้ก่อน หรือกดปุ่มสีแดงด้านล่างอีกครั้งหากยืนยันที่จะบันทึกต่อ');
-      renderPreviewAndFooter();
+      showInlineAlert('warning', '⚠️ พบแถวที่มีช่องสีแดงแจ้งเตือนจำนวน ' + redCount + ' แถว — กดปุ่มกรอง "🔴 ต้องเช็ก" เพื่อตรวจแก้ก่อน หรือกดปุ่มสีแดงด้านล่างอีกครั้งหากยืนยันที่จะบันทึกต่อ');
+      renderPreviewAndFooter(cfg);
       return;
     }
 
     SI.confirmRedPending = false;
     SI.isSaving = true;
-    renderPreviewAndFooter();
-    showInlineAlert('info', '⏳ กำลังบันทึกข้อมูลจำนวน ' + chosenObjs.length + ' แถว (' + SI.importMode + ') ลง Google Sheets...');
+    renderWizardUI();
+    showInlineAlert('info', '⏳ กำลังบันทึกข้อมูลจำนวน ' + chosenObjs.length + ' แถว ลง Google Sheets...');
 
     const st = safeState();
     const unitName = SI.unitName;
     const formKey = SI.formKey;
     const reportPeriod = getCurrentReportPeriodText();
+    const schema = safeGetSchema(formKey);
+    const effectivePeriodKey = (schema && schema.periodMode === 'SEMI_ANNUAL') ? (SI.periodKey || '6M') : 'INIT';
 
     try {
       let res = null;
 
-      // 1) เอกสาร 1-1 ตำรวจประจำตำบล
       if (cfg.mode === 'LEGACY_TAMBON') {
         const finalRows = buildMergedFinalRows(SI.existingRows, chosenObjs, SI.importMode);
         if (safeIsGas()) {
@@ -2100,10 +2337,7 @@
             st.bureauSummaries.FORM_TAMBON = res.bureauSummaryFormTambon;
           }
         }
-      }
-
-      // 2) เอกสาร 1-2 คณะทำงานขับเคลื่อนฯ
-      else if (cfg.mode === 'LEGACY_WORKGROUP') {
+      } else if (cfg.mode === 'LEGACY_WORKGROUP') {
         const finalRows = buildMergedFinalRows(SI.existingRows, chosenObjs, SI.importMode);
         if (safeIsGas()) {
           res = await callGasPromise('saveFormWorkgroupBatch', { bureauName: unitName, rows: finalRows, reportPeriod: reportPeriod });
@@ -2119,10 +2353,7 @@
             st.bureauSummaries.FORM_WORKGROUP = res.bureauSummaryFormWorkgroup;
           }
         }
-      }
-
-      // 3) แบบฟอร์ม 1.2 บัญชีรายชื่อตำรวจเกษียณจิตอาสา
-      else if (cfg.mode === 'LEGACY_ROSTER') {
+      } else if (cfg.mode === 'LEGACY_ROSTER') {
         const finalRows = buildMergedFinalRows(SI.existingRows, chosenObjs, SI.importMode);
         if (safeIsGas()) {
           res = await callGasPromise('saveForm12RosterBatch', {
@@ -2143,21 +2374,15 @@
             st.bureauSummaries.FORM_1_2 = res.bureauSummaryForm12;
           }
         }
-      }
-
-      // 4) เอกสารโครงการฯ 2570 (TABLE_LIST และ DUAL_TABLE)
-      else if (cfg.mode === 'PROJECT_TABLE' || cfg.mode === 'PROJECT_DUAL_TABLE') {
-        const schema = safeGetSchema(formKey);
-        const pk = (schema && schema.periodMode === 'SEMI_ANNUAL') ? (SI.periodKey || '6M') : 'INIT';
-        const slotKey = formKey + '__' + pk;
-
+      } else if (cfg.mode === 'PROJECT_TABLE' || cfg.mode === 'PROJECT_DUAL_TABLE') {
+        const slotKey = formKey + '__' + effectivePeriodKey;
         let prevRecord = (st.projectDetailsCache && st.projectDetailsCache[slotKey] && st.projectDetailsCache[slotKey][unitName])
           ? st.projectDetailsCache[slotKey][unitName]
           : null;
 
         if (!prevRecord && safeIsGas()) {
           try {
-            const loaded = await callGasPromise('getProjectFormDetails', formKey, pk);
+            const loaded = await callGasPromise('getProjectFormDetails', formKey, effectivePeriodKey);
             if (loaded && loaded.success && loaded.units) {
               if (!st.projectDetailsCache) st.projectDetailsCache = {};
               st.projectDetailsCache[slotKey] = loaded.units;
@@ -2184,7 +2409,7 @@
         const reqPayload = {
           formKey: formKey,
           unitName: unitName,
-          periodKey: pk,
+          periodKey: effectivePeriodKey,
           isNA: false,
           reportPeriod: reportPeriod,
           evidence: prevEvidence,
@@ -2222,15 +2447,21 @@
         throw new Error((res && res.message) ? res.message : 'บันทึกข้อมูลไม่สำเร็จ');
       }
 
+      // บันทึกประวัติแถวที่เพิ่ม/แก้ไข และอัปเดตสถานะไฟล์ต้นทางเป็น "บันทึกแล้ว"
+      recordRowChangeLogAfterImport(formKey, unitName, effectivePeriodKey, cfg, chosenObjs);
+      const markedOk = await autoMarkSourceFileAsRecorded(SI.sourceRecordId, cfg, chosenObjs.length);
+
       SI.isSaving = false;
       closeSmartImportModal();
-      safeToast(res.message || ('นำเข้าข้อมูล ' + chosenObjs.length + ' แถวเรียบร้อยแล้ว!'), 'success');
+      safeToast(
+        (res.message || ('นำเข้าข้อมูล ' + chosenObjs.length + ' แถวเรียบร้อยแล้ว!')) +
+        (markedOk ? ' • ติดป้ายไฟล์เป็น "บันทึกแล้ว"' : ''),
+        'success'
+      );
 
       try {
-        const schema = safeGetSchema(formKey);
-        const pk = (schema && schema.periodMode === 'SEMI_ANNUAL') ? (SI.periodKey || '6M') : 'INIT';
         if (typeof jumpToSummaryForm === 'function') {
-          jumpToSummaryForm(formKey, unitName, pk);
+          jumpToSummaryForm(formKey, unitName, effectivePeriodKey);
         } else if (typeof refreshAllViews === 'function') {
           refreshAllViews();
         }
@@ -2238,7 +2469,7 @@
 
     } catch (err) {
       SI.isSaving = false;
-      renderPreviewAndFooter();
+      renderWizardUI();
       showInlineAlert('error', '⚠️ เกิดข้อผิดพลาดในการบันทึก: ' + (err && err.message ? err.message : String(err)));
       safeToast('นำเข้าไม่สำเร็จ: ' + (err && err.message ? err.message : String(err)), 'error');
     }
@@ -2274,6 +2505,9 @@
     const topicKey = (topicSel && topicSel.value) || (file && file.topicKey) || 'FORM_TAMBON';
     const unitName = st.selectedBureauForSort || (file && file.bureauName) || 'บช.น.';
 
+    SI.step = 1;
+    SI.sourceRecordId = file ? file.recordId : '';
+    SI.autoMarkFileRecorded = true;
     SI.formKey = getImportTargetConfig(topicKey, 'primary') ? topicKey : 'FORM_TAMBON';
     SI.unitName = unitName;
 
@@ -2292,12 +2526,13 @@
       SI.workbookName = file ? file.fileName : 'ไฟล์ Excel ที่พรีวิวอยู่';
       SI.sheetIndex = detectActivePreviewSheetIndex();
       const lbl = document.getElementById('siExcelFileLabel');
-      if (lbl) lbl.textContent = '📄 ไฟล์ที่กำลังพรีวิว: ' + SI.workbookName;
+      if (lbl) lbl.textContent = '📄 ไฟล์ที่เปิดอยู่: ' + SI.workbookName;
     } else {
       SI.sourceMode = 'PASTE';
       SI.workbook = null;
+      SI.workbookName = file ? file.fileName : '';
       const lbl = document.getElementById('siExcelFileLabel');
-      if (lbl) lbl.textContent = '⚠️ ไฟล์นี้ไม่ใช่ตาราง Excel สด (สามารถใช้โหมดวาง Smart Paste แทนได้)';
+      if (lbl) lbl.textContent = '⚠️ ไฟล์นี้ไม่ใช่ตาราง Excel สด (สลับไปวางด้วย Ctrl+V ได้ทันที)';
     }
 
     populateFormAndUnitSelects();
@@ -2315,6 +2550,9 @@
 
   function openSmartImportModal(defaultMode, formKeyOpt, unitNameOpt) {
     ensureModalMounted();
+    SI.step = 1;
+    SI.sourceRecordId = '';
+    SI.autoMarkFileRecorded = false;
     SI.formKey = (formKeyOpt && getImportTargetConfig(formKeyOpt, 'primary'))
       ? formKeyOpt
       : detectActiveSummaryFormKey();
@@ -2346,7 +2584,7 @@
     } else {
       SI.rawGrid = [];
       SI.parsedRows = [];
-      renderAllUI();
+      renderWizardUI();
       if (SI.sourceMode === 'PASTE') {
         setTimeout(function () {
           const ta = document.getElementById('siPasteTextarea');
@@ -2375,7 +2613,7 @@
   }
 
   // ==========================================================================
-  // 10. แทรกปุ่มลัดลงในหน้า 4 (คัดแยกไฟล์) และหน้า 5 (สรุปตัวเลข) อัตโนมัติ
+  // 10. แทรกปุ่มลัดลงในหน้า 4 (คัดแยกไฟล์) และหน้า 5 (สรุปตัวเลข)
   // ==========================================================================
   function injectToolbarButtons() {
     const sheetBar = document.getElementById('previewSheetBar');
@@ -2395,7 +2633,7 @@
       btn.id = 'siSorterTopBtn';
       btn.type = 'button';
       btn.onclick = openSmartImportFromPreview;
-      btn.title = 'ดึงข้อมูลจากตาราง Excel นี้ หรือวาง Smart Paste ลงฟอร์มทันที';
+      btn.title = 'ดึงข้อมูลจากตาราง Excel นี้ หรือวาง Smart Paste ลงฟอร์มแบบทีละขั้น 1→2→3';
       btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-white shadow-xs transition';
       btn.innerHTML = '⚡ ดูดลงฟอร์ม';
       topActions.insertBefore(btn, topActions.firstChild);
@@ -2407,7 +2645,7 @@
       btn.id = 'siSummaryOpenBtn';
       btn.type = 'button';
       btn.onclick = function () { openSmartImportModal('PASTE'); };
-      btn.title = 'วางตารางจาก Excel/Word (รองรับ Alt+Enter) หรือเปิดไฟล์ Excel นำเข้าลงฟอร์มทันที';
+      btn.title = 'นำเข้าข้อมูลแบบทีละขั้น 1→2→3 (Smart Paste หรือเปิดไฟล์ Excel)';
       btn.className = 'px-3 py-2 rounded-xl text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-xs transition';
       btn.innerHTML = '⚡ Smart Paste / ดูด Excel';
       saveBtn.parentElement.insertBefore(btn, saveBtn);
@@ -2415,11 +2653,36 @@
   }
 
   // ==========================================================================
-  // 11. Public Handlers สำหรับปุ่มและการโต้ตอบภายใน Modal
+  // 11. Public Handlers สำหรับปุ่มและการโต้ตอบภายใน Wizard 1 → 2 → 3
   // ==========================================================================
   let pasteDebounceTimer = null;
 
   window.SmartImport = {
+    goToStep: function (stepNum) {
+      if (SI.isSaving) return;
+      const target = Math.max(1, Math.min(3, Number(stepNum) || 1));
+      if (target > 1 && !SI.rawGrid.length) {
+        showInlineAlert('warning', 'กรุณาเลือกไฟล์/ชีต Excel หรือวางข้อมูลด้วย Ctrl+V ในขั้นที่ 1 ก่อนครับ');
+        return;
+      }
+      SI.step = target;
+      SI.confirmRedPending = false;
+      showInlineAlert('', '');
+      if (target === 3 && SI.parsedRows.length === 0 && SI.rawGrid.length > 0) {
+        SI.mapperExpanded = true;
+      }
+      analyzeAllParsedRows();
+      renderWizardUI();
+    },
+
+    nextStep: function () {
+      this.goToStep(SI.step + 1);
+    },
+
+    prevStep: function () {
+      this.goToStep(SI.step - 1);
+    },
+
     switchSource: function (mode) {
       SI.sourceMode = mode;
       SI.confirmRedPending = false;
@@ -2431,7 +2694,7 @@
           populateSheetDropdowns();
           loadGridAndAutoMap();
         } else {
-          showInlineAlert('warning', 'ยังไม่ได้เปิดพรีวิวไฟล์ Excel ในหน้า 4 — สามารถใช้แท็บ "📋 วาง Smart Paste" หรือ "📁 เปิดไฟล์จากเครื่อง" แทนได้เลยครับ');
+          showInlineAlert('warning', 'ยังไม่ได้เปิดพรีวิวไฟล์ Excel ในหน้า 4 — เลือกแท็บ "📋 วางด้วย Ctrl+V" หรือ "📁 เปิดไฟล์จากเครื่อง" ได้เลยครับ');
         }
       } else if (mode === 'PASTE') {
         showInlineAlert('', '');
@@ -2452,17 +2715,21 @@
       SI.confirmRedPending = false;
       showInlineAlert('', '');
       analyzeAllParsedRows();
-      renderAllUI();
+      renderWizardUI();
     },
 
     setPreviewFilter: function (filterKey) {
       SI.previewFilter = filterKey || 'ALL';
-      renderPreviewAndFooter();
+      renderWizardUI();
     },
 
     toggleMapperExpanded: function () {
       SI.mapperExpanded = !SI.mapperExpanded;
-      renderMapperPanel();
+      renderWizardUI();
+    },
+
+    onAutoMarkToggle: function (checked) {
+      SI.autoMarkFileRecorded = Boolean(checked);
     },
 
     onTargetChanged: function () {
@@ -2504,10 +2771,6 @@
       loadGridAndAutoMap();
     },
 
-    reparseSource: function () {
-      loadGridAndAutoMap();
-    },
-
     onPasteInputDebounced: function () {
       clearTimeout(pasteDebounceTimer);
       pasteDebounceTimer = setTimeout(function () {
@@ -2525,7 +2788,7 @@
       if (ta) ta.value = '';
       SI.rawGrid = [];
       SI.parsedRows = [];
-      renderAllUI();
+      renderWizardUI();
     },
 
     onLocalFileSelected: function (evt) {
@@ -2556,13 +2819,13 @@
     onBulkDivisionChanged: function (val) {
       SI.bulkDivision = String(val || '').trim();
       rebuildParsedRows();
-      renderAllUI();
+      renderWizardUI();
     },
 
     applyBulkDivisionToAllRows: function () {
       const val = String((document.getElementById('siBulkDivisionInput') || {}).value || '').trim();
       if (!val) {
-        safeToast('กรุณาพิมพ์หรือเลือกชื่อ บก./ภ.จว. ก่อนกดทับทุกแถว', 'warning');
+        safeToast('กรุณาพิมพ์หรือเลือกชื่อ บก./ภ.จว. ก่อนครับ', 'warning');
         return;
       }
       const cfg = getImportTargetConfig(SI.formKey, SI.subTable);
@@ -2571,7 +2834,7 @@
         r.inputValues[cfg.divisionKey] = val;
       });
       analyzeAllParsedRows();
-      renderAllUI();
+      renderWizardUI();
       safeToast('เติม "' + val + '" ให้ครบทั้ง ' + SI.parsedRows.length + ' แถวแล้ว', 'success');
     },
 
@@ -2579,7 +2842,7 @@
       const n = Math.max(1, Number(val) || 1);
       SI.dataStartRow = n - 1;
       rebuildParsedRows();
-      renderAllUI();
+      renderWizardUI();
     },
 
     onOptionToggle: function () {
@@ -2588,7 +2851,7 @@
       SI.autoFillDownDiv = c1 ? Boolean(c1.checked) : true;
       SI.skipTotalRows = c2 ? Boolean(c2.checked) : true;
       rebuildParsedRows();
-      renderAllUI();
+      renderWizardUI();
     },
 
     onColumnMapChanged: function (colIdx, targetKey) {
@@ -2599,7 +2862,7 @@
       }
       SI.colMapping[colIdx] = targetKey;
       rebuildParsedRows();
-      renderAllUI();
+      renderWizardUI();
     },
 
     autoRemapColumns: function () {
@@ -2607,20 +2870,20 @@
       if (!cfg || !SI.rawGrid.length) return;
       SI.colMapping = autoDetectColumnMapping(SI.rawGrid, SI.headerRowIndex, SI.dataStartRow, cfg);
       rebuildParsedRows();
-      renderAllUI();
+      renderWizardUI();
       safeToast('จับคู่คอลัมน์ให้อัตโนมัติใหม่แล้ว', 'info');
     },
 
     toggleAllRows: function (checked) {
       SI.parsedRows.forEach(function (r) { r.checked = Boolean(checked); });
       SI.confirmRedPending = false;
-      renderAllUI();
+      renderWizardUI();
     },
 
     toggleRow: function (rIdx, checked) {
       if (SI.parsedRows[rIdx]) SI.parsedRows[rIdx].checked = Boolean(checked);
       SI.confirmRedPending = false;
-      renderAllUI();
+      renderWizardUI();
     },
 
     editParsedCell: function (rIdx, key, val) {
@@ -2633,7 +2896,7 @@
       if (rowObj.nonNumericFlags) rowObj.nonNumericFlags[key] = res.nonNumericGarbage;
       SI.confirmRedPending = false;
       analyzeAllParsedRows();
-      renderAllUI();
+      renderWizardUI();
     },
 
     applyFuzzyMatch: function (rIdx) {
@@ -2647,7 +2910,7 @@
       }
       SI.confirmRedPending = false;
       analyzeAllParsedRows();
-      renderAllUI();
+      renderWizardUI();
       safeToast('ปรับชื่อให้ตรงกับของเดิม "' + fs.suggestedText + '" แล้ว', 'success');
     },
 
