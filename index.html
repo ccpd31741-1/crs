@@ -40,7 +40,7 @@
   </script>
 
   <!-- ดึงไฟล์สไตล์ CSS แยกจาก styles.css -->
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 
   <!-- สไตล์เฉพาะสำหรับโหมดนำเสนอเต็มจอ (Presentation Mode) -->
   <style>
@@ -869,6 +869,10 @@
             class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-navy-700 text-white border-navy-700 shadow-xs">
             ทั้งหมด
           </button>
+          <button type="button" data-qf="NOT_RECORDED" onclick="setFileQuickFilter('NOT_RECORDED')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-amber-50 text-amber-900 border-amber-300">
+            📝 ยังไม่บันทึกลงฟอร์ม <span id="qfNotRecordedCount" class="font-extrabold"></span>
+          </button>
           <button type="button" data-qf="GROUP_WEEKLY" onclick="setFileQuickFilter('GROUP_WEEKLY')"
             class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
             ✅ งานประจำ (7)
@@ -891,7 +895,11 @@
           </button>
           <button type="button" data-qf="ตรวจรับแล้ว" onclick="setFileQuickFilter('ตรวจรับแล้ว')"
             class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            ✅ ตรวจรับแล้ว
+            ☑️ ตรวจรับแล้ว (รอบันทึก)
+          </button>
+          <button type="button" data-qf="บันทึกแล้ว" onclick="setFileQuickFilter('บันทึกแล้ว')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300">
+            ✅ บันทึกลงฟอร์มแล้ว <span id="qfRecordedCount" class="font-extrabold"></span>
           </button>
           <button type="button" data-qf="ส่งแก้ไข" onclick="setFileQuickFilter('ส่งแก้ไข')"
             class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
@@ -961,6 +969,11 @@
                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-xs transition"
                   title="เปิดหน้ากรอกข้อมูลของแบบฟอร์มและหน่วยงานนี้ทันที">
                   📝 ไปกรอกตัวเลขฟอร์มนี้ &rarr;
+                </button>
+                <button id="sorterMarkRecordedBtn" type="button" onclick="quickToggleFileRecorded()"
+                  title="ติ๊ก 1 คลิกเพื่อทำเครื่องหมายว่าได้นำข้อมูลจากไฟล์นี้บันทึกลงแบบฟอร์มเรียบร้อยแล้ว"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition">
+                  ☑️ ติ๊กบันทึกแล้ว
                 </button>
                 <button id="toggleSorterControlsBtn" type="button" onclick="toggleSorterControlsPanel()"
                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 text-blue-100 border border-white/15 transition">
@@ -1051,7 +1064,8 @@
                   <label for="sorterStatusSelect" class="block text-[11px] text-blue-200 mb-1">4. สถานะตรวจรับ</label>
                   <select id="sorterStatusSelect"
                     class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-900 outline-none">
-                    <option value="ตรวจรับแล้ว">✅ ตรวจรับแล้ว</option>
+                    <option value="บันทึกแล้ว">✅ บันทึกลงฟอร์มแล้ว</option>
+                    <option value="ตรวจรับแล้ว">☑️ ตรวจรับแล้ว (รอบันทึก)</option>
                     <option value="รอตรวจสอบ">⏳ รอตรวจสอบ</option>
                     <option value="ส่งแก้ไข">⚠️ ส่งแก้ไข</option>
                     <option value="ไม่เกี่ยวข้อง">➖ ไม่เกี่ยวข้อง</option>
@@ -2200,30 +2214,33 @@
   <!-- ==================== Toast แจ้งเตือน ==================== -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none no-print"></div>
 
-  <!-- ==================== เชื่อมต่อ Apps Script API + ดึงไฟล์ JavaScript 11 โมดูลตามลำดับ ==================== -->
+  <!-- ==================== เชื่อมต่อ Apps Script API + ดึงไฟล์ JavaScript 13 โมดูลตามลำดับ ==================== -->
   <!-- 0. ตัวกลางเชื่อมต่อ GitHub Pages <-> Google Apps Script (ต้องโหลดเป็นไฟล์แรกสุด) -->
-  <script src="api-bridge.js"></script>
+  <script src="api-bridge.js?v=2"></script>
 
   <!-- 1. โครงสร้างข้อมูลกลาง 27 แบบฟอร์ม, ปฏิทินกำหนดส่ง และระบบปักหมุด ⭐ -->
-  <script src="JS_01_Config_State.js"></script>
+  <script src="JS_01_Config_State.js?v=2"></script>
 
   <!-- 2. โมดูลหน้า 1 (ภาพรวม & กำหนดส่ง), หน้า 2 (งานประจำ), หน้า 3 (โครงการ 2570) และ หน้า 4 (คัดแยกไฟล์) -->
-  <script src="JS_02_Tracker.js"></script>
-  <script src="JS_02B_Home_Projects.js?v=2"></script>
-  <script src="JS_03_Files_Upload.js"></script>
+  <script src="JS_02_Tracker.js?v=2"></script>
+  <script src="JS_02B_Home_Projects.js?v=3"></script>
+  <script src="JS_03_Files_Upload.js?v=2"></script>
 
   <!-- 3. โมดูลหน้า 5 (แกนหลักตารางสรุป 27 ฟอร์ม + แดชบอร์ด KPI/กราฟ/LINE) -->
-  <script src="JS_04_Summary_Engine.js"></script>
-  <script src="JS_05_Summary_Dashboard.js"></script>
+  <script src="JS_04_Summary_Engine.js?v=2"></script>
+  <script src="JS_05_Summary_Dashboard.js?v=2"></script>
 
   <!-- 4. โมดูลแบบฟอร์มกรอกรายละเอียดเฉพาะทางเดิม + เครื่องยนต์กลางเอกสารโครงการ 2570 -->
-  <script src="JS_Form_1_2_Roster.js"></script>
-  <script src="JS_Form_Tambon.js"></script>
-  <script src="JS_Form_Workgroup.js"></script>
-  <script src="JS_Project_Forms.js"></script>
-  <script src="JS_06_Executive_Board.js"></script>
+  <script src="JS_Form_1_2_Roster.js?v=2"></script>
+  <script src="JS_Form_Tambon.js?v=2"></script>
+  <script src="JS_Form_Workgroup.js?v=2"></script>
+  <script src="JS_Project_Forms.js?v=2"></script>
+  <script src="JS_06_Executive_Board.js?v=2"></script>
 
-  <!-- 5. โมดูลเสริมนำเข้าข้อมูลอัจฉริยะ (วิธีที่ 1 ดูดพรีวิว Excel + วิธีที่ 2 Smart Paste) -->
-  <script src="JS_07_Smart_Import.js?v=1"></script>
+  <!-- 5. โมดูลเสริมนำเข้าข้อมูลอัจฉริยะ (V3 Wizard 1→2→3) -->
+  <script src="JS_07_Smart_Import.js?v=3"></script>
+
+  <!-- 6. โมดูลเสริมแจ้งเตือนสถานะรายบรรทัด (เพิ่มใหม่ / แก้ไขแล้ว / เดิม / ยังไม่กรอก) -->
+  <script src="JS_08_Row_Status_Tracker.js?v=1"></script>
 </body>
 </html>
