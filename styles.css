@@ -1,395 +1,970 @@
-/* ==========================================================================
-     ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
-     ไฟล์: styles.css (เรียกใช้ผ่าน <link rel="stylesheet" href="styles.css" /> ใน index.html)
-     ========================================================================== */
+/
 
-  :root {
-    --navy-950: #091433;
-    --navy-900: #0F1F4B;
-    --navy-800: #152759;
-    --navy-700: #1B316B;
-    --navy-600: #25428A;
-    --navy-100: #DBE6FE;
-    --navy-50:  #EEF3FF;
-    --amber-400: #FBBF24;
-    --border-soft: #CBD5E1;
-    --surface-bg: #F1F5F9;
-  }
+============================================================================
 
-  * {
-    box-sizing: border-box;
-  }
+ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
 
-  html {
-    scroll-behavior: smooth;
-  }
+ไฟล์สไตล์หลัก: styles.css (แพ็กเกจ A+ — Flagship Command Center Edition)
 
-  body {
-    font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: var(--surface-bg);
-    color: #1E293B;
-    -webkit-font-smoothing: antialiased;
-  }
+ประกอบด้วย:
 
-  /* --------------------------------------------------------------------------
-     1. เงาและแอนิเมชันพื้นฐาน
-     -------------------------------------------------------------------------- */
-  .shadow-xs {
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-  }
+Design Tokens & Typography (IBM Plex Sans Thai + Inter + tabular-nums)
 
-  .shadow-card {
-    box-shadow: 0 4px 16px -4px rgba(15, 31, 75, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
-  }
+App Shell Layout (Collapsible Deep Navy Sidebar + Mobile Slide-over Drawer + Frosted Topbar)
 
-  .animate-fade-in {
-    animation: fadeIn 0.22s ease-out;
-  }
+Hero Command Banner (Mesh Blueprint Grid + Aurora Glow + Glass Tiles + Shimmer)
 
-  @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(5px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
+Core App Components (Summary Table, Chart Panel, Excel Preview Grid, Timeline, Calendar)
 
-  /* สไตล์ Scrollbar แบบเรียบร้อยสำหรับตารางกว้าง (เช่น ฟอร์ม 2 ที่มี 12 ข้อ) */
-  .custom-scroll::-webkit-scrollbar {
-    height: 8px;
-    width: 8px;
-  }
+Micro-Interactions, Glassmorphic Modals & Refined Scrollbars
 
-  .custom-scroll::-webkit-scrollbar-track {
-    background: #F1F5F9;
-    border-radius: 999px;
-  }
+War-Room Dark Mode (body.war-room-dark) ครอบคลุมครบทั้ง 6 หน้าและ 12 Modal
 
-  .custom-scroll::-webkit-scrollbar-thumb {
-    background: #94A3B8;
-    border-radius: 999px;
-  }
+Executive Presentation Mode & Official A4 Print Mode (Sarabun)
 
-  .custom-scroll::-webkit-scrollbar-thumb:hover {
-    background: #64748B;
-  }
+============================================================================
+*/
 
-  /* --------------------------------------------------------------------------
-     2. ตารางแสดงตัวอย่างไฟล์ Excel สด (หน้า 2 คัดแยกและพรีวิวไฟล์)
-     -------------------------------------------------------------------------- */
-  .excel-grid th,
-  .excel-grid td {
-    border: 1px solid #CBD5E1;
-    padding: 6px 8px;
-    font-size: 12px;
-    white-space: nowrap;
-  }
+/* ============================================================================
 
-  .excel-grid thead th {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: #F1F5F9;
-    color: #0F172A;
-    font-weight: 700;
-  }
+DESIGN TOKENS & TYPOGRAPHY
+============================================================================ */
+:root {
+--crs-bg-page: #f4f7fb;
+--crs-bg-surface: #ffffff;
+--crs-bg-subtle: #f8fafc;
+--crs-border-subtle: #e2e8f0;
+--crs-border-strong: #cbd5e1;
 
-  /* --------------------------------------------------------------------------
-     3. ตารางสรุปตัวเลข 10 บช. (หัวตาราง 2 ชั้น + ตรึง 2 คอลัมน์ซ้ายเวลาเลื่อนขวา)
-     -------------------------------------------------------------------------- */
-  .summary-table {
-    border-collapse: separate;
-    border-spacing: 0;
-    width: 100%;
-  }
+--crs-navy-950: #08122d;
+--crs-navy-900: #0f1f4b;
+--crs-navy-800: #152759;
+--crs-navy-700: #1b316b;
+--crs-navy-600: #25428a;
+--crs-gold-400: #fbbf24;
+--crs-gold-500: #f59e0b;
 
-  .summary-table th,
-  .summary-table td {
-    border-right: 1px solid #E2E8F0;
-    border-bottom: 1px solid #E2E8F0;
-  }
+--crs-sidebar-width: 260px;
+--crs-sidebar-collapsed-width: 76px;
+--crs-topbar-height: 58px;
 
-  .summary-table thead th {
-    vertical-align: middle;
-    line-height: 1.3;
-  }
+--crs-shadow-2xs: 0 1px 2px rgba(15, 31, 75, 0.04);
+--crs-shadow-xs: 0 1px 3px rgba(15, 31, 75, 0.06), 0 1px 2px rgba(15, 31, 75, 0.04);
+--crs-shadow-card: 0 4px 16px -4px rgba(15, 31, 75, 0.08), 0 1px 3px rgba(15, 31, 75, 0.04);
+--crs-shadow-lift: 0 12px 26px -8px rgba(15, 31, 75, 0.14), 0 4px 10px -4px rgba(15, 31, 75, 0.06);
 
-  .summary-table thead tr.header-tier-1 th {
-    background-color: var(--navy-800);
-    color: #FFFFFF;
-    border-color: rgba(255, 255, 255, 0.16);
-    font-weight: 700;
-  }
+--crs-font-ui: 'IBM Plex Sans Thai', 'Inter', 'Sarabun', -apple-system, BlinkMacSystemFont, sans-serif;
+--crs-font-print: 'Sarabun', sans-serif;
+}
 
-  .summary-table thead tr.header-tier-2 th {
-    background-color: var(--navy-600);
-    color: #F8FAFC;
-    border-color: rgba(255, 255, 255, 0.16);
-    font-weight: 600;
-    font-size: 11px;
-  }
+html {
+scroll-behavior: smooth;
+-webkit-font-smoothing: antialiased;
+-moz-osx-font-smoothing: grayscale;
+}
 
-  .summary-table thead th.th-manual-total {
-    background-color: #1E40AF !important;
-    color: #FEF08A !important;
-  }
+body {
+font-family: var(--crs-font-ui);
+background-color: var(--crs-bg-page);
+color: #1e293b;
+overflow-x: hidden;
+transition: background-color 0.25s ease, color 0.25s ease;
+}
 
-  .summary-table thead th.th-division-highlight {
-    background-color: #92400E !important;
-    color: #FEF3C7 !important;
-  }
+/* บังคับความกว้างตัวเลขให้เรียงตรงหลักเป๊ะในทุกตาราง การ์ด KPI และช่องกรอกตัวเลข */
+table,
+input[type="number"],
+.kpi-num,
+.tabular-nums,
+[id^="homeKpi"],
+[id^="kpi"],
+[id^="homeVault"],
+[id^="homeWeeklyPct"],
+[id^="homeProjectPct"] {
+font-variant-numeric: tabular-nums;
+}
 
-  /* ตรึงคอลัมน์ลำดับ และ กองบัญชาการ ไว้ทางซ้ายมือเมื่อตารางมีหลายคอลัมน์ */
-  .sticky-col-1 {
-    position: sticky;
-    left: 0;
-    z-index: 15;
-    width: 48px;
-    min-width: 48px;
-  }
+/* เติมคลาสเงาละมุนระดับองค์กรสำหรับ Tailwind v3 CDN */
+.shadow-2xs {
+box-shadow: var(--crs-shadow-2xs);
+}
+.shadow-xs {
+box-shadow: var(--crs-shadow-xs);
+}
 
-  .sticky-col-2 {
-    position: sticky;
-    left: 48px;
-    z-index: 15;
-    min-width: 96px;
-    box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.12);
-  }
+/* ลบเส้นโฟกัสดิบและใช้แหวนโฟกัสนุ่มนวล */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+outline: 2px solid rgba(37, 66, 138, 0.45);
+outline-offset: 1px;
+}
 
-  .summary-table thead .sticky-col-1,
-  .summary-table thead .sticky-col-2 {
-    z-index: 25;
-  }
+/* ============================================================================
+2. APP SHELL LAYOUT (SIDEBAR พับได้ + MOBILE DRAWER + FROSTED TOPBAR)
+============================================================================ */
 
-  .summary-table tbody td.sticky-col-1,
-  .summary-table tbody td.sticky-col-2 {
-    background-color: #FFFFFF;
-  }
+/* โครงหลักของหน้าแอปเมื่อใช้งาน App Shell */
+.app-shell-root {
+display: flex;
+min-height: 100vh;
+width: 100%;
+}
 
-  .summary-table tbody tr:hover td.sticky-col-1,
-  .summary-table tbody tr:hover td.sticky-col-2 {
-    background-color: #F8FAFC;
-  }
+/* Sidebar ฝั่งซ้ายสีกรมท่าลึก (Royal Deep Navy) */
+#appSidebar {
+position: fixed;
+top: 0;
+left: 0;
+bottom: 0;
+width: var(--crs-sidebar-width);
+background: linear-gradient(180deg, #0b1739 0%, #0f1f4b 55%, #122456 100%);
+color: #e2e8f0;
+border-right: 1px solid rgba(255, 255, 255, 0.08);
+box-shadow: 4px 0 24px rgba(8, 18, 45, 0.16);
+display: flex;
+flex-direction: column;
+z-index: 40;
+transition: width 0.24s cubic-bezier(0.4, 0, 0.2, 1), transform 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+}
 
-  .summary-table tfoot td.sticky-col-1,
-  .summary-table tfoot td.sticky-col-2 {
-    background-color: var(--navy-50);
-  }
+/* เส้นเรืองแสงทองอ่อนบางๆ ด้านบนสุดของ Sidebar */
+#appSidebar::before {
+content: '';
+position: absolute;
+top: 0;
+left: 0;
+right: 0;
+height: 2px;
+background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 45%, rgba(56, 189, 248, 0.65) 100%);
+}
 
-  /* --------------------------------------------------------------------------
-     4. ช่องกรอกข้อมูลในตารางสรุป (ตัวเลข, ยอดรวมพิมพ์กรอกเองได้, ข้อความ, บก.)
-     -------------------------------------------------------------------------- */
-  .summary-input {
-    width: 100%;
-    min-width: 64px;
-    text-align: right;
-    padding: 5px 7px;
-    border-radius: 7px;
-    border: 1px solid #CBD5E1;
-    background: #FFFFFF;
-    color: #0F172A;
-    font-weight: 600;
-    font-size: 13px;
-    outline: none;
-    transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
-  }
+/* พื้นที่เนื้อหาหลักฝั่งขวา (ขยับหลบความกว้างของ Sidebar อัตโนมัติบนเดสก์ท็อป) */
+#appMainStage {
+flex: 1;
+min-width: 0;
+display: flex;
+flex-direction: column;
+margin-left: var(--crs-sidebar-width);
+transition: margin-left 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+}
 
-  .summary-input:focus {
-    border-color: var(--navy-700);
-    box-shadow: 0 0 0 2px rgba(27, 49, 107, 0.18);
-    background: #EFF6FF;
-  }
+/* สถานะพับ Sidebar บนเดสก์ท็อป (เหลือเฉพาะแถบไอคอน 76px) */
+body.sidebar-collapsed #appSidebar {
+width: var(--crs-sidebar-collapsed-width);
+}
+body.sidebar-collapsed #appMainStage {
+margin-left: var(--crs-sidebar-collapsed-width);
+}
+body.sidebar-collapsed #appSidebar .sidebar-label,
+body.sidebar-collapsed #appSidebar .sidebar-group-title,
+body.sidebar-collapsed #appSidebar .sidebar-brand-text,
+body.sidebar-collapsed #appSidebar .sidebar-footer-text {
+opacity: 0;
+width: 0;
+overflow: hidden;
+white-space: nowrap;
+pointer-events: none;
+margin: 0 !important;
+padding: 0 !important;
+}
+body.sidebar-collapsed #appSidebar .sidebar-group-title {
+height: 1px;
+margin: 8px 12px !important;
+background: rgba(255, 255, 255, 0.1);
+}
+body.sidebar-collapsed #appSidebar .nav-tab-btn {
+justify-content: center !important;
+padding-left: 0 !important;
+padding-right: 0 !important;
+}
+body.sidebar-collapsed #appSidebar .nav-badge-pill {
+position: absolute;
+top: 4px;
+right: 6px;
+transform: scale(0.86);
+}
+body.sidebar-collapsed #sidebarCollapseBtn svg {
+transform: rotate(180deg);
+}
 
-  /* ช่องรวมทั้งสิ้นแบบ "พิมพ์กรอกเองได้" (manual_total) */
-  .summary-input-total {
-    width: 100%;
-    min-width: 80px;
-    text-align: right;
-    padding: 5px 8px;
-    border-radius: 7px;
-    border: 1.5px solid #93C5FD;
-    background: #EFF6FF;
-    color: var(--navy-900);
-    font-weight: 800;
-    font-size: 13px;
-    outline: none;
-    transition: all 0.15s;
-  }
+/* หัวข้อหมวดหมู่เมนูใน Sidebar */
+.sidebar-group-title {
+font-size: 10px;
+font-weight: 700;
+letter-spacing: 0.08em;
+text-transform: uppercase;
+color: rgba(148, 163, 184, 0.72);
+padding: 12px 14px 5px;
+transition: opacity 0.2s ease;
+}
 
-  .summary-input-total:focus {
-    border-color: var(--navy-700);
-    box-shadow: 0 0 0 3px rgba(37, 66, 138, 0.22);
-    background: #FFFFFF;
-  }
+/* บังคับสไตล์ปุ่มเมนูใน Sidebar ให้สวยเป๊ะแม้สคริปต์เดิมจะเปลี่ยน className ตอน switchTab */
+#appSidebar .nav-tab-btn {
+position: relative;
+display: flex !important;
+align-items: center !important;
+justify-content: flex-start !important;
+gap: 0.7rem !important;
+width: 100% !important;
+padding: 0.62rem 0.85rem !important;
+border-radius: 0.75rem !important;
+font-size: 0.8125rem !important;
+font-weight: 600 !important;
+line-height: 1.25 !important;
+text-align: left !important;
+color: rgba(219, 234, 254, 0.86) !important;
+background: transparent !important;
+border: 1px solid transparent !important;
+box-shadow: none !important;
+transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.15s ease !important;
+}
 
-  .summary-text-input {
-    width: 100%;
-    min-width: 150px;
-    text-align: left;
-    padding: 5px 8px;
-    border-radius: 7px;
-    border: 1px solid #CBD5E1;
-    background: #FFFFFF;
-    color: #1E293B;
-    font-weight: 500;
-    font-size: 12px;
-    outline: none;
-    transition: all 0.15s;
-  }
+#appSidebar .nav-tab-btn:hover {
+background: rgba(255, 255, 255, 0.08) !important;
+color: #ffffff !important;
+}
 
-  .summary-text-input:focus {
-    border-color: var(--navy-700);
-    box-shadow: 0 0 0 2px rgba(27, 49, 107, 0.18);
-    background: #EFF6FF;
-  }
+/* สถานะเมนูที่กำลังเปิดอยู่ (รองรับทั้ง data-active="true" และคลาส active เดิมของ JS_01/JS_02) */
+#appSidebar .nav-tab-btn[data-active="true"],
+#appSidebar .nav-tab-btn.bg-amber-400,
+#appSidebar .nav-tab-btn.bg-white {
+background: linear-gradient(90deg, rgba(251, 191, 36, 0.22) 0%, rgba(251, 191, 36, 0.08) 100%) !important;
+color: #fde68a !important;
+border-color: rgba(251, 191, 36, 0.32) !important;
+font-weight: 700 !important;
+box-shadow: 0 4px 12px rgba(8, 18, 45, 0.28) !important;
+}
 
-  /* ช่องเลือก/พิมพ์ชื่อ บก./ภ.จว. ที่โพสต์มากที่สุด (แบบฟอร์ม 5) */
-  .summary-division-input {
-    width: 100%;
-    min-width: 175px;
-    text-align: left;
-    padding: 5px 8px;
-    border-radius: 7px;
-    border: 1.5px solid #FCD34D;
-    background: #FEFCE8;
-    color: #78350F;
-    font-weight: 700;
-    font-size: 12px;
-    outline: none;
-    transition: all 0.15s;
-  }
+/* แถบเส้นเรืองแสงสีทองข้างเมนูที่กำลังเปิดอยู่ */
+#appSidebar .nav-tab-btn[data-active="true"]::before,
+#appSidebar .nav-tab-btn.bg-amber-400::before,
+#appSidebar .nav-tab-btn.bg-white::before {
+content: '';
+position: absolute;
+left: -10px;
+top: 20%;
+bottom: 20%;
+width: 3.5px;
+border-radius: 999px;
+background: #fbbf24;
+box-shadow: 0 0 10px rgba(251, 191, 36, 0.85);
+}
 
-  .summary-division-input:focus {
-    border-color: #D97706;
-    box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.2);
-    background: #FFFFFF;
-  }
+#appSidebar .nav-tab-btn .nav-icon-wrap {
+width: 20px;
+height: 20px;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+flex-shrink: 0;
+opacity: 0.9;
+}
 
-  /* ไฮไลต์สีเหลืองเมื่อมีการแก้ไขค่าจากฐานข้อมูลเดิม */
-  .summary-input.changed,
-  .summary-input-total.changed,
-  .summary-text-input.changed,
-  .summary-division-input.changed {
-    background: #FEF9C3 !important;
-    border-color: #EAB308 !important;
-  }
+#appSidebar .nav-tab-btn[data-active="true"] .nav-icon-wrap,
+#appSidebar .nav-tab-btn.bg-amber-400 .nav-icon-wrap,
+#appSidebar .nav-tab-btn.bg-white .nav-icon-wrap {
+color: #fbbf24 !important;
+opacity: 1;
+}
 
-  /* ปุ่มช่วยเติมผลรวมย่อย (แสดงใต้ช่อง manual_total เมื่อค่าที่กรอกไม่เท่ากับผลรวมช่องย่อย) */
-  .suggest-sum-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    margin-top: 3px;
-    padding: 1px 6px;
-    border-radius: 5px;
-    font-size: 10px;
-    font-weight: 700;
-    background: #E0E7FF;
-    color: #1E3A8A;
-    border: 1px solid #C7D2FE;
-    cursor: pointer;
-    transition: background-color 0.15s;
-  }
+/* ตราสัญลักษณ์ด้านบน Sidebar */
+.sidebar-brand-emblem {
+width: 38px;
+height: 38px;
+border-radius: 11px;
+background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+color: #0f1f4b;
+display: flex;
+align-items: center;
+justify-content: center;
+font-weight: 800;
+font-size: 0.95rem;
+letter-spacing: -0.02em;
+box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+flex-shrink: 0;
+}
 
-  .suggest-sum-btn:hover {
-    background: #C7D2FE;
-  }
+/* แถบด้านบนแบบกระจกฝ้า (Frosted Glass Topbar) */
+#appTopbar {
+position: sticky;
+top: 0;
+z-index: 30;
+height: var(--crs-topbar-height);
+background: rgba(255, 255, 255, 0.86);
+backdrop-filter: blur(12px);
+-webkit-backdrop-filter: blur(12px);
+border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+transition: background-color 0.25s ease, border-color 0.25s ease;
+}
 
-  /* ซ่อนปุ่มลูกศรขึ้น-ลงของ input number เพื่อให้ตารางกว้างโปร่งและอ่านเลขชัด */
-  input[type='number']::-webkit-outer-spin-button,
-  input[type='number']::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-  }
+/* ปุ่มค้นหา Spotlight กลาง Topbar */
+.topbar-spotlight-btn {
+display: inline-flex;
+align-items: center;
+justify-content: space-between;
+gap: 0.75rem;
+padding: 0.42rem 0.75rem;
+border-radius: 0.75rem;
+background: #f1f5f9;
+border: 1px solid #cbd5e1;
+color: #475569;
+font-size: 0.75rem;
+font-weight: 600;
+min-width: 240px;
+transition: all 0.18s ease;
+}
+.topbar-spotlight-btn:hover {
+background: #ffffff;
+border-color: #25428a;
+color: #0f1f4b;
+box-shadow: 0 2px 8px rgba(15, 31, 75, 0.08);
+}
 
-  input[type='number'] {
-    -moz-appearance: textfield;
-  }
+/* ฉากหลังมืดสำหรับ Mobile Slide-over Drawer */
+#mobileSidebarBackdrop {
+position: fixed;
+inset: 0;
+background: rgba(8, 18, 45, 0.58);
+backdrop-filter: blur(3px);
+-webkit-backdrop-filter: blur(3px);
+z-index: 35;
+opacity: 0;
+pointer-events: none;
+transition: opacity 0.22s ease;
+}
+body.mobile-drawer-open #mobileSidebarBackdrop {
+opacity: 1;
+pointer-events: auto;
+}
 
-  /* --------------------------------------------------------------------------
-     5. การ์ดสรุปข้อมูล (KPI Cards) และกล่องแสดงกราฟทุกแบบฟอร์ม
-     -------------------------------------------------------------------------- */
-  .kpi-summary-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 16px;
-    padding: 14px 16px;
-    position: relative;
-    overflow: hidden;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-  }
+/* Responsive: หน้าจอแท็บเล็ตและมือถือ (< 1024px) พับ Sidebar เป็น Slide-over Drawer */
+@media (max-width: 1023px) {
+#appSidebar {
+width: var(--crs-sidebar-width) !important;
+transform: translateX(-100%);
+}
+body.mobile-drawer-open #appSidebar {
+transform: translateX(0);
+}
+#appMainStage,
+body.sidebar-collapsed #appMainStage {
+margin-left: 0 !important;
+}
+.topbar-spotlight-btn {
+min-width: auto;
+}
+}
 
-  .kpi-summary-card:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 8px 20px -6px rgba(15, 31, 75, 0.12);
-  }
+/* ============================================================================
+3. HERO COMMAND BANNER (MESH GRID + AURORA GLOW + GLASS TILES + SHIMMER)
+============================================================================ */
+.hero-command-banner {
+position: relative;
+overflow: hidden;
+background:
+radial-gradient(ellipse 65% 85% at 92% -10%, rgba(251, 191, 36, 0.22) 0%, transparent 62%),
+radial-gradient(ellipse 55% 75% at 10% 110%, rgba(56, 189, 248, 0.22) 0%, transparent 58%),
+linear-gradient(135deg, #091536 0%, #102357 52%, #172f73 100%) !important;
+border: 1px solid rgba(255, 255, 255, 0.12);
+box-shadow: 0 14px 32px -12px rgba(9, 21, 54, 0.42);
+}
 
-  .kpi-accent-bar {
-    position: absolute;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: 4px;
-  }
+/* ลายตารางพิกัดบางๆ (Subtle Blueprint Grid) */
+.hero-command-banner::before {
+content: '';
+position: absolute;
+inset: 0;
+background-image:
+linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+background-size: 28px 28px;
+pointer-events: none;
+mask-image: radial-gradient(ellipse 90% 90% at 60% 35%, #000 35%, transparent 100%);
+-webkit-mask-image: radial-gradient(ellipse 90% 90% at 60% 35%, #000 35%, transparent 100%);
+}
 
-  .chart-panel-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 16px;
-    padding: 16px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-    display: flex;
-    flex-direction: column;
-  }
+.hero-command-banner > * {
+position: relative;
+z-index: 1;
+}
 
-  .chart-canvas-wrap {
-    position: relative;
-    width: 100%;
-    height: 265px;
-  }
+/* การ์ดกระจกฝ้าด้านใน Hero Banner */
+.hero-glass-tile {
+backdrop-filter: blur(10px);
+-webkit-backdrop-filter: blur(10px);
+transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+.hero-glass-tile:hover {
+transform: translateY(-2px);
+box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.35);
+}
 
-  @media (max-width: 640px) {
-    .chart-canvas-wrap {
-      height: 230px;
-    }
-  }
+/* แสง Shimmer นุ่มๆ วิ่งผ่านหลอดความคืบหน้า */
+.progress-shimmer {
+position: relative;
+overflow: hidden;
+}
+.progress-shimmer::after {
+content: '';
+position: absolute;
+inset: 0;
+background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.38) 50%, transparent 100%);
+transform: translateX(-100%);
+animation: crsProgressShimmer 2.8s infinite;
+}
+@keyframes crsProgressShimmer {
+0% { transform: translateX(-100%); }
+65%, 100% { transform: translateX(120%); }
+}
 
-  /* --------------------------------------------------------------------------
-     6. โหมดพิมพ์ / ส่งออก PDF (@media print)
-     -------------------------------------------------------------------------- */
-  @media print {
-    .no-print {
-      display: none !important;
-    }
+/* จุดไฟสถานะออนไลน์แบบสุขุม */
+.status-dot-live {
+position: relative;
+display: inline-flex;
+width: 8px;
+height: 8px;
+border-radius: 999px;
+background: #10b981;
+box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+}
 
-    body {
-      background: #FFFFFF !important;
-      color: #000000 !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
+/* ============================================================================
+4. CORE APP COMPONENTS (SUMMARY TABLE, CHARTS, EXCEL PREVIEW, TIMELINE, CALENDAR)
+============================================================================ */
 
-    .print-full {
-      max-width: 100% !important;
-      padding: 0 !important;
-      margin: 0 !important;
-    }
+/* การ์ดกราฟมาตรฐานหน้า 5 และหน้า 6 */
+.chart-panel-card {
+background-color: #ffffff;
+border: 1px solid #e2e8f0;
+border-radius: 1rem;
+padding: 1rem 1.15rem;
+box-shadow: var(--crs-shadow-xs);
+transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.25s ease;
+}
+.chart-panel-card:hover {
+border-color: #cbd5e1;
+box-shadow: var(--crs-shadow-card);
+}
 
-    .sticky-col-1,
-    .sticky-col-2 {
-      position: static !important;
-      box-shadow: none !important;
-    }
+.chart-canvas-wrap {
+position: relative;
+width: 100%;
+height: 270px;
+min-height: 240px;
+}
 
-    .summary-input,
-    .summary-input-total,
-    .summary-text-input,
-    .summary-division-input {
-      border: none !important;
-      background: transparent !important;
-      padding: 2px !important;
-    }
+/* ตารางกรอกและสรุปตัวเลข 10 บช. (หัวตาราง 2 ชั้นในหน้า 5) */
+.summary-table {
+width: 100%;
+border-collapse: separate;
+border-spacing: 0;
+font-size: 0.75rem;
+}
+.summary-table thead th {
+background-color: #152759;
+color: #ffffff;
+font-weight: 700;
+padding: 0.55rem 0.5rem;
+border-right: 1px solid rgba(255, 255, 255, 0.14);
+border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+text-align: center;
+vertical-align: middle;
+line-height: 1.3;
+}
+.summary-table thead tr:nth-child(2) th {
+background-color: #1e377a;
+font-size: 0.7rem;
+font-weight: 600;
+color: #e0ecff;
+}
+.summary-table tbody td {
+padding: 0.42rem 0.45rem;
+border-bottom: 1px solid #e2e8f0;
+border-right: 1px solid #f1f5f9;
+vertical-align: middle;
+background-color: #ffffff;
+transition: background-color 0.14s ease;
+}
+.summary-table tbody tr:hover td {
+background-color: #f8fafc;
+}
+.summary-table tfoot td {
+background-color: #eef3ff;
+color: #0f1f4b;
+font-weight: 800;
+padding: 0.55rem 0.5rem;
+border-top: 2px solid #93b4f5;
+border-right: 1px solid #dbe6fe;
+}
 
-    .chart-panel-card,
-    .kpi-summary-card {
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-  }
+/* ช่อง Input ภายในตารางสรุปตัวเลข */
+.summary-table input[type="number"],
+.summary-table input[type="text"],
+.summary-table select {
+width: 100%;
+padding: 0.3rem 0.42rem;
+border-radius: 0.45rem;
+border: 1px solid #cbd5e1;
+background-color: #ffffff;
+font-size: 0.75rem;
+font-weight: 600;
+color: #0f172a;
+transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.summary-table input[type="number"] {
+text-align: right;
+min-width: 68px;
+}
+.summary-table input:focus,
+.summary-table select:focus {
+border-color: #25428a;
+box-shadow: 0 0 0 2px rgba(37, 66, 138, 0.16);
+outline: none;
+}
+
+/* ช่องผลรวมสีฟ้า และช่องที่มีการแก้ไข (ยังไม่บันทึก) สีเหลือง */
+.summary-table .total-cell,
+.summary-table input.total-input,
+.summary-table td.bg-blue-50/70 input {
+background-color: #eff6ff;
+border-color: #93c5fd;
+color: #0f1f4b;
+font-weight: 800;
+}
+.summary-table .changed,
+.summary-table input.changed,
+.summary-table select.changed,
+.summary-table textarea.changed {
+background-color: #fef9c3 !important;
+border-color: #eab308 !important;
+color: #713f12 !important;
+box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.35);
+}
+
+/* ตารางพรีวิว Excel สด (SheetJS ในหน้า 4) */
+.excel-grid {
+font-size: 0.72rem;
+border-collapse: collapse;
+}
+.excel-grid thead th {
+position: sticky;
+top: 0;
+z-index: 5;
+background: #f1f5f9;
+color: #475569;
+font-weight: 700;
+padding: 0.35rem 0.5rem;
+border: 1px solid #cbd5e1;
+white-space: nowrap;
+}
+.excel-grid tbody td {
+padding: 0.32rem 0.5rem;
+border: 1px solid #e2e8f0;
+color: #1e293b;
+white-space: nowrap;
+max-width: 280px;
+overflow: hidden;
+text-overflow: ellipsis;
+}
+.excel-grid tbody tr:hover td {
+background-color: #f8fafc;
+}
+
+/* เส้นเวลาแนวดิ่งสำหรับมุมมองไทม์ไลน์หน้าแรก */
+.timeline-rail {
+position: relative;
+padding-left: 1.5rem;
+}
+.timeline-rail::before {
+content: '';
+position: absolute;
+left: 0.45rem;
+top: 0.5rem;
+bottom: 0.5rem;
+width: 2px;
+background: #cbd5e1;
+border-radius: 999px;
+}
+
+/* ช่องวันที่ของปฏิทินรายเดือน Interactive */
+.cal-day-cell {
+min-height: 92px;
+}
+@media (max-width: 640px) {
+.cal-day-cell {
+min-height: 68px;
+}
+}
+
+/* เมนูพับ "⋯ เครื่องมืออื่น ▾" หน้า 5 */
+#summaryMoreMenuDropdown button {
+display: flex !important;
+width: 100% !important;
+align-items: center;
+gap: 0.5rem;
+text-align: left !important;
+padding: 0.5rem 0.75rem !important;
+border-radius: 0.5rem !important;
+border: none !important;
+background: transparent !important;
+color: #334155 !important;
+font-size: 0.75rem !important;
+font-weight: 700 !important;
+box-shadow: none !important;
+}
+#summaryMoreMenuDropdown button:hover {
+background: #f1f5f9 !important;
+color: #0f1f4b !important;
+}
+
+/* ปรับขนาดและขอบปุ่มเอก "⚡ ดูดลงฟอร์ม" ให้เข้าชุดกับแถบทำงาน Clean Compact */
+#sorterTopActions #siSorterTopBtn {
+padding: 0.42rem 0.88rem !important;
+border-radius: 0.75rem !important;
+background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+color: #ffffff !important;
+box-shadow: 0 2px 6px rgba(5, 150, 105, 0.28) !important;
+}
+#sorterTopActions #siSorterTopBtn:hover {
+filter: brightness(1.06);
+}
+
+/* ============================================================================
+5. MICRO-INTERACTIONS, GLASSMORPHIC MODALS & REFINED SCROLLBARS
+============================================================================ */
+
+/* แอนิเมชันเฟดและเลื่อนขึ้นนุ่มนวลเวลาสลับหน้า */
+@keyframes crsFadeSlideIn {
+from {
+opacity: 0;
+transform: translateY(6px);
+}
+to {
+opacity: 1;
+transform: translateY(0);
+}
+}
+.animate-fade-in {
+animation: crsFadeSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* การ์ดยกตัวนุ่มนวลเมื่อชี้เมาส์ */
+#homeBureauRadarGrid > button,
+#execHeroKpiGrid > div,
+#summaryKpiCards > div,
+.enterprise-lift {
+transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+#homeBureauRadarGrid > button:hover,
+#execHeroKpiGrid > div:hover,
+#summaryKpiCards > div:hover,
+.enterprise-lift:hover {
+transform: translateY(-2px);
+box-shadow: var(--crs-shadow-lift) !important;
+}
+
+/* พื้นหลังเบลอกระจกฝ้าสำหรับ Modal ทั้ง 12 ตัว */
+.fixed.inset-0.z-50 {
+backdrop-filter: blur(4px);
+-webkit-backdrop-filter: blur(4px);
+}
+
+/* แถบเลื่อนเส้นบางสะอาดตาระดับ macOS */
+.custom-scroll {
+scrollbar-width: thin;
+scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+}
+.custom-scroll::-webkit-scrollbar {
+width: 7px;
+height: 7px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+background: transparent;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+background-color: rgba(148, 163, 184, 0.48);
+border-radius: 999px;
+border: 2px solid transparent;
+background-clip: content-box;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+background-color: rgba(100, 116, 139, 0.75);
+}
+
+/* จัดแนวไอคอน Lucide SVG ให้อยู่กึ่งกลางบรรทัดเป๊ะ */
+svg.lucide {
+display: inline-block;
+vertical-align: -0.15em;
+flex-shrink: 0;
+}
+
+/* ============================================================================
+6. WAR-ROOM DARK MODE (โหมดห้องประชุมผู้บริหาร — body.war-room-dark)
+============================================================================ */
+body.war-room-dark {
+background-color: #060b19 !important;
+color: #e2e8f0 !important;
+}
+
+/* Sidebar & Topbar ในโหมดห้องประชุมมืด */
+body.war-room-dark #appSidebar {
+background: linear-gradient(180deg, #040814 0%, #091229 60%, #0d1a38 100%) !important;
+border-right-color: rgba(148, 163, 184, 0.14) !important;
+}
+body.war-room-dark #appTopbar {
+background: rgba(9, 17, 37, 0.84) !important;
+border-bottom-color: rgba(148, 163, 184, 0.16) !important;
+color: #f1f5f9 !important;
+}
+body.war-room-dark .topbar-spotlight-btn {
+background: rgba(15, 23, 42, 0.9) !important;
+border-color: rgba(148, 163, 184, 0.22) !important;
+color: #cbd5e1 !important;
+}
+body.war-room-dark .topbar-spotlight-btn:hover {
+background: rgba(30, 41, 59, 0.95) !important;
+border-color: rgba(251, 191, 36, 0.5) !important;
+color: #ffffff !important;
+}
+
+/* ปรับพื้นผิวการ์ดและพื้นหลังรองทั้งหมดในโหมดมืด */
+body.war-room-dark .bg-white,
+body.war-room-dark .chart-panel-card {
+background-color: #0f172a !important;
+border-color: rgba(148, 163, 184, 0.18) !important;
+color: #e2e8f0;
+}
+body.war-room-dark .bg-slate-50,
+body.war-room-dark .bg-slate-50/70,
+body.war-room-dark .bg-slate-50/60,
+body.war-room-dark .bg-slate-50/50,
+body.war-room-dark .bg-slate-50/40 {
+background-color: #0b1325 !important;
+}
+body.war-room-dark .bg-slate-100,
+body.war-room-dark .bg-slate-100/90,
+body.war-room-dark .bg-slate-200,
+body.war-room-dark .bg-slate-200/70 {
+background-color: #16213a !important;
+}
+body.war-room-dark .bg-navy-50,
+body.war-room-dark .bg-blue-50,
+body.war-room-dark .bg-blue-50/80,
+body.war-room-dark .bg-blue-50/70,
+body.war-room-dark .bg-blue-50/50,
+body.war-room-dark .bg-indigo-50,
+body.war-room-dark .bg-indigo-50/95,
+body.war-room-dark .bg-indigo-50/90,
+body.war-room-dark .bg-indigo-50/70,
+body.war-room-dark .bg-indigo-50/40 {
+background-color: rgba(30, 58, 138, 0.24) !important;
+}
+body.war-room-dark .bg-amber-50,
+body.war-room-dark .bg-amber-50/40,
+body.war-room-dark .bg-amber-50/20 {
+background-color: rgba(217, 119, 6, 0.16) !important;
+}
+body.war-room-dark .bg-emerald-50,
+body.war-room-dark .bg-emerald-50/70,
+body.war-room-dark .bg-emerald-50/40,
+body.war-room-dark .bg-emerald-50/30 {
+background-color: rgba(16, 185, 129, 0.14) !important;
+}
+body.war-room-dark .bg-rose-50,
+body.war-room-dark .bg-rose-50/70,
+body.war-room-dark .bg-rose-50/30 {
+background-color: rgba(244, 63, 94, 0.15) !important;
+}
+body.war-room-dark .bg-sky-50 {
+background-color: rgba(14, 165, 233, 0.16) !important;
+}
+
+/* ขอบเส้น (Borders) และตัวคั่น (Dividers) ในโหมดมืด */
+body.war-room-dark .border-slate-100,
+body.war-room-dark .border-slate-200,
+body.war-room-dark .border-slate-300,
+body.war-room-dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+body.war-room-dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+border-color: rgba(148, 163, 184, 0.18) !important;
+}
+body.war-room-dark .border-blue-200,
+body.war-room-dark .border-indigo-200,
+body.war-room-dark .border-amber-200,
+body.war-room-dark .border-amber-300,
+body.war-room-dark .border-emerald-200,
+body.war-room-dark .border-emerald-300,
+body.war-room-dark .border-rose-200,
+body.war-room-dark .border-rose-300 {
+border-color: rgba(148, 163, 184, 0.25) !important;
+}
+
+/* สีตัวอักษรคมชัดในโหมดมืด */
+body.war-room-dark .text-slate-900,
+body.war-room-dark .text-slate-800,
+body.war-room-dark .text-navy-900 {
+color: #f8fafc !important;
+}
+body.war-room-dark .text-slate-700,
+body.war-room-dark .text-navy-800,
+body.war-room-dark .text-navy-700 {
+color: #cbd5e1 !important;
+}
+body.war-room-dark .text-slate-600,
+body.war-room-dark .text-slate-500 {
+color: #94a3b8 !important;
+}
+body.war-room-dark .text-amber-950,
+body.war-room-dark .text-amber-900,
+body.war-room-dark .text-amber-800 {
+color: #fcd34d !important;
+}
+body.war-room-dark .text-emerald-900,
+body.war-room-dark .text-emerald-800,
+body.war-room-dark .text-emerald-700 {
+color: #6ee7b7 !important;
+}
+body.war-room-dark .text-rose-950,
+body.war-room-dark .text-rose-900,
+body.war-room-dark .text-rose-800,
+body.war-room-dark .text-rose-700 {
+color: #fda4af !important;
+}
+body.war-room-dark .text-indigo-950,
+body.war-room-dark .text-indigo-900,
+body.war-room-dark .text-indigo-800,
+body.war-room-dark .text-indigo-700,
+body.war-room-dark .text-blue-700 {
+color: #93c5fd !important;
+}
+
+/* คืนสีตัวอักษรเข้มบนปุ่มพื้นสว่าง (เช่น ปุ่มสีทอง amber-400) ในโหมดมืด */
+body.war-room-dark .bg-amber-400,
+body.war-room-dark .bg-amber-300,
+body.war-room-dark .bg-amber-200 {
+color: #0f1f4b !important;
+}
+body.war-room-dark .bg-amber-400 *,
+body.war-room-dark .bg-amber-300 * {
+color: #0f1f4b !important;
+}
+
+/* ช่องกรอกข้อมูล Dropdown และตารางในโหมดมืด */
+body.war-room-dark input:not([type="checkbox"]):not([type="radio"]),
+body.war-room-dark select,
+body.war-room-dark textarea {
+background-color: #16223d !important;
+border-color: rgba(148, 163, 184, 0.28) !important;
+color: #f8fafc !important;
+}
+body.war-room-dark input::placeholder,
+body.war-room-dark textarea::placeholder {
+color: #64748b !important;
+}
+body.war-room-dark select option {
+background-color: #0f172a;
+color: #f8fafc;
+}
+
+/* ตารางสรุป 10 บช., ตาราง Excel และเมนูพับหน้า 5 ในโหมดมืด */
+body.war-room-dark .summary-table tbody td {
+background-color: #0f172a !important;
+border-color: rgba(148, 163, 184, 0.14) !important;
+color: #e2e8f0 !important;
+}
+body.war-room-dark .summary-table tbody tr:hover td {
+background-color: #17233f !important;
+}
+body.war-room-dark .summary-table tfoot td {
+background-color: #17284d !important;
+color: #fde68a !important;
+border-top-color: rgba(251, 191, 36, 0.45) !important;
+}
+body.war-room-dark .summary-table input.changed,
+body.war-room-dark .summary-table select.changed {
+background-color: rgba(234, 179, 8, 0.26) !important;
+border-color: #facc15 !important;
+color: #fef08a !important;
+}
+body.war-room-dark .excel-grid thead th {
+background-color: #16223d !important;
+color: #cbd5e1 !important;
+border-color: rgba(148, 163, 184, 0.2) !important;
+}
+body.war-room-dark .excel-grid tbody td {
+background-color: #0f172a !important;
+color: #e2e8f0 !important;
+border-color: rgba(148, 163, 184, 0.14) !important;
+}
+body.war-room-dark #summaryMoreMenuDropdown {
+background-color: #111c36 !important;
+border-color: rgba(148, 163, 184, 0.25) !important;
+}
+body.war-room-dark #summaryMoreMenuDropdown button {
+color: #e2e8f0 !important;
+}
+body.war-room-dark #summaryMoreMenuDropdown button:hover {
+background-color: rgba(255, 255, 255, 0.08) !important;
+color: #fde68a !important;
+}
+body.war-room-dark .timeline-rail::before {
+background: rgba(148, 163, 184, 0.28);
+}
+body.war-room-dark #homeCalGridCells {
+background-color: rgba(148, 163, 184, 0.18) !important;
+}
+
+/* ============================================================================
+7. EXECUTIVE PRESENTATION MODE & OFFICIAL A4 PRINT MODE
+============================================================================ */
+body.exec-presentation-mode header,
+body.exec-presentation-mode #appSidebar,
+body.exec-presentation-mode #appTopbar,
+body.exec-presentation-mode #mobileSidebarBackdrop {
+display: none !important;
+}
+body.exec-presentation-mode #appMainStage {
+margin-left: 0 !important;
+}
+body.exec-presentation-mode main {
+max-width: 100% !important;
+padding: 1rem 1.5rem !important;
+}
+body.exec-presentation-mode #execExitPresentBar {
+display: flex !important;
+}
+
+/* โหมดสั่งพิมพ์ A4: สลับฟอนต์เป็น Sarabun ราชการ + บังคับพื้นขาวตัวหนังสือดำ + ซ่อน Sidebar/Topbar */
+@media print {
+body,
+body.war-room-dark {
+font-family: var(--crs-font-print) !important;
+background: #ffffff !important;
+color: #000000 !important;
+}
+.no-print,
+#appSidebar,
+#appTopbar,
+#mobileSidebarBackdrop,
+header {
+display: none !important;
+}
+#appMainStage {
+margin-left: 0 !important;
+width: 100% !important;
+}
+main.print-full {
+max-width: 100% !important;
+padding: 0 !important;
+margin: 0 !important;
+}
+.chart-panel-card,
+.bg-white {
+box-shadow: none !important;
+background: #ffffff !important;
+color: #000000 !important;
+border-color: #cbd5e1 !important;
+}
+}
