@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์โมดูลเสริมที่ 13: JS_08_Row_Status_Tracker.js
+ * ไฟล์โมดูลเสริมที่ 13: JS_08_Row_Status_Tracker.js (อัปเกรดระยะที่ 1 — Quick Wins หน้า 5)
  * หน้าที่:
  *   1. แสดงแถบสรุปและปุ่มกรองด่วนตามสถานะบรรทัดเหนือตารางแบบฟอร์ม:
  *      - ทั้งหมด / 🆕 เพิ่มใหม่ / ✏️ แก้ไขแล้ว / ⚪ เดิม / ⭕ ยังไม่กรอก
@@ -11,6 +11,8 @@
  *   3. ตรวจจับการแก้ไขสด (Live Dirty) เมื่อเจ้าหน้าที่พิมพ์แก้ด้วยมือ และบันทึกร่องรอยอัตโนมัติเมื่อกดบันทึก
  *   4. เชื่อมต่อข้อมูลร่องรอยทั้งจาก Smart Import (localStorage), ข้อมูลเดิมใน STATE และค่า changeType/updatedAt จาก Google Sheets
  *   5. ซ่อนแถบสรุปและป้ายทั้งหมดอัตโนมัติเวลาสั่งพิมพ์ A4 (no-print)
+ *   6. [ระยะที่ 1] สลับปุ่ม "💾 บันทึกทับยอด" ด้านบนเป็น "⬇ ไปตารางกรอกข้อมูลด้านล่าง" อัตโนมัติเมื่อเปิดฟอร์มรายสถานี/โครงการฯ
+ *      (ยังคงแสดงกราฟและ KPI ไว้เหมือนเดิม) และควบคุมเมนูพับ "⋯ เครื่องมืออื่น ▾"
  * ============================================================================
  */
 
@@ -120,6 +122,17 @@
         line-height: 1.2;
         margin-top: 1px;
         white-space: nowrap;
+      }
+
+      /* เอฟเฟกต์ไฮไลต์เบาๆ ตอนกดปุ่มเลื่อนลงตารางกรอกข้อมูลด้านล่าง */
+      @keyframes crsDetailPulse {
+        0%   { box-shadow: 0 0 0 0 rgba(37, 66, 138, 0.35); }
+        50%  { box-shadow: 0 0 0 6px rgba(37, 66, 138, 0.22); }
+        100% { box-shadow: 0 0 0 0 rgba(37, 66, 138, 0); }
+      }
+      .crs-detail-flash {
+        animation: crsDetailPulse 1.1s ease-out 1;
+        border-radius: 1rem;
       }
 
       @media print {
@@ -827,6 +840,158 @@
   }
 
   // ==========================================================================
+  // 6B. ระยะที่ 1 (Quick Wins หน้า 5):
+  //     - สลับปุ่ม "💾 บันทึกทับยอด" ด้านบนเป็น "⬇ ไปตารางกรอกข้อมูลด้านล่าง" เมื่อเปิดฟอร์มรายสถานี/โครงการฯ
+  //     - ควบคุมการเปิด-ปิดเมนูพับ "⋯ เครื่องมืออื่น ▾" (ซ่อน/แสดงกราฟ, ประวัติ, CSV, พิมพ์ A4)
+  // ==========================================================================
+
+  /**
+   * ตรวจว่าแบบฟอร์มที่กำลังเปิดอยู่ในหน้า 5 เป็นฟอร์มกลุ่มที่มีตารางรายละเอียดด้านล่าง (#summaryExtraPanel) หรือไม่
+   */
+  function isDetailFormPanelActive(ctx) {
+    const panel = document.getElementById('summaryExtraPanel');
+    if (!panel || panel.classList.contains('hidden')) return false;
+
+    // 1) เช็กจากโครงสร้าง Schema ของแบบฟอร์ม
+    const detailModes = ['TABLE_LIST', 'DUAL_TABLE', 'FIXED_ROWS', 'FIXED_DOC10'];
+    const isKnownDetailForm =
+      ctx.formKey === 'FORM_TAMBON' ||
+      ctx.formKey === 'FORM_WORKGROUP' ||
+      ctx.formKey === 'FORM_1_2' ||
+      Boolean(ctx.schema && detailModes.includes(ctx.schema.detailMode));
+
+    // 2) เช็กจาก DOM จริงว่ามีช่องกรอกหรือปุ่มบันทึกอยู่ใน #summaryExtraPanel
+    const hasEditableInPanel = Boolean(
+      panel.querySelector('table tbody input, table tbody select, table tbody textarea') ||
+      panel.querySelector('button[onclick*="save" i], button[onclick*="Save"]')
+    );
+
+    return isKnownDetailForm || hasEditableInPanel;
+  }
+
+  /**
+   * สลับปุ่มบันทึกด้านบนหน้า 5 ให้เหมาะสมกับประเภทแบบฟอร์ม (ป้องกันกดปุ่มบันทึกผิดจุด)
+   * - ฟอร์มงานประจำตารางบน (1.1, 2, 3, 4, 5, 7): แสดงปุ่ม "💾 บันทึกทับยอด" ตามปกติ
+   * - ฟอร์มรายสถานี/โครงการฯ ที่มีตารางกรอกด้านล่าง: เปลี่ยนเป็นปุ่ม "⬇ ไปตารางกรอกข้อมูลด้านล่าง"
+   *   (หากผู้ใช้แก้เลขบนตารางบนค้างไว้ ระบบจะโชว์ปุ่มบันทึกทับยอดกลับมาให้ทันทีไม่ให้ค้าง)
+   */
+  function syncSummaryHeaderActionButton(ctx) {
+    const saveBtn = document.getElementById('summarySaveBtn');
+    if (!saveBtn || !saveBtn.parentElement) return;
+
+    let jumpBtn = document.getElementById('crsJumpToDetailBtn');
+    if (!jumpBtn) {
+      jumpBtn = document.createElement('button');
+      jumpBtn.id = 'crsJumpToDetailBtn';
+      jumpBtn.type = 'button';
+      jumpBtn.setAttribute('data-crs-tracker-ui', '1');
+      jumpBtn.onclick = scrollToDetailFormSection;
+      jumpBtn.title = 'เลื่อนข้ามกราฟลงไปยังตารางกรอกข้อมูลและปุ่มบันทึกด้านล่างทันที';
+      jumpBtn.className = 'hidden px-3.5 py-2 rounded-xl text-xs font-extrabold bg-navy-700 hover:bg-navy-800 text-white shadow-sm transition items-center gap-1.5';
+      jumpBtn.innerHTML = '<span>⬇ ไปตารางกรอกข้อมูลด้านล่าง</span>';
+      saveBtn.parentElement.insertBefore(jumpBtn, saveBtn.nextSibling);
+    }
+
+    const detailActive = isDetailFormPanelActive(ctx);
+    const tbody = document.getElementById('summaryTableBody');
+    const hasTopDirtyEdits = Boolean(tbody && tbody.querySelector('.changed'));
+
+    if (detailActive && !hasTopDirtyEdits) {
+      // ซ่อนปุ่มบันทึกทับยอดด้านบนชั่วคราว และแสดงปุ่มทางลัดลงตารางล่างแทน
+      saveBtn.style.display = 'none';
+      jumpBtn.classList.remove('hidden');
+      jumpBtn.classList.add('inline-flex');
+    } else {
+      // คืนค่าปุ่มบันทึกทับยอดตามปกติ
+      saveBtn.style.display = '';
+      if (detailActive && hasTopDirtyEdits) {
+        // กรณีแก้ตารางบนค้างไว้ในฟอร์มที่มีตารางล่าง (เช่น ฟอร์ม 1.2) ให้แสดงคู่กันชั่วคราว
+        jumpBtn.classList.remove('hidden');
+        jumpBtn.classList.add('inline-flex');
+      } else {
+        jumpBtn.classList.add('hidden');
+        jumpBtn.classList.remove('inline-flex');
+      }
+    }
+  }
+
+  /**
+   * เลื่อนหน้าจอข้ามส่วนกราฟลงไปยังตารางกรอกข้อมูลด้านล่าง (#summaryExtraPanel) อย่างนุ่มนวล
+   */
+  function scrollToDetailFormSection() {
+    const panel = document.getElementById('summaryExtraPanel');
+    if (!panel || panel.classList.contains('hidden')) {
+      const mainCard = document.getElementById('summaryMainTableCard');
+      if (mainCard && mainCard.scrollIntoView) {
+        mainCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
+
+    try {
+      const rect = panel.getBoundingClientRect();
+      const targetTop = Math.max(0, window.scrollY + rect.top - 84);
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    } catch (e) {
+      if (panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    panel.classList.remove('crs-detail-flash');
+    void panel.offsetWidth;
+    panel.classList.add('crs-detail-flash');
+    setTimeout(function () {
+      panel.classList.remove('crs-detail-flash');
+    }, 1200);
+  }
+
+  /**
+   * เปิด-ปิดเมนูพับ "⋯ เครื่องมืออื่น ▾" ในหน้า 5 (#summaryMoreMenuDropdown)
+   */
+  function toggleSummaryMoreMenu(forceOpen) {
+    const menu = document.getElementById('summaryMoreMenuDropdown');
+    const btn = document.getElementById('summaryMoreMenuBtn');
+    if (!menu) return;
+
+    const shouldOpen = (typeof forceOpen === 'boolean')
+      ? forceOpen
+      : menu.classList.contains('hidden');
+
+    menu.classList.toggle('hidden', !shouldOpen);
+    if (btn) {
+      btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+    }
+  }
+
+  function closeSummaryMoreMenu() {
+    toggleSummaryMoreMenu(false);
+  }
+
+  function bindSummaryMoreMenuEvents() {
+    if (document.body.dataset.crsMoreMenuBound) return;
+    document.body.dataset.crsMoreMenuBound = '1';
+
+    document.addEventListener('click', function (evt) {
+      const menu = document.getElementById('summaryMoreMenuDropdown');
+      if (!menu || menu.classList.contains('hidden')) return;
+      const wrap = document.getElementById('summaryMoreMenuWrap');
+      if (!wrap) return;
+
+      // หากคลิกนอกกรอบเมนู หรือคลิกรายการปุ่มข้างในเมนู ให้ปิดเมนูอัตโนมัติ
+      if (!wrap.contains(evt.target)) {
+        closeSummaryMoreMenu();
+      } else if (evt.target.closest && evt.target.closest('#summaryMoreMenuDropdown button')) {
+        setTimeout(closeSummaryMoreMenu, 10);
+      }
+    });
+
+    document.addEventListener('keydown', function (evt) {
+      if (evt.key === 'Escape') {
+        closeSummaryMoreMenu();
+      }
+    });
+  }
+
+  // ==========================================================================
   // 7. ดักจับการแก้ไขด้วยมือ (Live Input) และบันทึกประวัติเมื่อกดปุ่มบันทึก
   // ==========================================================================
   function attachLiveEditListeners() {
@@ -998,6 +1163,7 @@
       const store = readChangeStore();
       decorateMainSummaryTable(ctx, store);
       decorateDetailPanelTables(ctx, store);
+      syncSummaryHeaderActionButton(ctx);
     } catch (err) {
       console.warn('CRSRowStatusTracker refresh warning:', err);
     } finally {
@@ -1018,6 +1184,7 @@
 
     injectTrackerStyles();
     attachLiveEditListeners();
+    bindSummaryMoreMenuEvents();
 
     const observerCallback = function (mutations) {
       if (RT.isApplying) return;
@@ -1042,7 +1209,7 @@
       document.getElementById('summaryExtraPanel')
     ];
     targets.forEach(function (el) {
-      if (el) obs.observe(el, { childList: true, subtree: true });
+      if (el) obs.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     });
 
     // สังเกตการเปิด/ปิดหน้า view-SUMMARY ด้วย
@@ -1095,8 +1262,16 @@
       writeChangeStore(store);
       refreshAllRowTrackers();
       safeToast('ล้างป้ายสถานะ "เพิ่มใหม่/แก้ไขแล้ว" ของรอบนี้แล้ว (ข้อมูลทั้งหมดยังอยู่ครบ)', 'info');
-    }
+    },
+
+    scrollToDetail: scrollToDetailFormSection,
+    toggleMoreMenu: toggleSummaryMoreMenu,
+    closeMoreMenu: closeSummaryMoreMenu
   };
+
+  window.toggleSummaryMoreMenu = toggleSummaryMoreMenu;
+  window.closeSummaryMoreMenu = closeSummaryMoreMenu;
+  window.scrollToDetailFormSection = scrollToDetailFormSection;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', setupObservers);
