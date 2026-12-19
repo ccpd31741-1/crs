@@ -1,21 +1,25 @@
 /**
  * ============================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์ฝั่งหน้าเว็บที่ 4: JS_03_Files_Upload.js (ระยะที่ 1 — Quick Wins UX Cleanup)
+ * ไฟล์ฝั่งหน้าเว็บที่ 4: JS_03_Files_Upload.js (Clean Compact Light UI — ฉบับเต็ม)
  * หน้าที่:
  *   1. หน้า 4: ตัวกรองด่วน 5 ปุ่มหลักตามลำดับงานจริง
  *      (ทั้งหมด / ยังไม่บันทึกลงฟอร์ม / รอคัดแยก / บันทึกลงฟอร์มแล้ว / ส่งแก้ไข)
  *      พร้อมตัวกรองเสริมในช่อง Dropdown (แยกงานประจำ/โครงการฯ และสถานะย่อยครบทุกค่า)
- *   2. พับปุ่ม "ศฝร. 10 ศูนย์" ไว้ท้ายแถวเพื่อลดความสูงแผงคัดแยก
- *      และกางให้อัตโนมัติเมื่อเลือกเรื่องเป็น "เอกสาร 2" หรือเมื่อไฟล์เป็นของหน่วย ศฝร.
- *   3. ปุ่มติ๊กบันทึกแล้วแบบ 1 คลิกบนหัวพรีวิวฝั่งขวา + ลบปุ่มติ๊กซ้ำบนการ์ดฝั่งซ้ายให้โปร่งตา
+ *   2. แผงคัดแยกแบบ Clean Compact สีขาวสะอาด:
+ *      - พับเป็นแถบป้ายสรุป 1 บรรทัดอัตโนมัติเมื่อไฟล์จัดหมวดครบแล้ว (เหลือพื้นที่ดู Excel เต็มตา)
+ *      - กางแผงแก้ไขอัตโนมัติเฉพาะไฟล์ที่ยังขาดข้อมูล (⚠️ รอคัดแยก) หรือเมื่อกดปุ่ม "✏️ แก้ไข"
+ *      - เรียงปุ่ม 10 บช. หลักพอดี 1 แถว พร้อมพับหน่วยพิเศษและ ศฝร. ไว้ในปุ่ม "+ หน่วยพิเศษ / ศฝร. ▾"
+ *      - ซ่อนแถบหัวตารางมาตรฐานไว้เป็นค่าเริ่มต้น กดเปิดเทียบเฉพาะตอนกดปุ่ม "📋 เทียบหัวตาราง"
+ *   3. ปุ่มติ๊กบันทึกแล้วแบบ 1 คลิกบนแถบทำงานหลัก (ปรับโทนสีรอง ไม่แย่งความเด่นปุ่มดูดลงฟอร์ม)
  *   4. พรีวิวไฟล์ Excel สดด้วย SheetJS และสแกนเดา วันที่ / แบบฟอร์ม (ครบ 27 ฟอร์ม) / บช.-หน่วยพิเศษ อัตโนมัติ
- *   5. แถบเทียบหัวตารางมาตรฐาน, Modal คู่มือเทียบ 27 ฟอร์ม และ Modal อัปโหลดไฟล์เองผ่านหน้าเว็บ
+ *   5. Modal คู่มือเทียบหัวตารางครบ 27 ฟอร์ม และ Modal อัปโหลดไฟล์เองผ่านหน้าเว็บ
  * ============================================================================
  */
 
-// สถานะการพับ/กางปุ่ม ศฝร. (10 ศูนย์) ในแผงคัดแยกไฟล์
-let sorterTrainingUnitsExpanded = false;
+// สถานะการพับ/กางภายในแผงคัดแยกแบบ Clean Compact
+let sorterSpecialUnitsExpanded = false;
+let sorterHeaderPreviewOpen = false;
 
 // ============================================================================
 // 1. ตัวช่วยจัดการปุ่มสถานะ "บันทึกแล้ว" และปุ่มติ๊ก 1 คลิก
@@ -35,7 +39,7 @@ function formatRecordedStampShortJS() {
 }
 
 /**
- * ตรวจสอบว่าตัวเลือกสถานะ "บันทึกแล้ว" และปุ่มติ๊ก 1 คลิกบนหัวพรีวิวพร้อมใช้งาน
+ * ตรวจสอบว่าตัวเลือกสถานะ "บันทึกแล้ว" และปุ่มติ๊ก 1 คลิกพร้อมใช้งาน
  */
 function ensureFileRecordedUIControls() {
   try {
@@ -54,7 +58,7 @@ function ensureFileRecordedUIControls() {
       }
     }
 
-    // 2) ตรวจสอบปุ่มติ๊ก 1 คลิก "#sorterMarkRecordedBtn" บนหัวพรีวิว (#sorterTopActions)
+    // 2) ตรวจสอบปุ่มติ๊ก 1 คลิก "#sorterMarkRecordedBtn" บนแถบทำงานหลัก (#sorterTopActions)
     const topActions = document.getElementById('sorterTopActions');
     if (topActions && !document.getElementById('sorterMarkRecordedBtn')) {
       const btn = document.createElement('button');
@@ -62,13 +66,13 @@ function ensureFileRecordedUIControls() {
       btn.type = 'button';
       btn.setAttribute('onclick', 'quickToggleFileRecorded()');
       btn.title = 'ติ๊ก 1 คลิกเพื่อทำเครื่องหมายว่าได้นำข้อมูลจากไฟล์นี้บันทึกลงแบบฟอร์มเรียบร้อยแล้ว';
-      btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition';
+      btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 shadow-2xs transition';
       btn.textContent = '☑️ ติ๊กบันทึกแล้ว';
       const jumpBtn = document.getElementById('sorterJumpToFormBtn');
       if (jumpBtn && jumpBtn.nextSibling) {
         topActions.insertBefore(btn, jumpBtn.nextSibling);
       } else {
-        topActions.insertBefore(btn, topActions.firstChild);
+        topActions.appendChild(btn);
       }
     }
   } catch (err) {
@@ -77,7 +81,7 @@ function ensureFileRecordedUIControls() {
 }
 
 /**
- * อัปเดตหน้าตาปุ่มติ๊ก 1 คลิกบนหัวพรีวิวให้ตรงกับสถานะไฟล์ที่เลือกอยู่
+ * อัปเดตหน้าตาปุ่มติ๊ก 1 คลิกในธีมสีขาวคลีน (ไม่แย่งสีเขียวเข้มจากปุ่มหลัก "⚡ ดูดลงฟอร์ม")
  */
 function updateSorterMarkRecordedButtonUI(file) {
   const btn = document.getElementById('sorterMarkRecordedBtn');
@@ -90,11 +94,11 @@ function updateSorterMarkRecordedButtonUI(file) {
   btn.disabled = false;
   const isRec = (file.status === 'บันทึกแล้ว');
   if (isRec) {
-    btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/50 transition';
+    btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition';
     btn.textContent = '✅ บันทึกแล้ว';
     btn.title = 'ไฟล์นี้บันทึกลงฟอร์มเรียบร้อยแล้ว (คลิกอีกครั้งหากต้องการเปลี่ยนกลับเป็นตรวจรับแล้ว)';
   } else {
-    btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition';
+    btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 shadow-2xs transition';
     btn.textContent = '☑️ ติ๊กบันทึกแล้ว';
     btn.title = 'ติ๊ก 1 คลิก: ทำเครื่องหมายว่านำข้อมูลจากไฟล์นี้บันทึกลงแบบฟอร์มแล้ว';
   }
@@ -151,6 +155,7 @@ function quickToggleFileRecorded(recordIdOpt) {
       setElVal('sorterStatusSelect', nextStatus);
       setElVal('sorterNoteInput', nextNote);
       updateSorterMarkRecordedButtonUI(file);
+      renderSorterCompactSummaryBar(file);
     }
 
     if (typeof refreshAllViews === 'function') {
@@ -258,7 +263,7 @@ function getFilteredFilesList() {
       }
     }
 
-    // 2) กรองตามปุ่ม Quick Filter หลัก (รองรับทั้ง 5 ปุ่มใหม่ และคีย์เดิมจากหน้า Tracker เพื่อไม่ให้ลิงก์เก่าพัง)
+    // 2) กรองตามปุ่ม Quick Filter หลัก (รองรับทั้ง 5 ปุ่มใหม่ และคีย์เดิมจากหน้า Tracker)
     if (qf === 'NOT_RECORDED' && (f.status === 'บันทึกแล้ว' || f.status === 'ไม่เกี่ยวข้อง')) return false;
     if (qf === 'NEEDS_SORT' && !isFileNeedsSortingJS(f)) return false;
     if (qf === 'GROUP_WEEKLY' && (!isWeekly || f.status === 'ไม่เกี่ยวข้อง')) return false;
@@ -303,6 +308,13 @@ function getFilteredFilesList() {
   });
 }
 
+function hideSorterPanelsWhenEmpty() {
+  ['sorterUtilityActions', 'sorterTopActions', 'sorterCompactSummaryBar', 'sorterControlsPanel', 'sorterTopicHeaderPreview', 'previewSheetBar'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+}
+
 function renderFilesView() {
   ensureFileRecordedUIControls();
 
@@ -338,7 +350,7 @@ function renderFilesView() {
     }
   }
 
-  // อัปเดตสีปุ่มกรองด่วน 5 ปุ่มหลัก (หากมาจาก PENDING_ROUND / UNSORTED ให้ไฮไลต์ที่ NEEDS_SORT ด้วย)
+  // อัปเดตสีปุ่มกรองด่วน 5 ปุ่มหลัก
   const effectiveHighlight = (STATE.fileQuickFilter === 'PENDING_ROUND' || STATE.fileQuickFilter === 'UNSORTED')
     ? 'NEEDS_SORT'
     : STATE.fileQuickFilter;
@@ -378,9 +390,13 @@ function renderFilesView() {
     const selectedFile = allFiles.find(f => f.recordId === STATE.selectedFileId);
     if (!selectedFile) {
       STATE.selectedFileId = '';
+      hideSorterPanelsWhenEmpty();
     } else {
       updateSorterMarkRecordedButtonUI(selectedFile);
+      renderSorterCompactSummaryBar(selectedFile);
     }
+  } else {
+    hideSorterPanelsWhenEmpty();
   }
 }
 
@@ -464,7 +480,6 @@ function renderFilesList() {
         ? 'bg-emerald-50/35 hover:bg-emerald-50/60 border-l-emerald-500'
         : (needsSort ? 'bg-amber-50/30 hover:bg-amber-50/60 border-l-amber-400' : 'bg-white hover:bg-slate-50 border-l-transparent'));
 
-    // การ์ดฝั่งซ้ายแบบคลีน (เอาปุ่มติ๊กซ้ำออก เหลือเฉพาะป้ายสถานะชัดๆ + นามสกุลไฟล์ + ปุ่มลบ)
     return `
       <div onclick="selectFileForSort('${escapeJs(f.recordId)}')"
         class="p-3.5 cursor-pointer transition border-l-4 ${cardToneCls}">
@@ -499,17 +514,111 @@ function renderFilesList() {
   }).join('');
 }
 
-function toggleSorterControlsPanel() {
-  STATE.sorterControlsCollapsed = !STATE.sorterControlsCollapsed;
+// ============================================================================
+// 2B. ระบบ Clean Compact: แถบสรุป 1 บรรทัด + พับ/กางแผงแก้ไข & หัวตารางมาตรฐาน
+// ============================================================================
+function updateToggleSorterControlsBtnUI() {
   const panel = document.getElementById('sorterControlsPanel');
   const btn = document.getElementById('toggleSorterControlsBtn');
-  if (panel) panel.classList.toggle('hidden', STATE.sorterControlsCollapsed);
-  if (btn) btn.textContent = STATE.sorterControlsCollapsed ? '▼ กางแผง' : '▲ ย่อแผง';
+  const collapsed = Boolean(STATE.sorterControlsCollapsed);
+
+  if (panel) panel.classList.toggle('hidden', collapsed);
+  if (btn) {
+    if (collapsed) {
+      btn.textContent = '✏️ แก้หมวดหมู่';
+      btn.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-blue-50 text-navy-800 border border-slate-300 shadow-2xs transition';
+    } else {
+      btn.textContent = '▲ พับเก็บ';
+      btn.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-navy-700 hover:bg-navy-800 text-white border border-navy-700 shadow-2xs transition';
+    }
+  }
 }
 
-function toggleSorterTrainingUnits() {
-  sorterTrainingUnitsExpanded = !sorterTrainingUnitsExpanded;
+function toggleSorterControlsPanel(forceExpandOpt) {
+  if (typeof forceExpandOpt === 'boolean') {
+    STATE.sorterControlsCollapsed = !forceExpandOpt;
+  } else {
+    STATE.sorterControlsCollapsed = !STATE.sorterControlsCollapsed;
+  }
+  updateToggleSorterControlsBtnUI();
+}
+
+function toggleSorterSpecialUnits() {
+  sorterSpecialUnitsExpanded = !sorterSpecialUnitsExpanded;
   renderSorterBureauButtons();
+}
+
+// คงชื่อ alias เดิมไว้เพื่อความเข้ากันได้ย้อนหลัง
+function toggleSorterTrainingUnits() {
+  toggleSorterSpecialUnits();
+}
+
+function toggleSorterHeaderPreview() {
+  sorterHeaderPreviewOpen = !sorterHeaderPreviewOpen;
+  renderSorterTopicHeaderPreview();
+}
+
+/**
+ * แสดงแถบป้ายสรุป 1 บรรทัด (วงรอบ • หน่วย • เรื่อง • สถานะ) ในโหมด Clean Compact
+ */
+function renderSorterCompactSummaryBar(fileOpt) {
+  const bar = document.getElementById('sorterCompactSummaryBar');
+  const chipsBox = document.getElementById('sorterCompactSummaryChips');
+  if (!bar || !chipsBox) return;
+
+  const file = fileOpt || (STATE.files || []).find(f => f.recordId === STATE.selectedFileId);
+  if (!file) {
+    bar.classList.add('hidden');
+    return;
+  }
+
+  bar.classList.remove('hidden');
+
+  const roundId = getElVal('sorterRoundSelect', '') || file.roundId || '';
+  const bureauName = STATE.selectedBureauForSort || file.bureauName || '';
+  const topicKey = getElVal('sorterTopicSelect', '') || file.topicKey || '';
+  const statusVal = getElVal('sorterStatusSelect', '') || file.status || 'รอตรวจสอบ';
+
+  const tObj = getTopicObjByKey(topicKey);
+  const isProject = tObj && (tObj.group === 'PROJECT_SETUP' || tObj.group === 'PROJECT_REPORT');
+  const roundObj = (STATE.rounds || []).find(r => r.roundId === roundId);
+
+  // ป้าย 1: วงรอบ / โครงการ
+  const roundChip = roundId
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">📅 ${escapeHtml(roundObj ? roundObj.roundName : roundId)}</span>`
+    : (isProject
+      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200">🗂️ โครงการ 2570</span>`
+      : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">⏳ ยังไม่ระบุวงรอบ</span>`);
+
+  // ป้าย 2: หน่วยงาน
+  const bureauChip = bureauName
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-navy-50 text-navy-900 border border-navy-200">🏛️ ${escapeHtml(bureauName)}</span>`
+    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">⚠️ ยังไม่ระบุหน่วย</span>`;
+
+  // ป้าย 3: เรื่อง / แบบฟอร์ม
+  const topicChip = tObj
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-navy-800 border border-blue-200 max-w-[240px] truncate" title="${escapeHtml(tObj.label)}">📋 ${escapeHtml(tObj.short || tObj.label)}</span>`
+    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">⚠️ ยังไม่ระบุเรื่อง</span>`;
+
+  // ป้าย 4: สถานะตรวจรับ
+  let stCls = 'bg-amber-50 text-amber-800 border-amber-200';
+  let stLabel = '⏳ รอตรวจสอบ';
+  if (statusVal === 'บันทึกแล้ว') {
+    stCls = 'bg-emerald-50 text-emerald-800 border-emerald-300';
+    stLabel = '✅ บันทึกแล้ว';
+  } else if (statusVal === 'ตรวจรับแล้ว') {
+    stCls = 'bg-sky-50 text-sky-800 border-sky-200';
+    stLabel = '☑️ ตรวจรับแล้ว';
+  } else if (statusVal === 'ส่งแก้ไข' || statusVal === 'ข้อมูลไม่ครบ/ส่งแก้ไข') {
+    stCls = 'bg-rose-50 text-rose-700 border-rose-200';
+    stLabel = '⚠️ ส่งแก้ไข';
+  } else if (statusVal === 'ไม่เกี่ยวข้อง') {
+    stCls = 'bg-slate-100 text-slate-500 border-slate-200';
+    stLabel = '➖ ไม่เกี่ยวข้อง';
+  }
+  const statusChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${stCls}">${stLabel}</span>`;
+
+  chipsBox.innerHTML = roundChip + bureauChip + topicChip + statusChip;
 }
 
 function selectFileForSort(recordId) {
@@ -520,8 +629,8 @@ function selectFileForSort(recordId) {
 
   STATE.selectedFileId = recordId;
   STATE.selectedBureauForSort = file.bureauName || '';
-  // รีเซ็ตการพับ ศฝร. ทุกครั้งที่เปลี่ยนไฟล์ (จะกางอัตโนมัติถ้าเป็นเอกสาร 2 หรือหน่วย ศฝร.)
-  sorterTrainingUnitsExpanded = false;
+  sorterSpecialUnitsExpanded = false;
+  sorterHeaderPreviewOpen = false;
   currentPreviewWorkbook = null;
   currentPreviewTopRows = [];
   detectedExcelDateISO = '';
@@ -533,10 +642,20 @@ function selectFileForSort(recordId) {
     if (el) el.classList.add('hidden');
   });
 
+  // Smart Auto-Compact: พับแผงคัดแยกอัตโนมัติถ้าบอทจัดหมวดครบแล้ว และกางอัตโนมัติถ้ายังขาดข้อมูล
+  const needsSort = isFileNeedsSortingJS(file);
+  STATE.sorterControlsCollapsed = !needsSort;
+
   renderFilesList();
 
-  setElText('sorterMeta', `${file.recordId} • ส่งโดย ${file.senderName || '-'} (${file.groupName || '-'}) • ${file.timestamp || ''}`);
+  const fileSizeText = (typeof formatFileSizeKB === 'function')
+    ? formatFileSizeKB(Number(file.fileSizeKB || 0))
+    : `${file.fileSizeKB || '0'} KB`;
+  setElText('sorterMeta', `${file.recordId} • ส่งโดย ${file.senderName || '-'} (${file.groupName || '-'}) • ${file.timestamp || ''} • ${fileSizeText}`);
   setElText('sorterTitle', file.fileName);
+
+  const utilActions = document.getElementById('sorterUtilityActions');
+  if (utilActions) utilActions.classList.remove('hidden');
 
   const topActions = document.getElementById('sorterTopActions');
   if (topActions) topActions.classList.remove('hidden');
@@ -546,9 +665,6 @@ function selectFileForSort(recordId) {
     openDrive.href = file.fileUrl || '#';
     openDrive.classList.toggle('hidden', !file.fileUrl);
   }
-
-  const ctrlPanel = document.getElementById('sorterControlsPanel');
-  if (ctrlPanel) ctrlPanel.classList.toggle('hidden', STATE.sorterControlsCollapsed);
 
   setElVal('sorterRoundSelect', file.roundId || '');
   setElVal('sorterFileDateInput', file.fileDate || '');
@@ -560,16 +676,18 @@ function selectFileForSort(recordId) {
   setElVal('sorterStatusSelect', normalizedStatus);
   setElVal('sorterNoteInput', file.note || '');
 
+  updateToggleSorterControlsBtnUI();
   updateSorterMarkRecordedButtonUI(file);
   renderSorterBureauButtons();
+  renderSorterCompactSummaryBar(file);
   renderSorterTopicHeaderPreview();
   loadFilePreview(file);
 }
 
 /**
- * แสดงปุ่มจิ้มเลือก 10 บช. + หน่วยพิเศษหลัก 5 หน่วย
- * โดยพับกลุ่ม "ศฝร. (10 ศูนย์)" เก็บไว้เพื่อประหยัดพื้นที่หน้าจอ
- * และกางให้อัตโนมัติเฉพาะเมื่อเลือกเรื่องเป็น "เอกสาร 2" หรือหน่วยที่เลือกขึ้นต้นด้วย "ศฝร."
+ * แสดงปุ่มจิ้มเลือก 10 บช. หลักพอดี 1 แถว (Clean Light UI)
+ * พับหน่วยพิเศษ (รพ.ตร./บช.ศ./รร.นรต./วพ.ตร./บช.ตชด.) และ ศฝร. 10 ศูนย์ ไว้ในปุ่ม "+ หน่วยพิเศษ / ศฝร. ▾"
+ * และกางให้อัตโนมัติเมื่อเลือกหน่วยพิเศษ หรือเลือกเรื่องเป็น เอกสาร 2 / เอกสาร 8
  */
 function renderSorterBureauButtons() {
   const box = document.getElementById('sorterBureauButtons');
@@ -579,57 +697,68 @@ function renderSorterBureauButtons() {
   const mainSpecials = specials.filter(u => !String(u).startsWith('ศฝร.'));
   const trainingCenters = specials.filter(u => String(u).startsWith('ศฝร.'));
   const curTopicKey = getElVal('sorterTopicSelect', '');
-  const isTrainingUnitSelected = String(STATE.selectedBureauForSort || '').startsWith('ศฝร.');
-  const shouldShowTraining = sorterTrainingUnitsExpanded || curTopicKey === 'DOC_2' || isTrainingUnitSelected;
+  const isSpecialSelected = Boolean(STATE.selectedBureauForSort && specials.includes(STATE.selectedBureauForSort));
+  const shouldShowSpecials = sorterSpecialUnitsExpanded || isSpecialSelected || curTopicKey === 'DOC_2' || curTopicKey === 'DOC_8';
 
   const bureauBtns = STATE.bureaus.map(b => {
     const active = (STATE.selectedBureauForSort === b);
     const cls = active
-      ? 'bg-amber-400 text-navy-900 border-amber-300 shadow-xs'
-      : 'bg-white/10 hover:bg-white/20 text-white border-white/20';
+      ? 'bg-navy-700 text-white border-navy-700 shadow-xs'
+      : 'bg-white hover:bg-blue-50 text-slate-700 border-slate-300';
     return `<button type="button" onclick="selectSorterBureau('${escapeJs(b)}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${cls}">${escapeHtml(b)}</button>`;
   }).join('');
 
-  const mainSpecialBtns = mainSpecials.map(u => {
-    const active = (STATE.selectedBureauForSort === u);
-    const cls = active
-      ? 'bg-amber-400 text-navy-900 border-amber-300 shadow-xs'
-      : 'bg-indigo-500/35 hover:bg-indigo-500/55 text-indigo-100 border-indigo-300/40';
-    return `<button type="button" onclick="selectSorterBureau('${escapeJs(u)}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${cls}">${escapeHtml(u)}</button>`;
-  }).join('');
+  const unspecBtn = `<button type="button" onclick="selectSorterBureau('')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+    !STATE.selectedBureauForSort
+      ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+      : 'bg-white hover:bg-slate-100 text-slate-500 border-slate-300'
+  }">ไม่ระบุ</button>`;
 
-  const trainingToggleBtn = trainingCenters.length
-    ? `<button type="button" onclick="toggleSorterTrainingUnits()"
-        title="แสดงหรือซ่อนปุ่มศูนย์ฝึกอบรม ศฝร. ทั้ง 10 ศูนย์ (ใช้เฉพาะเอกสาร 2)"
-        class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-          shouldShowTraining
-            ? 'bg-teal-500/40 text-teal-100 border-teal-300/60'
-            : 'bg-white/5 hover:bg-white/15 text-teal-200 border-teal-300/30'
+  const specialToggleBtn = specials.length
+    ? `<button type="button" onclick="toggleSorterSpecialUnits()"
+        title="แสดงหรือซ่อนปุ่มหน่วยพิเศษ (รพ.ตร./บช.ศ./รร.นรต./วพ.ตร./บช.ตชด.) และ ศฝร. 10 ศูนย์"
+        class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+          shouldShowSpecials
+            ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+            : 'bg-slate-50 hover:bg-indigo-50 text-indigo-700 border-slate-300'
         }">
-        ${shouldShowTraining ? '▲ ซ่อน ศฝร.' : `+ ศฝร. (${trainingCenters.length} ศูนย์)`}
+        ${shouldShowSpecials ? '▲ ซ่อนหน่วยพิเศษ' : '+ หน่วยพิเศษ / ศฝร. ▾'}
       </button>`
     : '';
 
-  const trainingRow = (trainingCenters.length && shouldShowTraining)
-    ? `<div class="w-full flex flex-wrap items-center gap-1 pt-1.5 mt-1 border-t border-white/10">
-         <span class="text-[10px] text-teal-200 font-bold mr-1">ศฝร. (เอกสาร 2):</span>
-         ${trainingCenters.map(u => {
-           const active = (STATE.selectedBureauForSort === u);
-           const cls = active
-             ? 'bg-amber-400 text-navy-900 border-amber-300 shadow-xs'
-             : 'bg-teal-500/30 hover:bg-teal-500/50 text-teal-100 border-teal-300/40';
-           return `<button type="button" onclick="selectSorterBureau('${escapeJs(u)}')" class="px-2 py-0.5 rounded-lg text-[11px] font-bold border transition ${cls}">${escapeHtml(u)}</button>`;
-         }).join('')}
-       </div>`
-    : '';
+  let specialBoxHtml = '';
+  if (specials.length && shouldShowSpecials) {
+    const mainSpecBtns = mainSpecials.map(u => {
+      const active = (STATE.selectedBureauForSort === u);
+      const cls = active
+        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+        : 'bg-white hover:bg-indigo-50 text-indigo-900 border-indigo-200';
+      return `<button type="button" onclick="selectSorterBureau('${escapeJs(u)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${cls}">${escapeHtml(u)}</button>`;
+    }).join('');
 
-  box.innerHTML =
-    bureauBtns +
-    `<span class="w-px h-5 bg-white/20 mx-0.5 self-center"></span>` +
-    mainSpecialBtns +
-    `<button type="button" onclick="selectSorterBureau('')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${!STATE.selectedBureauForSort ? 'bg-rose-500 text-white border-rose-400' : 'bg-white/10 hover:bg-white/20 text-blue-200 border-white/20'}">ไม่ระบุ</button>` +
-    trainingToggleBtn +
-    trainingRow;
+    const trainBtns = trainingCenters.map(u => {
+      const active = (STATE.selectedBureauForSort === u);
+      const cls = active
+        ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+        : 'bg-white hover:bg-teal-50 text-teal-900 border-teal-200';
+      return `<button type="button" onclick="selectSorterBureau('${escapeJs(u)}')" class="px-2 py-0.5 rounded-lg text-[11px] font-bold border transition ${cls}">${escapeHtml(u)}</button>`;
+    }).join('');
+
+    specialBoxHtml = `
+      <div class="w-full mt-1.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-extrabold text-indigo-800 mr-0.5">หน่วยพิเศษ:</span>
+          ${mainSpecBtns}
+        </div>
+        ${trainingCenters.length ? `
+          <div class="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-200/80">
+            <span class="text-[10px] font-extrabold text-teal-800 mr-0.5">ศฝร. (เอกสาร 2):</span>
+            ${trainBtns}
+          </div>` : ''}
+      </div>`;
+  }
+
+  box.innerHTML = bureauBtns + specialToggleBtn + unspecBtn + specialBoxHtml;
 }
 
 /**
@@ -642,6 +771,7 @@ function jumpToSummaryFromCurrentFile() {
 
   if (!topicKey) {
     showToast('กรุณาเลือก "เรื่อง / ประเภทรายงาน" ก่อนเปิดหน้ากรอกตัวเลข', 'warning');
+    toggleSorterControlsPanel(true);
     return;
   }
 
@@ -665,6 +795,7 @@ function jumpToSummaryFromCurrentFile() {
 function selectSorterBureau(bureauName) {
   STATE.selectedBureauForSort = bureauName || '';
   renderSorterBureauButtons();
+  renderSorterCompactSummaryBar();
 }
 
 function onSorterFileDateChange() {
@@ -673,6 +804,7 @@ function onSorterFileDateChange() {
   const matched = matchRoundByDateJS(iso);
   if (matched) {
     setElVal('sorterRoundSelect', matched.roundId);
+    renderSorterCompactSummaryBar();
     showToast(`จับคู่วันที่เข้า "${matched.roundName}" ให้อัตโนมัติ`, 'info');
   }
 }
@@ -692,10 +824,10 @@ function saveFileClassification() {
   };
 
   const btn = document.getElementById('sorterSaveBtn');
-  if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก...'; }
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ กำลังบันทึก...'; }
 
   const applyLocal = (resCategory, resRoundId, resFileDate, msg, resRounds) => {
-    if (btn) { btn.disabled = false; btn.textContent = '💾 บันทึกการจัดหมวดหมู่'; }
+    if (btn) { btn.disabled = false; btn.textContent = '💾 บันทึกหมวดหมู่ไฟล์'; }
     file.bureauName = payload.bureauName;
     file.topicKey = payload.topicKey;
     file.roundId = (resRoundId !== undefined) ? resRoundId : payload.roundId;
@@ -705,13 +837,20 @@ function saveFileClassification() {
     if (resCategory) file.category = resCategory;
     if (Array.isArray(resRounds)) STATE.rounds = resRounds;
 
+    // หากจัดหมวดหมู่ครบแล้ว ให้พับแผงเก็บอัตโนมัติเพื่อให้เห็นตาราง Excel เต็มจอ
+    if (!isFileNeedsSortingJS(file)) {
+      STATE.sorterControlsCollapsed = true;
+      updateToggleSorterControlsBtnUI();
+    }
+
     updateSorterMarkRecordedButtonUI(file);
+    renderSorterCompactSummaryBar(file);
     if (typeof refreshAllViews === 'function') {
       refreshAllViews();
     } else {
       renderFilesView();
     }
-    showToast(msg || 'บันทึกการจัดหมวดหมู่เรียบร้อยแล้ว', 'success');
+    showToast(msg || 'บันทึกหมวดหมู่ไฟล์เรียบร้อยแล้ว', 'success');
   };
 
   if (IS_GAS) {
@@ -720,12 +859,12 @@ function saveFileClassification() {
         if (res && res.success) {
           applyLocal(res.category, res.roundId, res.fileDate, res.message, res.rounds);
         } else {
-          if (btn) { btn.disabled = false; btn.textContent = '💾 บันทึกการจัดหมวดหมู่'; }
+          if (btn) { btn.disabled = false; btn.textContent = '💾 บันทึกหมวดหมู่ไฟล์'; }
           showToast('บันทึกไม่สำเร็จ: ' + (res && res.message ? res.message : ''), 'error');
         }
       })
       .withFailureHandler(err => {
-        if (btn) { btn.disabled = false; btn.textContent = '💾 บันทึกการจัดหมวดหมู่'; }
+        if (btn) { btn.disabled = false; btn.textContent = '💾 บันทึกหมวดหมู่ไฟล์'; }
         showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
       })
       .updateInboxFileClassification(payload);
@@ -733,7 +872,7 @@ function saveFileClassification() {
     setTimeout(() => {
       const topicObj = getTopicObjByKey(payload.topicKey);
       const cat = topicObj ? topicObj.folderName : '99_รอคัดแยก';
-      applyLocal(cat, payload.roundId, payload.fileDate, 'บันทึกการจัดหมวดหมู่เรียบร้อยแล้ว (โหมดทดสอบ)', null);
+      applyLocal(cat, payload.roundId, payload.fileDate, 'บันทึกหมวดหมู่ไฟล์เรียบร้อยแล้ว (โหมดทดสอบ)', null);
     }, 150);
   }
 }
@@ -747,7 +886,7 @@ function loadFilePreview(file) {
   if (sheetBar) sheetBar.classList.add('hidden');
   if (!body) return;
 
-  body.className = 'h-[480px] sm:h-[560px] min-h-[400px] overflow-auto custom-scroll bg-slate-50/70 p-6 flex items-center justify-center';
+  body.className = 'h-[540px] sm:h-[620px] min-h-[440px] overflow-auto custom-scroll bg-slate-50/70 p-6 flex items-center justify-center';
   body.innerHTML = '<div class="text-center text-slate-500 space-y-2"><div class="text-3xl animate-pulse">⏳</div><p class="text-xs font-bold">กำลังโหลดตัวอย่างไฟล์...</p></div>';
 
   if (!IS_GAS) {
@@ -796,10 +935,10 @@ function loadFilePreview(file) {
 
       const embed = res.embedUrl || file.embedUrl;
       if (embed) {
-        body.className = 'h-[480px] sm:h-[560px] min-h-[400px] bg-slate-100';
+        body.className = 'h-[540px] sm:h-[620px] min-h-[440px] bg-slate-100';
         body.innerHTML = `<iframe src="${escapeHtml(embed)}" class="w-full h-full border-0" allow="autoplay"></iframe>`;
       } else {
-        body.innerHTML = '<div class="text-center text-slate-400 text-xs">ไม่สามารถแสดงตัวอย่างในหน้านี้ได้ กรุณากด "เปิดเต็มจอใน Drive"</div>';
+        body.innerHTML = '<div class="text-center text-slate-400 text-xs">ไม่สามารถแสดงตัวอย่างในหน้านี้ได้ กรุณากด "📂 Drive" ด้านบน</div>';
       }
     })
     .withFailureHandler(err => {
@@ -861,7 +1000,7 @@ function renderRowsIntoPreviewBody(rows, sheetName) {
   maxCols = Math.min(maxCols, 30);
 
   if (!limitRows.length) {
-    body.className = 'h-[480px] sm:h-[560px] min-h-[400px] overflow-auto custom-scroll bg-slate-50/70 p-6 flex items-center justify-center';
+    body.className = 'h-[540px] sm:h-[620px] min-h-[440px] overflow-auto custom-scroll bg-slate-50/70 p-6 flex items-center justify-center';
     body.innerHTML = `<div class="text-xs text-slate-400">ชีต "${escapeHtml(sheetName)}" ไม่มีข้อมูล</div>`;
     return;
   }
@@ -880,7 +1019,7 @@ function renderRowsIntoPreviewBody(rows, sheetName) {
     return `<tr>${tds}</tr>`;
   }).join('');
 
-  body.className = 'h-[480px] sm:h-[560px] min-h-[400px] overflow-auto custom-scroll bg-white p-0 block';
+  body.className = 'h-[540px] sm:h-[620px] min-h-[440px] overflow-auto custom-scroll bg-white p-0 block';
   body.innerHTML = `
     <table class="excel-grid w-full border-collapse">
       <thead>
@@ -926,7 +1065,9 @@ function applyDetectedExcelDate() {
   if (matched) setElVal('sorterRoundSelect', matched.roundId);
   const banner = document.getElementById('excelDateHintBanner');
   if (banner) banner.classList.add('hidden');
-  showToast(`นำวันที่ ${formatThaiShortDateJS(detectedExcelDateISO)} มาใส่แล้ว (อย่าลืมกดบันทึก)`, 'success');
+  toggleSorterControlsPanel(true);
+  renderSorterCompactSummaryBar();
+  showToast(`นำวันที่ ${formatThaiShortDateJS(detectedExcelDateISO)} มาใส่แล้ว กด "💾 บันทึกหมวดหมู่ไฟล์" เพื่อยืนยัน`, 'success');
 }
 
 function scanExcelRowsForTopicHint(rows, file) {
@@ -1003,7 +1144,8 @@ function applyDetectedExcelTopic() {
   renderSorterTopicHeaderPreview();
   const banner = document.getElementById('excelTopicHintBanner');
   if (banner) banner.classList.add('hidden');
-  showToast('เลือกเรื่องตามที่ระบบแนะนำแล้ว (อย่าลืมกดบันทึก)', 'success');
+  toggleSorterControlsPanel(true);
+  showToast('เลือกเรื่องตามที่ระบบแนะนำแล้ว กด "💾 บันทึกหมวดหมู่ไฟล์" เพื่อยืนยัน', 'success');
 }
 
 function scanExcelRowsForBureauHint(rows, sheetNames, file) {
@@ -1046,7 +1188,7 @@ function scanExcelRowsForBureauHint(rows, sheetNames, file) {
   if (/วพ\.?ตร\.?|วิทยาลัยการตำรวจ/i.test(compact)) addScore('วพ.ตร.', 10, 'วพ.ตร.');
   if (/รพ\.?ตร\.?|โรงพยาบาลตำรวจ|หน่วยแพทย์เคลื่อนที่/i.test(compact)) addScore('รพ.ตร.', 10, 'รพ.ตร.');
   if (/รร\.?นรต\.?|โรงเรียนนายร้อยตำรวจ/i.test(compact)) addScore('รร.นรต.', 10, 'รร.นรต.');
-  if (/บช\.?ตชด\.?|บก\.?ตชด\.?|ตำรวจตระเวนชายแดน/i.test(compact)) addScore('บช.ตชด.', 10, 'บช.ตชด.');
+  if (/บช\.?ตชด\.?|บก\.?ตชด\.?|ตชด\.?|ตำรวจตระเวนชายแดน/i.test(compact)) addScore('บช.ตชด.', 10, 'บช.ตชด.');
   if (/บช\.?ศ\.?|กองบัญชาการศึกษา/i.test(compact) || (!matchedSpecificTraining && /ศฝร\.?/i.test(compact))) {
     addScore('บช.ศ.', 8, 'บช.ศ.');
   }
@@ -1098,11 +1240,12 @@ function applyDetectedExcelBureau() {
   selectSorterBureau(detectedExcelBureauName);
   const banner = document.getElementById('excelBureauHintBanner');
   if (banner) banner.classList.add('hidden');
-  showToast(`เลือกกองบัญชาการ "${detectedExcelBureauName}" แล้ว (อย่าลืมกดบันทึก)`, 'success');
+  toggleSorterControlsPanel(true);
+  showToast(`เลือกหน่วยงาน "${detectedExcelBureauName}" แล้ว กด "💾 บันทึกหมวดหมู่ไฟล์" เพื่อยืนยัน`, 'success');
 }
 
 // ============================================================================
-// 4. แถบเทียบหัวตารางมาตรฐาน และ Modal คู่มือเทียบหัวตารางครบ 27 แบบฟอร์ม
+// 4. แถบเทียบหัวตารางมาตรฐาน (ซ่อนเป็นค่าเริ่มต้น เปิดดูเมื่อกดปุ่ม) & Modal 27 ฟอร์ม
 // ============================================================================
 function buildFormStandardPreviewHtml(formDef) {
   if (!formDef) return '';
@@ -1131,16 +1274,34 @@ function buildFormStandardPreviewHtml(formDef) {
 }
 
 function renderSorterTopicHeaderPreview() {
-  // อัปเดตการพับ/กางปุ่ม ศฝร. อัตโนมัติเมื่อผู้ใช้เปลี่ยนเรื่องเป็น/ออกจากเอกสาร 2
   renderSorterBureauButtons();
+  renderSorterCompactSummaryBar();
 
   const box = document.getElementById('sorterTopicHeaderPreview');
   const sel = document.getElementById('sorterTopicSelect');
+  const toggleBtn = document.getElementById('sorterHeaderPreviewToggleBtn');
   if (!box || !sel) return;
 
   const topicKey = sel.value;
   const topicObj = getTopicObjByKey(topicKey);
   const formDef = getFormSchemaByKey(topicKey);
+  const hasPreviewContent = Boolean((topicObj && topicObj.isCustom) || (topicKey && formDef));
+
+  if (toggleBtn) {
+    toggleBtn.classList.toggle('hidden', !hasPreviewContent);
+    toggleBtn.className = (!hasPreviewContent ? 'hidden ' : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ') +
+      (sorterHeaderPreviewOpen
+        ? 'bg-indigo-600 text-white border-indigo-600'
+        : 'bg-white hover:bg-indigo-50 text-indigo-700 border-indigo-200');
+    toggleBtn.textContent = sorterHeaderPreviewOpen ? '✕ ซ่อนหัวตาราง' : '📋 เทียบหัวตาราง';
+  }
+
+  // ซ่อนเป็นค่าเริ่มต้นเพื่อคืนพื้นที่ดูตาราง Excel (เปิดเฉพาะตอนผู้ใช้กดปุ่ม "📋 เทียบหัวตาราง")
+  if (!hasPreviewContent || !sorterHeaderPreviewOpen) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
 
   if (topicObj && topicObj.isCustom) {
     const kwText = (topicObj.keywordsText || (topicObj.keywords || []).join(', ')) || '-';
@@ -1163,12 +1324,6 @@ function renderSorterTopicHeaderPreview() {
         </button>
       </div>
     `;
-    return;
-  }
-
-  if (!topicKey || !formDef) {
-    box.classList.add('hidden');
-    box.innerHTML = '';
     return;
   }
 
@@ -1301,8 +1456,9 @@ function closeFormReferenceModal() {
 function selectTopicFromReferenceModal(topicKey) {
   setElVal('sorterTopicSelect', topicKey);
   renderSorterTopicHeaderPreview();
+  toggleSorterControlsPanel(true);
   closeFormReferenceModal();
-  showToast('เปลี่ยนเรื่องเป็นแบบฟอร์มที่เลือกแล้ว (กดบันทึกการจัดหมวดหมู่เพื่อยืนยัน)', 'success');
+  showToast('เปลี่ยนเรื่องเป็นแบบฟอร์มที่เลือกแล้ว กด "💾 บันทึกหมวดหมู่ไฟล์" เพื่อยืนยัน', 'success');
 }
 
 // ============================================================================
