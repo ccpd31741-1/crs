@@ -1,21 +1,24 @@
 /**
  * ============================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์ฝั่งหน้าเว็บที่ 4: JS_03_Files_Upload.js (อัปเกรดแยกสถานะ "บันทึกแล้ว" + ปุ่มติ๊ก 1 คลิก)
+ * ไฟล์ฝั่งหน้าเว็บที่ 4: JS_03_Files_Upload.js (ระยะที่ 1 — Quick Wins UX Cleanup)
  * หน้าที่:
- *   1. หน้า 4: ตัวกรองด่วน (แยกงานประจำ/โครงการ 2570/ยังไม่บันทึกลงฟอร์ม/บันทึกลงฟอร์มแล้ว)
- *   2. แยกสถานะไฟล์ชัดเจน:
- *      - ✅ บันทึกลงฟอร์มแล้ว (บันทึกแล้ว) — เอาตัวเลขลงฟอร์มเรียบร้อยแล้ว
- *      - ☑️ ตรวจรับแล้ว (รอบันทึก) — ตรวจไฟล์ผ่านแล้ว แต่ยังไม่เอาข้อมูลลงฟอร์ม
- *      - ⏳ รอตรวจสอบ / ⚠️ ส่งแก้ไข / ➖ ไม่เกี่ยวข้อง
- *   3. ปุ่มติ๊ก 1 คลิก ("✅ ติ๊กบันทึกแล้ว") ทั้งบนรายการไฟล์ฝั่งซ้ายและบนหัวพรีวิวฝั่งขวา
+ *   1. หน้า 4: ตัวกรองด่วน 5 ปุ่มหลักตามลำดับงานจริง
+ *      (ทั้งหมด / ยังไม่บันทึกลงฟอร์ม / รอคัดแยก / บันทึกลงฟอร์มแล้ว / ส่งแก้ไข)
+ *      พร้อมตัวกรองเสริมในช่อง Dropdown (แยกงานประจำ/โครงการฯ และสถานะย่อยครบทุกค่า)
+ *   2. พับปุ่ม "ศฝร. 10 ศูนย์" ไว้ท้ายแถวเพื่อลดความสูงแผงคัดแยก
+ *      และกางให้อัตโนมัติเมื่อเลือกเรื่องเป็น "เอกสาร 2" หรือเมื่อไฟล์เป็นของหน่วย ศฝร.
+ *   3. ปุ่มติ๊กบันทึกแล้วแบบ 1 คลิกบนหัวพรีวิวฝั่งขวา + ลบปุ่มติ๊กซ้ำบนการ์ดฝั่งซ้ายให้โปร่งตา
  *   4. พรีวิวไฟล์ Excel สดด้วย SheetJS และสแกนเดา วันที่ / แบบฟอร์ม (ครบ 27 ฟอร์ม) / บช.-หน่วยพิเศษ อัตโนมัติ
  *   5. แถบเทียบหัวตารางมาตรฐาน, Modal คู่มือเทียบ 27 ฟอร์ม และ Modal อัปโหลดไฟล์เองผ่านหน้าเว็บ
  * ============================================================================
  */
 
+// สถานะการพับ/กางปุ่ม ศฝร. (10 ศูนย์) ในแผงคัดแยกไฟล์
+let sorterTrainingUnitsExpanded = false;
+
 // ============================================================================
-// 1. ตัวช่วยจัดการปุ่มสถานะ "บันทึกแล้ว" และปุ่มกรองด่วนแบบยืดหยุ่น
+// 1. ตัวช่วยจัดการปุ่มสถานะ "บันทึกแล้ว" และปุ่มติ๊ก 1 คลิก
 // ============================================================================
 
 /**
@@ -32,56 +35,11 @@ function formatRecordedStampShortJS() {
 }
 
 /**
- * เติมปุ่มกรอง "ยังไม่บันทึกลงฟอร์ม" / "บันทึกลงฟอร์มแล้ว", ตัวเลือกสถานะ "บันทึกแล้ว"
- * และปุ่มติ๊ก 1 คลิกบนหัวพรีวิวให้อัตโนมัติ (ทำงานได้ทันทีแม้ยังไม่ได้อัปเดต index.html)
+ * ตรวจสอบว่าตัวเลือกสถานะ "บันทึกแล้ว" และปุ่มติ๊ก 1 คลิกบนหัวพรีวิวพร้อมใช้งาน
  */
 function ensureFileRecordedUIControls() {
   try {
-    // 1) เติมปุ่มกรองด่วนในแถบ .qf-btn (หากยังไม่มีใน HTML)
-    const firstQfBtn = document.querySelector('#view-FILES .qf-btn');
-    if (firstQfBtn && firstQfBtn.parentElement) {
-      const bar = firstQfBtn.parentElement;
-
-      // ปรับชื่อปุ่ม "ตรวจรับแล้ว" ให้สื่อความหมายต่างจาก "บันทึกลงฟอร์มแล้ว"
-      const verifiedBtn = bar.querySelector('[data-qf="ตรวจรับแล้ว"]');
-      if (verifiedBtn && !verifiedBtn.dataset.enhancedLabel) {
-        verifiedBtn.innerHTML = '☑️ ตรวจรับแล้ว (รอบันทึก)';
-        verifiedBtn.dataset.enhancedLabel = '1';
-      }
-
-      // เพิ่มปุ่มกรอง "📝 ยังไม่บันทึกลงฟอร์ม" ไว้ต่อจากปุ่ม "ทั้งหมด"
-      if (!bar.querySelector('[data-qf="NOT_RECORDED"]')) {
-        const btnNotRec = document.createElement('button');
-        btnNotRec.type = 'button';
-        btnNotRec.dataset.qf = 'NOT_RECORDED';
-        btnNotRec.setAttribute('onclick', "setFileQuickFilter('NOT_RECORDED')");
-        btnNotRec.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-amber-50 text-amber-900 border-amber-300';
-        btnNotRec.innerHTML = '📝 ยังไม่บันทึกลงฟอร์ม <span id="qfNotRecordedCount" class="font-extrabold"></span>';
-        const anchorAfterAll = bar.querySelector('[data-qf="ALL"]');
-        if (anchorAfterAll && anchorAfterAll.nextSibling) {
-          bar.insertBefore(btnNotRec, anchorAfterAll.nextSibling);
-        } else {
-          bar.appendChild(btnNotRec);
-        }
-      }
-
-      // เพิ่มปุ่มกรอง "✅ บันทึกลงฟอร์มแล้ว" ไว้ต่อจากปุ่ม "ตรวจรับแล้ว"
-      if (!bar.querySelector('[data-qf="บันทึกแล้ว"]')) {
-        const btnRec = document.createElement('button');
-        btnRec.type = 'button';
-        btnRec.dataset.qf = 'บันทึกแล้ว';
-        btnRec.setAttribute('onclick', "setFileQuickFilter('บันทึกแล้ว')");
-        btnRec.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300';
-        btnRec.innerHTML = '✅ บันทึกลงฟอร์มแล้ว <span id="qfRecordedCount" class="font-extrabold"></span>';
-        if (verifiedBtn && verifiedBtn.nextSibling) {
-          bar.insertBefore(btnRec, verifiedBtn.nextSibling);
-        } else {
-          bar.appendChild(btnRec);
-        }
-      }
-    }
-
-    // 2) เติมตัวเลือก "บันทึกแล้ว" ลงใน Dropdown สถานะตรวจรับ (#sorterStatusSelect)
+    // 1) ตรวจสอบตัวเลือก "บันทึกแล้ว" ใน Dropdown สถานะตรวจรับ (#sorterStatusSelect)
     const statusSel = document.getElementById('sorterStatusSelect');
     if (statusSel) {
       const optVerified = Array.from(statusSel.options).find(o => o.value === 'ตรวจรับแล้ว');
@@ -96,7 +54,7 @@ function ensureFileRecordedUIControls() {
       }
     }
 
-    // 3) เติมปุ่มติ๊ก 1 คลิก "#sorterMarkRecordedBtn" บนแถบเครื่องมือหัวพรีวิวไฟล์ (#sorterTopActions)
+    // 2) ตรวจสอบปุ่มติ๊ก 1 คลิก "#sorterMarkRecordedBtn" บนหัวพรีวิว (#sorterTopActions)
     const topActions = document.getElementById('sorterTopActions');
     if (topActions && !document.getElementById('sorterMarkRecordedBtn')) {
       const btn = document.createElement('button');
@@ -133,7 +91,7 @@ function updateSorterMarkRecordedButtonUI(file) {
   const isRec = (file.status === 'บันทึกแล้ว');
   if (isRec) {
     btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/50 transition';
-    btn.textContent = '✅ บันทึกลงฟอร์มแล้ว';
+    btn.textContent = '✅ บันทึกแล้ว';
     btn.title = 'ไฟล์นี้บันทึกลงฟอร์มเรียบร้อยแล้ว (คลิกอีกครั้งหากต้องการเปลี่ยนกลับเป็นตรวจรับแล้ว)';
   } else {
     btn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition';
@@ -144,7 +102,6 @@ function updateSorterMarkRecordedButtonUI(file) {
 
 /**
  * ปุ่มติ๊ก 1 คลิก: สลับสถานะไฟล์ระหว่าง "บันทึกแล้ว" (บันทึกลงฟอร์มแล้ว) กับ "ตรวจรับแล้ว"
- * รองรับการกดได้ทั้งจากปุ่มบนรายการไฟล์ฝั่งซ้าย และปุ่มบนหัวพรีวิวฝั่งขวา
  */
 function quickToggleFileRecorded(recordIdOpt) {
   const targetId = String(recordIdOpt || STATE.selectedFileId || '').trim();
@@ -158,7 +115,6 @@ function quickToggleFileRecorded(recordIdOpt) {
   const currentlyRecorded = (file.status === 'บันทึกแล้ว');
   const nextStatus = currentlyRecorded ? 'ตรวจรับแล้ว' : 'บันทึกแล้ว';
 
-  // ปรับหมายเหตุให้ระบุเวลาบันทึกอัตโนมัติ (ไม่เขียนซ้อนหลายแท็ก)
   const rawBaseNote = isSelected ? getElVal('sorterNoteInput', file.note || '').trim() : String(file.note || '').trim();
   const cleanNote = rawBaseNote.replace(/\[บันทึกลง[^\]]*\]/g, '').trim();
   const nextNote = (nextStatus === 'บันทึกแล้ว')
@@ -236,7 +192,7 @@ function quickToggleFileRecorded(recordIdOpt) {
 }
 
 // ============================================================================
-// 2. หน้า 4: การกรอง (รวมถังโฟลเดอร์/ประเภทไฟล์จากหน้า 1), ค้นหา, แสดงรายการไฟล์ และปุ่มลบไฟล์
+// 2. หน้า 4: การกรอง (5 ปุ่มหลัก + Dropdown เสริม), ค้นหา และแสดงรายการไฟล์
 // ============================================================================
 function setFileQuickFilter(qf) {
   STATE.fileQuickFilter = qf || 'ALL';
@@ -260,7 +216,21 @@ function resetFileFilters() {
   setElVal('fileFilterRound', 'ALL');
   setElVal('fileFilterBureau', 'ALL');
   setElVal('fileFilterTopic', 'ALL');
+  setElVal('fileFilterStatus', 'ALL');
   renderFilesView();
+}
+
+/**
+ * ตรวจสอบว่าไฟล์นี้จัดอยู่ในกลุ่ม "⚠️ รอคัดแยก" (ขาด บช. / ขาดเรื่อง / หรือขาดวันที่วงรอบสำหรับงานประจำ) หรือไม่
+ */
+function isFileNeedsSortingJS(f) {
+  if (!f || f.status === 'ไม่เกี่ยวข้อง') return false;
+  if (typeof isInboxFilePendingSort === 'function') {
+    return isInboxFilePendingSort(f);
+  }
+  const tObj = getTopicObjByKey(f.topicKey);
+  const isProject = tObj && (tObj.group === 'PROJECT_SETUP' || tObj.group === 'PROJECT_REPORT');
+  return !f.bureauName || !f.topicKey || (!isProject && !f.roundId);
 }
 
 function getFilteredFilesList() {
@@ -268,6 +238,7 @@ function getFilteredFilesList() {
   const fRound = getElVal('fileFilterRound', 'ALL');
   const fBureau = getElVal('fileFilterBureau', 'ALL');
   const fTopic = getElVal('fileFilterTopic', 'ALL');
+  const fStatus = getElVal('fileFilterStatus', 'ALL');
   const qf = STATE.fileQuickFilter || 'ALL';
   const vf = STATE.fileVaultFilter || null;
 
@@ -276,7 +247,7 @@ function getFilteredFilesList() {
     const isProject = tObj && (tObj.group === 'PROJECT_SETUP' || tObj.group === 'PROJECT_REPORT');
     const isWeekly = tObj && (tObj.group === 'WEEKLY' || tObj.isCustom);
 
-    // กรองตามถังโฟลเดอร์ Drive หรือประเภทไฟล์ (เมื่อคลิกมาจากโซนคลังไฟล์หน้า 1)
+    // 1) กรองตามถังโฟลเดอร์ Drive หรือประเภทไฟล์ (เมื่อคลิกมาจากโซนคลังไฟล์หน้า 1)
     if (vf && vf.value) {
       if (vf.kind === 'FOLDER') {
         const folderName = String(f.category || '99_รอคัดแยก').trim() || '99_รอคัดแยก';
@@ -287,7 +258,9 @@ function getFilteredFilesList() {
       }
     }
 
+    // 2) กรองตามปุ่ม Quick Filter หลัก (รองรับทั้ง 5 ปุ่มใหม่ และคีย์เดิมจากหน้า Tracker เพื่อไม่ให้ลิงก์เก่าพัง)
     if (qf === 'NOT_RECORDED' && (f.status === 'บันทึกแล้ว' || f.status === 'ไม่เกี่ยวข้อง')) return false;
+    if (qf === 'NEEDS_SORT' && !isFileNeedsSortingJS(f)) return false;
     if (qf === 'GROUP_WEEKLY' && (!isWeekly || f.status === 'ไม่เกี่ยวข้อง')) return false;
     if (qf === 'GROUP_PROJECT' && (!isProject || f.status === 'ไม่เกี่ยวข้อง')) return false;
     if (qf === 'PENDING_ROUND' && (f.roundId || isProject || f.status === 'ไม่เกี่ยวข้อง')) return false;
@@ -300,6 +273,19 @@ function getFilteredFilesList() {
       if ((qf === 'รอตรวจสอบ' || qf === 'ไม่เกี่ยวข้อง') && f.status !== qf) return false;
     }
 
+    // 3) กรองตาม Dropdown เสริม (#fileFilterStatus — หมวดงาน / สถานะย่อย)
+    if (fStatus && fStatus !== 'ALL') {
+      if (fStatus === 'GROUP_WEEKLY' && (!isWeekly || f.status === 'ไม่เกี่ยวข้อง')) return false;
+      else if (fStatus === 'GROUP_PROJECT' && (!isProject || f.status === 'ไม่เกี่ยวข้อง')) return false;
+      else if (fStatus === 'PENDING_ROUND' && (f.roundId || isProject || f.status === 'ไม่เกี่ยวข้อง')) return false;
+      else if (fStatus === 'UNSORTED' && ((f.bureauName && f.topicKey) || f.status === 'ไม่เกี่ยวข้อง')) return false;
+      else if (fStatus === 'ตรวจรับแล้ว' && f.status !== 'ตรวจรับแล้ว') return false;
+      else if (fStatus === 'บันทึกแล้ว' && f.status !== 'บันทึกแล้ว') return false;
+      else if (fStatus === 'ส่งแก้ไข' && f.status !== 'ส่งแก้ไข' && f.status !== 'ข้อมูลไม่ครบ/ส่งแก้ไข') return false;
+      else if ((fStatus === 'รอตรวจสอบ' || fStatus === 'ไม่เกี่ยวข้อง') && f.status !== fStatus) return false;
+    }
+
+    // 4) กรองตามวงรอบ / บช. / เรื่อง / คำค้นหา
     if (fRound === '__NONE__' && (f.roundId || isProject)) return false;
     if (fRound !== 'ALL' && fRound !== '__NONE__' && f.roundId !== fRound) return false;
 
@@ -321,17 +307,21 @@ function renderFilesView() {
   ensureFileRecordedUIControls();
 
   const allFiles = STATE.files || [];
-  const pendingCnt = allFiles.filter(f => {
+  const notRecordedCnt = allFiles.filter(f => f.status !== 'บันทึกแล้ว' && f.status !== 'ไม่เกี่ยวข้อง').length;
+  const needsSortCnt = allFiles.filter(isFileNeedsSortingJS).length;
+  const recordedCnt = allFiles.filter(f => f.status === 'บันทึกแล้ว').length;
+  const fixCnt = allFiles.filter(f => f.status === 'ส่งแก้ไข' || f.status === 'ข้อมูลไม่ครบ/ส่งแก้ไข').length;
+  const pendingRoundCnt = allFiles.filter(f => {
     if (f.roundId || f.status === 'ไม่เกี่ยวข้อง') return false;
     const tObj = getTopicObjByKey(f.topicKey);
     return !(tObj && (tObj.group === 'PROJECT_SETUP' || tObj.group === 'PROJECT_REPORT'));
   }).length;
-  const notRecordedCnt = allFiles.filter(f => f.status !== 'บันทึกแล้ว' && f.status !== 'ไม่เกี่ยวข้อง').length;
-  const recordedCnt = allFiles.filter(f => f.status === 'บันทึกแล้ว').length;
 
-  setElText('qfPendingRoundCount', pendingCnt > 0 ? `(${pendingCnt})` : '');
   setElText('qfNotRecordedCount', notRecordedCnt > 0 ? `(${notRecordedCnt})` : '');
+  setElText('qfNeedsSortCount', needsSortCnt > 0 ? `(${needsSortCnt})` : '');
   setElText('qfRecordedCount', recordedCnt > 0 ? `(${recordedCnt})` : '');
+  setElText('qfFixCount', fixCnt > 0 ? `(${fixCnt})` : '');
+  setElText('qfPendingRoundCount', pendingRoundCnt > 0 ? `(${pendingRoundCnt})` : '');
 
   // แสดง/ซ่อนแถบแจ้งเตือนเมื่อกำลังกรองตามถังโฟลเดอร์ Drive หรือประเภทไฟล์จากหน้า 1
   const folderBanner = document.getElementById('fileActiveFolderBanner');
@@ -348,15 +338,23 @@ function renderFilesView() {
     }
   }
 
-  // อัปเดตสีปุ่มกรองด่วนให้แยกความสำคัญได้ชัดเจน
+  // อัปเดตสีปุ่มกรองด่วน 5 ปุ่มหลัก (หากมาจาก PENDING_ROUND / UNSORTED ให้ไฮไลต์ที่ NEEDS_SORT ด้วย)
+  const effectiveHighlight = (STATE.fileQuickFilter === 'PENDING_ROUND' || STATE.fileQuickFilter === 'UNSORTED')
+    ? 'NEEDS_SORT'
+    : STATE.fileQuickFilter;
+
   document.querySelectorAll('.qf-btn').forEach(btn => {
     const qfKey = btn.dataset.qf;
-    const isAct = (qfKey === STATE.fileQuickFilter);
+    const isAct = (qfKey === STATE.fileQuickFilter) || (qfKey === effectiveHighlight);
     if (isAct) {
       if (qfKey === 'บันทึกแล้ว') {
         btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-emerald-600 text-white border-emerald-600 shadow-xs';
       } else if (qfKey === 'NOT_RECORDED') {
         btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-amber-500 text-white border-amber-500 shadow-xs';
+      } else if (qfKey === 'NEEDS_SORT') {
+        btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-orange-500 text-white border-orange-500 shadow-xs';
+      } else if (qfKey === 'ส่งแก้ไข') {
+        btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-rose-600 text-white border-rose-600 shadow-xs';
       } else {
         btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-navy-700 text-white border-navy-700 shadow-xs';
       }
@@ -365,6 +363,10 @@ function renderFilesView() {
         btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300';
       } else if (qfKey === 'NOT_RECORDED') {
         btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-amber-50 text-amber-900 border-amber-300';
+      } else if (qfKey === 'NEEDS_SORT') {
+        btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-orange-50 text-orange-800 border-orange-300';
+      } else if (qfKey === 'ส่งแก้ไข') {
+        btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-rose-50 text-rose-700 border-rose-200';
       } else {
         btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300';
       }
@@ -427,24 +429,21 @@ function renderFilesList() {
     const tObj = getTopicObjByKey(f.topicKey);
     const isProject = tObj && (tObj.group === 'PROJECT_SETUP' || tObj.group === 'PROJECT_REPORT');
     const isRecorded = (f.status === 'บันทึกแล้ว');
-    const needsSort = (typeof isInboxFilePendingSort === 'function')
-      ? isInboxFilePendingSort(f)
-      : (!f.bureauName || !f.topicKey || (!isProject && !f.roundId));
+    const needsSort = isFileNeedsSortingJS(f);
     const isDuplicateNote = /ซ้ำ|ฉบับแก้ไข/.test(String(f.note || ''));
     const isSpecialUnit = f.bureauName && specialUnits.includes(f.bureauName);
     const fileSizeText = (typeof formatFileSizeKB === 'function')
       ? formatFileSizeKB(Number(f.fileSizeKB || 0))
       : `${escapeHtml(f.fileSizeKB || '0')} KB`;
 
-    // แยกป้ายสีและข้อความของทั้ง 5 สถานะให้เห็นชัดเจนในพริบตา
     let statusCls = 'bg-amber-100 text-amber-800';
     let statusDisplay = '⏳ ' + (f.status || 'รอตรวจสอบ');
     if (isRecorded) {
       statusCls = 'bg-emerald-600 text-white shadow-2xs';
-      statusDisplay = '✅ บันทึกลงฟอร์มแล้ว';
+      statusDisplay = '✅ บันทึกแล้ว';
     } else if (f.status === 'ตรวจรับแล้ว') {
       statusCls = 'bg-sky-100 text-sky-900 border border-sky-200';
-      statusDisplay = '☑️ ตรวจรับแล้ว (รอบันทึก)';
+      statusDisplay = '☑️ ตรวจรับ (รอบันทึก)';
     } else if (f.status === 'ส่งแก้ไข' || f.status === 'ข้อมูลไม่ครบ/ส่งแก้ไข') {
       statusCls = 'bg-rose-100 text-rose-700';
       statusDisplay = '⚠️ ส่งแก้ไข';
@@ -457,7 +456,7 @@ function renderFilesList() {
       ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-900">📅 ${escapeHtml(roundLabel(f.roundId))}</span>`
       : (isProject
         ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200">🗂️ โครงการ 2570</span>`
-        : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-600 text-white">⏳ รอระบุวันที่/วงรอบ</span>`);
+        : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-600 text-white">⏳ รอวันที่/วงรอบ</span>`);
 
     const cardToneCls = isSel
       ? 'bg-blue-50/90 border-l-navy-700'
@@ -465,20 +464,7 @@ function renderFilesList() {
         ? 'bg-emerald-50/35 hover:bg-emerald-50/60 border-l-emerald-500'
         : (needsSort ? 'bg-amber-50/30 hover:bg-amber-50/60 border-l-amber-400' : 'bg-white hover:bg-slate-50 border-l-transparent'));
 
-    // ปุ่มติ๊ก 1 คลิกบนการ์ดไฟล์ (ไม่แสดงหากไฟล์ถูกจัดเป็น "ไม่เกี่ยวข้อง")
-    const quickTickBtnHtml = (f.status !== 'ไม่เกี่ยวข้อง')
-      ? `<button type="button"
-          onclick="event.stopPropagation(); quickToggleFileRecorded('${escapeJs(f.recordId)}')"
-          title="${isRecorded ? 'บันทึกลงฟอร์มแล้ว (คลิกเพื่อเปลี่ยนกลับเป็นตรวจรับแล้ว)' : 'ติ๊ก 1 คลิก: บันทึกลงฟอร์มแล้ว'}"
-          class="no-print px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition ${
-            isRecorded
-              ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
-              : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'
-          }">
-          ${isRecorded ? '✅ บันทึกแล้ว' : '☑️ ติ๊กบันทึก'}
-        </button>`
-      : '';
-
+    // การ์ดฝั่งซ้ายแบบคลีน (เอาปุ่มติ๊กซ้ำออก เหลือเฉพาะป้ายสถานะชัดๆ + นามสกุลไฟล์ + ปุ่มลบ)
     return `
       <div onclick="selectFileForSort('${escapeJs(f.recordId)}')"
         class="p-3.5 cursor-pointer transition border-l-4 ${cardToneCls}">
@@ -487,13 +473,12 @@ function renderFilesList() {
             ${roundBadgeHtml}
             ${f.bureauName
               ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold ${isSpecialUnit ? 'bg-indigo-700 text-white' : 'bg-navy-700 text-white'}">${escapeHtml(f.bureauName)}</span>`
-              : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">ยังไม่ระบุ บช./หน่วย</span>`}
+              : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">ยังไม่ระบุหน่วย</span>`}
             ${topicBadgeHtml(f.topicKey)}
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusCls}">${escapeHtml(statusDisplay)}</span>
-            ${isDuplicateNote ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-300">🔄 ส่งซ้ำ/อัปเดต</span>` : ''}
+            ${isDuplicateNote ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-300">🔄 อัปเดตซ้ำ</span>` : ''}
           </div>
-          <div class="flex items-center gap-1 shrink-0">
-            ${quickTickBtnHtml}
+          <div class="flex items-center gap-1.5 shrink-0">
             <span class="text-[10px] font-mono text-slate-400">${escapeHtml(f.fileType || 'FILE')}</span>
             <button type="button"
               onclick="event.stopPropagation(); openDeleteFileConfirmModal('${escapeJs(f.recordId)}')"
@@ -508,7 +493,6 @@ function renderFilesList() {
           <span class="truncate">👤 ${escapeHtml(f.senderName || '-')} (${escapeHtml(f.groupName || '-')})</span>
           <span class="shrink-0">${escapeHtml(f.timestamp || '')} &bull; <b>${fileSizeText}</b></span>
         </div>
-        <p class="text-[10px] text-slate-400 mt-0.5 truncate">📁 ถังโฟลเดอร์: ${escapeHtml(f.category || '99_รอคัดแยก')}</p>
         ${f.note ? `<p class="text-[11px] ${isRecorded ? 'text-emerald-800 bg-emerald-50 border border-emerald-200/70' : 'text-amber-800 bg-amber-50'} rounded-md px-2 py-0.5 mt-1.5">💬 ${escapeHtml(f.note)}</p>` : ''}
       </div>
     `;
@@ -520,7 +504,12 @@ function toggleSorterControlsPanel() {
   const panel = document.getElementById('sorterControlsPanel');
   const btn = document.getElementById('toggleSorterControlsBtn');
   if (panel) panel.classList.toggle('hidden', STATE.sorterControlsCollapsed);
-  if (btn) btn.textContent = STATE.sorterControlsCollapsed ? '▼ กางแผงคัดแยก' : '▲ ย่อแผงคัดแยก';
+  if (btn) btn.textContent = STATE.sorterControlsCollapsed ? '▼ กางแผง' : '▲ ย่อแผง';
+}
+
+function toggleSorterTrainingUnits() {
+  sorterTrainingUnitsExpanded = !sorterTrainingUnitsExpanded;
+  renderSorterBureauButtons();
 }
 
 function selectFileForSort(recordId) {
@@ -531,6 +520,8 @@ function selectFileForSort(recordId) {
 
   STATE.selectedFileId = recordId;
   STATE.selectedBureauForSort = file.bureauName || '';
+  // รีเซ็ตการพับ ศฝร. ทุกครั้งที่เปลี่ยนไฟล์ (จะกางอัตโนมัติถ้าเป็นเอกสาร 2 หรือหน่วย ศฝร.)
+  sorterTrainingUnitsExpanded = false;
   currentPreviewWorkbook = null;
   currentPreviewTopRows = [];
   detectedExcelDateISO = '';
@@ -563,7 +554,6 @@ function selectFileForSort(recordId) {
   setElVal('sorterFileDateInput', file.fileDate || '');
   setElVal('sorterTopicSelect', file.topicKey || '');
 
-  // คงค่าสถานะ "บันทึกแล้ว" ไว้ไม่แปลงกลับเป็น "ตรวจรับแล้ว"
   const normalizedStatus = (file.status === 'ข้อมูลไม่ครบ/ส่งแก้ไข')
     ? 'ส่งแก้ไข'
     : (file.status || 'รอตรวจสอบ');
@@ -576,14 +566,21 @@ function selectFileForSort(recordId) {
   loadFilePreview(file);
 }
 
+/**
+ * แสดงปุ่มจิ้มเลือก 10 บช. + หน่วยพิเศษหลัก 5 หน่วย
+ * โดยพับกลุ่ม "ศฝร. (10 ศูนย์)" เก็บไว้เพื่อประหยัดพื้นที่หน้าจอ
+ * และกางให้อัตโนมัติเฉพาะเมื่อเลือกเรื่องเป็น "เอกสาร 2" หรือหน่วยที่เลือกขึ้นต้นด้วย "ศฝร."
+ */
 function renderSorterBureauButtons() {
   const box = document.getElementById('sorterBureauButtons');
   if (!box) return;
   const specials = STATE.specialUnits || DEFAULT_SPECIAL_UNITS;
 
-  // แยกหน่วยพิเศษหลัก (รพ.ตร., บช.ศ., รร.นรต., วพ.ตร., บช.ตชด.) กับศูนย์ฝึกอบรม (ศฝร.บช.น., ศฝร.ภ.1-9) เพื่อกดง่ายไม่ล้นบรรทัด
   const mainSpecials = specials.filter(u => !String(u).startsWith('ศฝร.'));
   const trainingCenters = specials.filter(u => String(u).startsWith('ศฝร.'));
+  const curTopicKey = getElVal('sorterTopicSelect', '');
+  const isTrainingUnitSelected = String(STATE.selectedBureauForSort || '').startsWith('ศฝร.');
+  const shouldShowTraining = sorterTrainingUnitsExpanded || curTopicKey === 'DOC_2' || isTrainingUnitSelected;
 
   const bureauBtns = STATE.bureaus.map(b => {
     const active = (STATE.selectedBureauForSort === b);
@@ -601,9 +598,21 @@ function renderSorterBureauButtons() {
     return `<button type="button" onclick="selectSorterBureau('${escapeJs(u)}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${cls}">${escapeHtml(u)}</button>`;
   }).join('');
 
-  const trainingBtns = trainingCenters.length
+  const trainingToggleBtn = trainingCenters.length
+    ? `<button type="button" onclick="toggleSorterTrainingUnits()"
+        title="แสดงหรือซ่อนปุ่มศูนย์ฝึกอบรม ศฝร. ทั้ง 10 ศูนย์ (ใช้เฉพาะเอกสาร 2)"
+        class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+          shouldShowTraining
+            ? 'bg-teal-500/40 text-teal-100 border-teal-300/60'
+            : 'bg-white/5 hover:bg-white/15 text-teal-200 border-teal-300/30'
+        }">
+        ${shouldShowTraining ? '▲ ซ่อน ศฝร.' : `+ ศฝร. (${trainingCenters.length} ศูนย์)`}
+      </button>`
+    : '';
+
+  const trainingRow = (trainingCenters.length && shouldShowTraining)
     ? `<div class="w-full flex flex-wrap items-center gap-1 pt-1.5 mt-1 border-t border-white/10">
-         <span class="text-[10px] text-blue-200 font-bold mr-1">ศฝร. (เอกสาร 2):</span>
+         <span class="text-[10px] text-teal-200 font-bold mr-1">ศฝร. (เอกสาร 2):</span>
          ${trainingCenters.map(u => {
            const active = (STATE.selectedBureauForSort === u);
            const cls = active
@@ -619,7 +628,8 @@ function renderSorterBureauButtons() {
     `<span class="w-px h-5 bg-white/20 mx-0.5 self-center"></span>` +
     mainSpecialBtns +
     `<button type="button" onclick="selectSorterBureau('')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${!STATE.selectedBureauForSort ? 'bg-rose-500 text-white border-rose-400' : 'bg-white/10 hover:bg-white/20 text-blue-200 border-white/20'}">ไม่ระบุ</button>` +
-    trainingBtns;
+    trainingToggleBtn +
+    trainingRow;
 }
 
 /**
@@ -935,7 +945,6 @@ function scanExcelRowsForTopicHint(rows, file) {
   let bestScore = 0;
   let bestHits = [];
 
-  // 1) ตรวจคำสำคัญของหัวข้อพิเศษ / งานจร ที่เปิดใช้งานอยู่ก่อน
   const activeCustomTopics = (STATE.topics || []).filter(t => t.isCustom && t.status !== 'ARCHIVED');
   activeCustomTopics.forEach(ct => {
     const kws = Array.isArray(ct.keywords) && ct.keywords.length ? ct.keywords : [ct.label];
@@ -955,7 +964,6 @@ function scanExcelRowsForTopicHint(rows, file) {
     }
   });
 
-  // 2) ตรวจคำสำคัญครบทั้ง 27 แบบฟอร์มมาตรฐาน (รองรับทั้งเลขไทยและอารบิก)
   Object.keys(FORM_REFERENCE_CLUES).forEach(fKey => {
     const kws = FORM_REFERENCE_CLUES[fKey].keywords || [];
     let score = 0;
@@ -998,9 +1006,6 @@ function applyDetectedExcelTopic() {
   showToast('เลือกเรื่องตามที่ระบบแนะนำแล้ว (อย่าลืมกดบันทึก)', 'success');
 }
 
-/**
- * สแกนเดากองบัญชาการ (10 บช.) และหน่วยพิเศษ/ศูนย์ฝึกอบรม อัตโนมัติจากเนื้อหา Excel
- */
 function scanExcelRowsForBureauHint(rows, sheetNames, file) {
   const banner = document.getElementById('excelBureauHintBanner');
   if (!banner) return;
@@ -1026,7 +1031,6 @@ function scanExcelRowsForBureauHint(rows, sheetNames, file) {
     }
   };
 
-  // 1) ตรวจศูนย์ฝึกอบรม (ศฝร.บช.น. และ ศฝร.ภ.1-9) ด้วยน้ำหนักสูงสุด
   let matchedSpecificTraining = false;
   if (/(?:ศฝร\.?|ศูนย์ฝึกอบรม(?:ตำรวจ)?)(?:บช\.?น\.?|ตำรวจนครบาล|นครบาล)/i.test(compact)) {
     addScore('ศฝร.บช.น.', 12, 'ศฝร.บช.น.');
@@ -1039,7 +1043,6 @@ function scanExcelRowsForBureauHint(rows, sheetNames, file) {
     matchedSpecificTraining = true;
   }
 
-  // 2) ตรวจหน่วยพิเศษเฉพาะทาง (วพ.ตร., รพ.ตร., รร.นรต., บช.ตชด., บช.ศ.)
   if (/วพ\.?ตร\.?|วิทยาลัยการตำรวจ/i.test(compact)) addScore('วพ.ตร.', 10, 'วพ.ตร.');
   if (/รพ\.?ตร\.?|โรงพยาบาลตำรวจ|หน่วยแพทย์เคลื่อนที่/i.test(compact)) addScore('รพ.ตร.', 10, 'รพ.ตร.');
   if (/รร\.?นรต\.?|โรงเรียนนายร้อยตำรวจ/i.test(compact)) addScore('รร.นรต.', 10, 'รร.นรต.');
@@ -1048,7 +1051,6 @@ function scanExcelRowsForBureauHint(rows, sheetNames, file) {
     addScore('บช.ศ.', 8, 'บช.ศ.');
   }
 
-  // 3) ตรวจคำระบุ 10 บช. โดยตรง (บช.น., ภ.1 - ภ.9)
   if (/บช\.?น\.?|กองบัญชาการตำรวจนครบาล/i.test(compact)) {
     addScore('บช.น.', 5, 'บช.น.');
   }
@@ -1060,7 +1062,6 @@ function scanExcelRowsForBureauHint(rows, sheetNames, file) {
     }
   }
 
-  // 4) ตรวจชื่อจังหวัด / บก. / คำใบ้หน่วยในสังกัดจาก bureauProvinceHints
   const hintsMap = STATE.bureauProvinceHints || DEFAULT_BUREAU_PROVINCE_HINTS;
   Object.keys(hintsMap).forEach(bName => {
     const list = hintsMap[bName] || [];
@@ -1130,6 +1131,9 @@ function buildFormStandardPreviewHtml(formDef) {
 }
 
 function renderSorterTopicHeaderPreview() {
+  // อัปเดตการพับ/กางปุ่ม ศฝร. อัตโนมัติเมื่อผู้ใช้เปลี่ยนเรื่องเป็น/ออกจากเอกสาร 2
+  renderSorterBureauButtons();
+
   const box = document.getElementById('sorterTopicHeaderPreview');
   const sel = document.getElementById('sorterTopicSelect');
   if (!box || !sel) return;
@@ -1138,7 +1142,6 @@ function renderSorterTopicHeaderPreview() {
   const topicObj = getTopicObjByKey(topicKey);
   const formDef = getFormSchemaByKey(topicKey);
 
-  // กรณีเป็นหัวข้อพิเศษ / งานจร (Custom Topic)
   if (topicObj && topicObj.isCustom) {
     const kwText = (topicObj.keywordsText || (topicObj.keywords || []).join(', ')) || '-';
     box.classList.remove('hidden');
@@ -1390,9 +1393,6 @@ function onUploadFileInputChange(evt) {
   }
 }
 
-/**
- * เดาหน่วยงาน (10 บช., หน่วยพิเศษหลัก และ ศฝร.บช.น./ศฝร.ภ.1-9) จากชื่อไฟล์ ตรงกับ GS_02_LineBot_Inbox.gs
- */
 function detectBureauFromFileNameJS(fileName) {
   const s = normalizeThaiDigitsJS(String(fileName || '').trim());
   if (!s) return '';
@@ -1427,9 +1427,6 @@ function detectBureauFromFileNameJS(fileName) {
   return '';
 }
 
-/**
- * เดาเรื่อง / แบบฟอร์ม จากชื่อไฟล์ (ครบ 27 แบบฟอร์ม + เอกสาร 3, เอกสาร 6 + หัวข้อพิเศษ)
- */
 function detectTopicKeyFromFileNameJS(fileName) {
   const fname = normalizeThaiDigitsJS(String(fileName || '')).toLowerCase();
   if (!fname) return '';
