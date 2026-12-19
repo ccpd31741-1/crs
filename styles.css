@@ -4,13 +4,22 @@
 
 ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
 
-ไฟล์สไตล์หลัก: styles.css (แพ็กเกจ A+ — Flagship Command Center Edition)
+ไฟล์สไตล์หลัก: styles.css (แพ็กเกจ A+ — ฉบับแก้ไขปัญหา Sidebar ทับเนื้อหา & จัดกลางตอนพับ)
 
 ประกอบด้วย:
 
 Design Tokens & Typography (IBM Plex Sans Thai + Inter + tabular-nums)
 
-App Shell Layout (Collapsible Deep Navy Sidebar + Mobile Slide-over Drawer + Frosted Topbar)
+App Shell Layout (Collapsible Deep Navy Sidebar + Mobile Drawer + Frosted Topbar)
+
+ - ใส่ค่าสำรอง (Fallback) ให้ทุกตัวแปร CSS และล็อก width: calc(100% - sidebar)
+
+
+ - ซ่อนข้อความด้วย display: none !important ตอนพับ เพื่อให้ไอคอนเรียงกึ่งกลางเป๊ะ
+
+
+ - จัดหัว Sidebar แนวตั้ง (โลโก้บน + ปุ่มกางล่าง) ตอนพับเหลือ 76px
+
 
 Hero Command Banner (Mesh Blueprint Grid + Aurora Glow + Glass Tiles + Shimmer)
 
@@ -64,8 +73,8 @@ scroll-behavior: smooth;
 }
 
 body {
-font-family: var(--crs-font-ui);
-background-color: var(--crs-bg-page);
+font-family: var(--crs-font-ui, 'IBM Plex Sans Thai', 'Inter', 'Sarabun', sans-serif);
+background-color: var(--crs-bg-page, #f4f7fb);
 color: #1e293b;
 overflow-x: hidden;
 transition: background-color 0.25s ease, color 0.25s ease;
@@ -86,10 +95,10 @@ font-variant-numeric: tabular-nums;
 
 /* เติมคลาสเงาละมุนระดับองค์กรสำหรับ Tailwind v3 CDN */
 .shadow-2xs {
-box-shadow: var(--crs-shadow-2xs);
+box-shadow: var(--crs-shadow-2xs, 0 1px 2px rgba(15, 31, 75, 0.04));
 }
 .shadow-xs {
-box-shadow: var(--crs-shadow-xs);
+box-shadow: var(--crs-shadow-xs, 0 1px 3px rgba(15, 31, 75, 0.06));
 }
 
 /* ลบเส้นโฟกัสดิบและใช้แหวนโฟกัสนุ่มนวล */
@@ -119,13 +128,14 @@ position: fixed;
 top: 0;
 left: 0;
 bottom: 0;
-width: var(--crs-sidebar-width);
+width: var(--crs-sidebar-width, 260px);
 background: linear-gradient(180deg, #0b1739 0%, #0f1f4b 55%, #122456 100%);
 color: #e2e8f0;
 border-right: 1px solid rgba(255, 255, 255, 0.08);
 box-shadow: 4px 0 24px rgba(8, 18, 45, 0.16);
 display: flex;
 flex-direction: column;
+overflow: hidden;
 z-index: 40;
 transition: width 0.24s cubic-bezier(0.4, 0, 0.2, 1), transform 0.26s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -139,55 +149,102 @@ left: 0;
 right: 0;
 height: 2px;
 background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 45%, rgba(56, 189, 248, 0.65) 100%);
+z-index: 2;
 }
 
-/* พื้นที่เนื้อหาหลักฝั่งขวา (ขยับหลบความกว้างของ Sidebar อัตโนมัติบนเดสก์ท็อป) */
+/* พื้นที่เนื้อหาหลักฝั่งขวา (ขยับหลบความกว้างของ Sidebar อัตโนมัติบนเดสก์ท็อป — ไม่ทับกันแน่นอน) */
 #appMainStage {
-flex: 1;
+flex: 1 1 auto;
 min-width: 0;
 display: flex;
 flex-direction: column;
-margin-left: var(--crs-sidebar-width);
-transition: margin-left 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+margin-left: var(--crs-sidebar-width, 260px);
+width: calc(100% - var(--crs-sidebar-width, 260px));
+transition: margin-left 0.24s cubic-bezier(0.4, 0, 0.2, 1), width 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* สถานะพับ Sidebar บนเดสก์ท็อป (เหลือเฉพาะแถบไอคอน 76px) */
+/* สถานะพับ Sidebar บนเดสก์ท็อป (เฉพาะจอ >= 1024px — หดเหลือ 76px และจัดทุกไอคอนกึ่งกลางเป๊ะ) */
+@media (min-width: 1024px) {
 body.sidebar-collapsed #appSidebar {
-width: var(--crs-sidebar-collapsed-width);
+width: var(--crs-sidebar-collapsed-width, 76px);
 }
 body.sidebar-collapsed #appMainStage {
-margin-left: var(--crs-sidebar-collapsed-width);
+margin-left: var(--crs-sidebar-collapsed-width, 76px);
+width: calc(100% - var(--crs-sidebar-collapsed-width, 76px));
 }
+
+/* ซ่อนข้อความด้วย display: none !important เพื่อไม่ให้ flex-1 ดันไอคอนไปชิดซ้าย */
 body.sidebar-collapsed #appSidebar .sidebar-label,
-body.sidebar-collapsed #appSidebar .sidebar-group-title,
 body.sidebar-collapsed #appSidebar .sidebar-brand-text,
 body.sidebar-collapsed #appSidebar .sidebar-footer-text {
-opacity: 0;
-width: 0;
-overflow: hidden;
-white-space: nowrap;
-pointer-events: none;
-margin: 0 !important;
-padding: 0 !important;
+display: none !important;
 }
+
+/* เปลี่ยนหัวข้อหมวดหมู่เป็นเส้นคั่นบางๆ กึ่งกลาง */
 body.sidebar-collapsed #appSidebar .sidebar-group-title {
-height: 1px;
-margin: 8px 12px !important;
-background: rgba(255, 255, 255, 0.1);
+font-size: 0 !important;
+line-height: 0 !important;
+height: 1px !important;
+margin: 10px 14px !important;
+padding: 0 !important;
+overflow: hidden !important;
+background: rgba(255, 255, 255, 0.12);
 }
+
+/* จัดส่วนหัวโลโก้ ชมส และปุ่มกาง [|>] เป็นแนวตั้งกึ่งกลางให้พอดี 76px */
+body.sidebar-collapsed #appSidebar > div:first-child {
+flex-direction: column !important;
+justify-content: center !important;
+align-items: center !important;
+padding: 12px 8px !important;
+gap: 10px !important;
+}
+body.sidebar-collapsed #appSidebar > div:first-child > div:first-child {
+justify-content: center !important;
+gap: 0 !important;
+}
+
+/* จัดปุ่มเมนูทุกปุ่มให้อยู่กึ่งกลาง 100% */
 body.sidebar-collapsed #appSidebar .nav-tab-btn {
 justify-content: center !important;
-padding-left: 0 !important;
-padding-right: 0 !important;
+padding: 0.65rem 0 !important;
+gap: 0 !important;
 }
+
+/* วางตัวเลขแจ้งเตือนสีแดง/เหลืองไว้มุมขวาบนของไอคอน */
 body.sidebar-collapsed #appSidebar .nav-badge-pill {
 position: absolute;
-top: 4px;
+top: 3px;
 right: 6px;
-transform: scale(0.86);
+min-width: 18px;
+text-align: center;
+padding: 1px 4px !important;
+font-size: 9px !important;
+line-height: 1.3 !important;
 }
+
+/* จัดส่วนท้าย Sidebar (จุดสถานะออนไลน์ & ปุ่ม Google Sheets) ให้อยู่กึ่งกลาง */
+body.sidebar-collapsed #appSidebar > div:last-child {
+padding: 10px 8px !important;
+}
+body.sidebar-collapsed #appSidebar > div:last-child > div:first-child {
+justify-content: center !important;
+padding: 8px 0 !important;
+gap: 0 !important;
+}
+body.sidebar-collapsed #appSidebar #openSheetBtn {
+padding-left: 0 !important;
+padding-right: 0 !important;
+gap: 0 !important;
+}
+body.sidebar-collapsed #appSidebar #demoModeBadge {
+font-size: 9px !important;
+padding: 3px 2px !important;
+}
+
 body.sidebar-collapsed #sidebarCollapseBtn svg {
 transform: rotate(180deg);
+}
 }
 
 /* หัวข้อหมวดหมู่เมนูใน Sidebar */
@@ -292,8 +349,9 @@ flex-shrink: 0;
 position: sticky;
 top: 0;
 z-index: 30;
-height: var(--crs-topbar-height);
-background: rgba(255, 255, 255, 0.86);
+height: var(--crs-topbar-height, 58px);
+min-height: 58px;
+background: rgba(255, 255, 255, 0.88);
 backdrop-filter: blur(12px);
 -webkit-backdrop-filter: blur(12px);
 border-bottom: 1px solid rgba(226, 232, 240, 0.9);
@@ -343,7 +401,7 @@ pointer-events: auto;
 /* Responsive: หน้าจอแท็บเล็ตและมือถือ (< 1024px) พับ Sidebar เป็น Slide-over Drawer */
 @media (max-width: 1023px) {
 #appSidebar {
-width: var(--crs-sidebar-width) !important;
+width: var(--crs-sidebar-width, 260px) !important;
 transform: translateX(-100%);
 }
 body.mobile-drawer-open #appSidebar {
@@ -352,6 +410,7 @@ transform: translateX(0);
 #appMainStage,
 body.sidebar-collapsed #appMainStage {
 margin-left: 0 !important;
+width: 100% !important;
 }
 .topbar-spotlight-btn {
 min-width: auto;
@@ -441,12 +500,12 @@ background-color: #ffffff;
 border: 1px solid #e2e8f0;
 border-radius: 1rem;
 padding: 1rem 1.15rem;
-box-shadow: var(--crs-shadow-xs);
+box-shadow: var(--crs-shadow-xs, 0 1px 3px rgba(15, 31, 75, 0.06));
 transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.25s ease;
 }
 .chart-panel-card:hover {
 border-color: #cbd5e1;
-box-shadow: var(--crs-shadow-card);
+box-shadow: var(--crs-shadow-card, 0 4px 16px -4px rgba(15, 31, 75, 0.08));
 }
 
 .chart-canvas-wrap {
@@ -663,7 +722,7 @@ transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease
 #summaryKpiCards > div:hover,
 .enterprise-lift:hover {
 transform: translateY(-2px);
-box-shadow: var(--crs-shadow-lift) !important;
+box-shadow: var(--crs-shadow-lift, 0 12px 26px -8px rgba(15, 31, 75, 0.14)) !important;
 }
 
 /* พื้นหลังเบลอกระจกฝ้าสำหรับ Modal ทั้ง 12 ตัว */
@@ -927,6 +986,7 @@ display: none !important;
 }
 body.exec-presentation-mode #appMainStage {
 margin-left: 0 !important;
+width: 100% !important;
 }
 body.exec-presentation-mode main {
 max-width: 100% !important;
@@ -940,7 +1000,7 @@ display: flex !important;
 @media print {
 body,
 body.war-room-dark {
-font-family: var(--crs-font-print) !important;
+font-family: var(--crs-font-print, 'Sarabun', sans-serif) !important;
 background: #ffffff !important;
 color: #000000 !important;
 }
