@@ -2614,19 +2614,16 @@
 
   // ==========================================================================
   // 10. แทรกปุ่มลัดลงในหน้า 4 (คัดแยกไฟล์) และหน้า 5 (สรุปตัวเลข)
+  //     (ระยะที่ 1: ตัดปุ่มซ้ำตรงแถบชีตออก เหลือปุ่ม "⚡ ดูดลงฟอร์ม" จุดเดียวบนหัวพรีวิว)
   // ==========================================================================
   function injectToolbarButtons() {
-    const sheetBar = document.getElementById('previewSheetBar');
-    if (sheetBar && !document.getElementById('siPreviewSheetImportBtn')) {
-      const btn = document.createElement('button');
-      btn.id = 'siPreviewSheetImportBtn';
-      btn.type = 'button';
-      btn.onclick = openSmartImportFromPreview;
-      btn.className = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition';
-      btn.innerHTML = '⚡ ดูดตารางชีตนี้ลงฟอร์ม';
-      sheetBar.appendChild(btn);
+    // ลบปุ่มซ้ำตรงแถบชีต (#previewSheetBar) หากมีหลงเหลืออยู่ เพื่อให้หน้า 4 มีปุ่มดูดข้อมูลจุดเดียว
+    const dupSheetBtn = document.getElementById('siPreviewSheetImportBtn');
+    if (dupSheetBtn) {
+      dupSheetBtn.remove();
     }
 
+    // 1) ปุ่มหลักบนหัวพรีวิวหน้า 4 (#sorterTopActions)
     const topActions = document.getElementById('sorterTopActions');
     if (topActions && !document.getElementById('siSorterTopBtn')) {
       const btn = document.createElement('button');
@@ -2639,6 +2636,7 @@
       topActions.insertBefore(btn, topActions.firstChild);
     }
 
+    // 2) ปุ่มหลักในหน้า 5 (#summarySaveBtn)
     const saveBtn = document.getElementById('summarySaveBtn');
     if (saveBtn && saveBtn.parentElement && !document.getElementById('siSummaryOpenBtn')) {
       const btn = document.createElement('button');
