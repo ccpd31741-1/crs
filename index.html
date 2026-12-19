@@ -1,3 +1,4 @@
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <!DOCTYPE html>
 <html lang="th">
 <head>
@@ -40,9 +41,9 @@
   </script>
 
   <!-- ดึงไฟล์สไตล์ CSS แยกจาก styles.css -->
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 
-  <!-- สไตล์เฉพาะสำหรับโหมดนำเสนอเต็มจอ (Presentation Mode) -->
+  <!-- สไตล์เฉพาะสำหรับโหมดนำเสนอเต็มจอ (Presentation Mode) และเมนูพับหน้า 5 -->
   <style>
     body.exec-presentation-mode header {
       display: none !important;
@@ -77,6 +78,26 @@
       .cal-day-cell {
         min-height: 68px;
       }
+    }
+    /* จัดรูปแบบปุ่มรองภายในเมนูพับ "⋯ เครื่องมืออื่น ▾" หน้า 5 ให้เรียงสวยเสมอแม้ JS จะสลับคลาส */
+    #summaryMoreMenuDropdown button {
+      display: flex !important;
+      width: 100% !important;
+      align-items: center;
+      gap: 0.5rem;
+      text-align: left !important;
+      padding: 0.5rem 0.75rem !important;
+      border-radius: 0.5rem !important;
+      border: none !important;
+      background: transparent !important;
+      color: #334155 !important;
+      font-size: 0.75rem !important;
+      font-weight: 700 !important;
+      box-shadow: none !important;
+    }
+    #summaryMoreMenuDropdown button:hover {
+      background: #f1f5f9 !important;
+      color: #0f1f4b !important;
     }
   </style>
 </head>
@@ -839,7 +860,7 @@
         <div>
           <h2 class="text-xl sm:text-2xl font-bold text-slate-900">คัดแยกไฟล์รับเข้าจาก LINE และพรีวิวตาราง Excel สด</h2>
           <p class="text-sm text-slate-500 mt-0.5">
-            รองรับครบ <b>27 แบบฟอร์ม</b> + หน่วยพิเศษ (รพ.ตร./บช.ศ./รร.นรต./ศฝร.) &bull; ดูตัวอย่างเสร็จกดปุ่ม <b>📝 ไปกรอกตัวเลขฟอร์มนี้</b> ได้ทันที
+            รองรับครบ <b>27 แบบฟอร์ม</b> + หน่วยพิเศษ (รพ.ตร./บช.ศ./รร.นรต./ศฝร.) &bull; ดูตัวอย่างเสร็จกดปุ่ม <b>⚡ ดูดลงฟอร์ม</b> หรือ <b>📝 ไปกรอกฟอร์ม</b> ได้ทันที
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2 no-print">
@@ -862,7 +883,7 @@
         </div>
       </div>
 
-      <!-- แถบตัวกรองด่วน (Quick Filter Pills) และช่องค้นหา -->
+      <!-- แถบตัวกรองด่วน (ระยะที่ 1: เหลือ 5 ปุ่มหลักตามลำดับงานจริง + Dropdown หมวดงาน/สถานะย่อย) -->
       <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3 no-print">
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" data-qf="ALL" onclick="setFileQuickFilter('ALL')"
@@ -873,63 +894,54 @@
             class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-amber-50 text-amber-900 border-amber-300">
             📝 ยังไม่บันทึกลงฟอร์ม <span id="qfNotRecordedCount" class="font-extrabold"></span>
           </button>
-          <button type="button" data-qf="GROUP_WEEKLY" onclick="setFileQuickFilter('GROUP_WEEKLY')"
-            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            ✅ งานประจำ (7)
-          </button>
-          <button type="button" data-qf="GROUP_PROJECT" onclick="setFileQuickFilter('GROUP_PROJECT')"
-            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            🗂️ โครงการ 2570 (19)
-          </button>
-          <button type="button" data-qf="PENDING_ROUND" onclick="setFileQuickFilter('PENDING_ROUND')"
-            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            ⏳ รอระบุวันที่/วงรอบ <span id="qfPendingRoundCount" class="font-extrabold"></span>
-          </button>
-          <button type="button" data-qf="UNSORTED" onclick="setFileQuickFilter('UNSORTED')"
-            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            ⚠️ ยังไม่ระบุ บช./เรื่อง
-          </button>
-          <button type="button" data-qf="รอตรวจสอบ" onclick="setFileQuickFilter('รอตรวจสอบ')"
-            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            🔎 รอตรวจสอบ
-          </button>
-          <button type="button" data-qf="ตรวจรับแล้ว" onclick="setFileQuickFilter('ตรวจรับแล้ว')"
-            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            ☑️ ตรวจรับแล้ว (รอบันทึก)
+          <button type="button" data-qf="NEEDS_SORT" onclick="setFileQuickFilter('NEEDS_SORT')"
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-orange-50 text-orange-800 border-orange-300">
+            ⚠️ รอคัดแยก <span id="qfNeedsSortCount" class="font-extrabold"></span>
           </button>
           <button type="button" data-qf="บันทึกแล้ว" onclick="setFileQuickFilter('บันทึกแล้ว')"
             class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300">
             ✅ บันทึกลงฟอร์มแล้ว <span id="qfRecordedCount" class="font-extrabold"></span>
           </button>
           <button type="button" data-qf="ส่งแก้ไข" onclick="setFileQuickFilter('ส่งแก้ไข')"
-            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            ⚠️ ส่งแก้ไข
-          </button>
-          <button type="button" data-qf="ไม่เกี่ยวข้อง" onclick="setFileQuickFilter('ไม่เกี่ยวข้อง')"
-            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300">
-            ➖ ไม่เกี่ยวข้อง
+            class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-rose-50 text-rose-700 border-rose-200">
+            ⚠️ ส่งแก้ไข <span id="qfFixCount" class="font-extrabold"></span>
           </button>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
-          <div class="lg:col-span-4">
-            <input id="fileSearchInput" type="text" oninput="renderFilesList()"
-              placeholder="ค้นหาชื่อไฟล์, รหัส DOC-, ผู้ส่ง, หมายเหตุ..."
+          <div class="lg:col-span-3">
+            <input id="fileSearchInput" type="text" oninput="renderFilesView()"
+              placeholder="🔍 ค้นหาชื่อไฟล์, รหัส DOC-, ผู้ส่ง, หมายเหตุ..."
               class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-slate-50 focus:bg-white outline-none focus:ring-2 focus:ring-navy-600" />
           </div>
-          <div class="lg:col-span-3">
-            <select id="fileFilterRound" onchange="renderFilesList()"
-              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+          <div class="lg:col-span-2">
+            <select id="fileFilterRound" onchange="renderFilesView()"
+              class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
             </select>
           </div>
           <div class="lg:col-span-2">
-            <select id="fileFilterBureau" onchange="renderFilesList()"
-              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+            <select id="fileFilterBureau" onchange="renderFilesView()"
+              class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
             </select>
           </div>
           <div class="lg:col-span-3">
-            <select id="fileFilterTopic" onchange="renderFilesList()"
-              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+            <select id="fileFilterTopic" onchange="renderFilesView()"
+              class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white outline-none focus:ring-2 focus:ring-navy-600">
+            </select>
+          </div>
+          <div class="lg:col-span-2">
+            <select id="fileFilterStatus" onchange="renderFilesView()"
+              class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-slate-50 outline-none focus:ring-2 focus:ring-navy-600">
+              <option value="ALL">หมวดงาน / สถานะย่อย</option>
+              <option value="GROUP_WEEKLY">✅ เฉพาะงานประจำ (7 ฟอร์ม)</option>
+              <option value="GROUP_PROJECT">🗂️ เฉพาะโครงการ 2570 (19 ฟอร์ม)</option>
+              <option value="PENDING_ROUND">⏳ รอระบุวันที่/วงรอบ</option>
+              <option value="UNSORTED">⚠️ ยังไม่ระบุ บช./เรื่อง</option>
+              <option value="รอตรวจสอบ">🔎 รอตรวจสอบ</option>
+              <option value="ตรวจรับแล้ว">☑️ ตรวจรับแล้ว (รอบันทึก)</option>
+              <option value="บันทึกแล้ว">✅ บันทึกลงฟอร์มแล้ว</option>
+              <option value="ส่งแก้ไข">⚠️ ส่งแก้ไข</option>
+              <option value="ไม่เกี่ยวข้อง">➖ ไม่เกี่ยวข้อง</option>
             </select>
           </div>
         </div>
@@ -964,29 +976,33 @@
                 <p id="sorterMeta" class="text-[11px] text-blue-200">เลือกไฟล์จากรายการฝั่งซ้าย</p>
                 <h3 id="sorterTitle" class="text-sm sm:text-base font-bold truncate mt-0.5">ยังไม่ได้เลือกไฟล์</h3>
               </div>
-              <div id="sorterTopActions" class="hidden shrink-0 flex flex-wrap items-center gap-1.5">
+              <!-- แถบปุ่มบนหัวพรีวิว (ระยะที่ 1: แยกปุ่มหลักให้เด่น และปรับปุ่มรองให้กระชับไม่แย่งสายตา) -->
+              <div id="sorterTopActions" class="hidden shrink-0 flex flex-wrap items-center gap-1.5 no-print">
                 <button id="sorterJumpToFormBtn" type="button" onclick="jumpToSummaryFromCurrentFile()"
-                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-xs transition"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-xs transition"
                   title="เปิดหน้ากรอกข้อมูลของแบบฟอร์มและหน่วยงานนี้ทันที">
-                  📝 ไปกรอกตัวเลขฟอร์มนี้ &rarr;
+                  📝 ไปกรอกฟอร์ม
                 </button>
                 <button id="sorterMarkRecordedBtn" type="button" onclick="quickToggleFileRecorded()"
                   title="ติ๊ก 1 คลิกเพื่อทำเครื่องหมายว่าได้นำข้อมูลจากไฟล์นี้บันทึกลงแบบฟอร์มเรียบร้อยแล้ว"
                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition">
                   ☑️ ติ๊กบันทึกแล้ว
                 </button>
-                <button id="toggleSorterControlsBtn" type="button" onclick="toggleSorterControlsPanel()"
-                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 text-blue-100 border border-white/15 transition">
-                  ▲ ย่อแผงคัดแยก
-                </button>
+                <span class="w-px h-5 bg-white/20 mx-0.5 hidden sm:inline-block"></span>
                 <a id="sorterOpenDriveBtn" href="#" target="_blank" rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition">
-                  📂 เปิด Drive
+                  title="เปิดไฟล์ต้นฉบับใน Google Drive"
+                  class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold bg-white/10 hover:bg-white/20 text-blue-100 border border-white/15 transition">
+                  📂 Drive
                 </a>
+                <button id="toggleSorterControlsBtn" type="button" onclick="toggleSorterControlsPanel()"
+                  title="ย่อหรือกางแผงคัดแยกหมวดหมู่เพื่อให้เห็นตารางพรีวิวเต็มจอ"
+                  class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold bg-white/10 hover:bg-white/20 text-blue-100 border border-white/15 transition">
+                  ▲ ย่อแผง
+                </button>
                 <button id="sorterDeleteFileBtn" type="button" onclick="openDeleteFileConfirmModal()"
                   title="ลบไฟล์นี้ออกจากระบบและย้ายลงถังขยะ Google Drive"
-                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600/90 hover:bg-rose-500 text-white transition">
-                  🗑️ ลบไฟล์
+                  class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 border border-rose-400/30 transition">
+                  🗑️
                 </button>
               </div>
             </div>
@@ -1111,7 +1127,7 @@
     <!-- หน้า 5: สรุปตัวเลข & กราฟ (ครบ 27 แบบฟอร์ม จัด 4 หมวด + ปักหมุด ⭐) -->
     <!-- ================================================================== -->
     <section id="view-SUMMARY" class="hidden space-y-4 animate-fade-in">
-      <!-- หัวข้อ + ปุ่มเครื่องมือด้านบน -->
+      <!-- หัวข้อ + ปุ่มเครื่องมือด้านบน (ระยะที่ 1: คงปุ่มหลักไว้ด้านนอก ยุบปุ่มรองเข้าเมนูพับ ⋯ เครื่องมืออื่น ▾ โดยคงกราฟไว้เหมือนเดิม 100%) -->
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div class="flex flex-wrap items-center gap-2">
@@ -1128,30 +1144,39 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 no-print">
-          <button id="toggleDashboardBtn" type="button" onclick="toggleSummaryDashboard()"
-            class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 shadow-xs transition">
-            📊 ซ่อนกราฟ/การ์ดสรุป
+          <!-- ปุ่มหลัก: Smart Paste (แทรกโดย JS_07), บันทึกทับยอด (สลับเป็น ⬇ ไปตารางล่างโดย JS_08), ส่ง LINE -->
+          <button id="summarySaveBtn" type="button" onclick="saveSummaryBatch()"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-60">
+            💾 บันทึกทับยอด
           </button>
           <button type="button" onclick="copyExecutiveSummaryForLine()"
             class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs transition">
             📋 สรุปรายงานส่ง LINE
           </button>
-          <button type="button" onclick="openRevisionModal()"
-            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-xs transition">
-            📜 ประวัติค่าเดิม
-          </button>
-          <button type="button" onclick="exportSummaryCSV()"
-            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-emerald-700 border border-emerald-300 shadow-xs transition">
-            ⬇️ ส่งออก CSV
-          </button>
-          <button type="button" onclick="window.print()"
-            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-navy-800 border border-slate-300 shadow-xs transition">
-            🖨️ พิมพ์ / A4
-          </button>
-          <button id="summarySaveBtn" type="button" onclick="saveSummaryBatch()"
-            class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-60">
-            💾 บันทึกทับยอด
-          </button>
+          <!-- เมนูพับรวมเครื่องมือรอง (ซ่อน/แสดงกราฟ, ประวัติค่าเดิม, ส่งออก CSV, พิมพ์ A4) -->
+          <div id="summaryMoreMenuWrap" class="relative inline-block">
+            <button id="summaryMoreMenuBtn" type="button" onclick="toggleSummaryMoreMenu()" aria-expanded="false"
+              title="เครื่องมือเพิ่มเติม: ซ่อน/แสดงกราฟ, ประวัติค่าเดิม, ส่งออก CSV, พิมพ์ A4"
+              class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 shadow-xs transition inline-flex items-center gap-1">
+              <span>⋯ เครื่องมืออื่น</span>
+              <span class="text-[10px]">▾</span>
+            </button>
+            <div id="summaryMoreMenuDropdown"
+              class="hidden absolute right-0 mt-1.5 w-52 bg-white rounded-xl border border-slate-200 shadow-xl p-1.5 z-40 space-y-0.5 text-left">
+              <button id="toggleDashboardBtn" type="button" onclick="toggleSummaryDashboard()">
+                📊 ซ่อนกราฟ/การ์ดสรุป
+              </button>
+              <button type="button" onclick="openRevisionModal()">
+                📜 ประวัติค่าเดิม
+              </button>
+              <button type="button" onclick="exportSummaryCSV()">
+                ⬇️ ส่งออก CSV
+              </button>
+              <button type="button" onclick="window.print()">
+                🖨️ พิมพ์ / A4
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1224,7 +1249,7 @@
         </div>
       </div>
 
-      <!-- ==================== โซนการ์ดสรุปข้อมูล + กราฟ ==================== -->
+      <!-- ==================== โซนการ์ดสรุปข้อมูล + กราฟ (คงการแสดงผลเริ่มต้นเหมือนเดิม 100%) ==================== -->
       <div id="summaryDashboardSection" class="space-y-4">
         <div id="summaryKpiCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
@@ -2214,7 +2239,7 @@
   <!-- ==================== Toast แจ้งเตือน ==================== -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none no-print"></div>
 
-  <!-- ==================== เชื่อมต่อ Apps Script API + ดึงไฟล์ JavaScript 13 โมดูลตามลำดับ ==================== -->
+  <!-- ==================== เชื่อมต่อ Apps Script API + ดึงไฟล์ JavaScript 14 โมดูลตามลำดับ ==================== -->
   <!-- 0. ตัวกลางเชื่อมต่อ GitHub Pages <-> Google Apps Script (ต้องโหลดเป็นไฟล์แรกสุด) -->
   <script src="api-bridge.js?v=2"></script>
 
@@ -2224,7 +2249,7 @@
   <!-- 2. โมดูลหน้า 1 (ภาพรวม & กำหนดส่ง), หน้า 2 (งานประจำ), หน้า 3 (โครงการ 2570) และ หน้า 4 (คัดแยกไฟล์) -->
   <script src="JS_02_Tracker.js?v=2"></script>
   <script src="JS_02B_Home_Projects.js?v=3"></script>
-  <script src="JS_03_Files_Upload.js?v=2"></script>
+  <script src="JS_03_Files_Upload.js?v=4"></script>
 
   <!-- 3. โมดูลหน้า 5 (แกนหลักตารางสรุป 27 ฟอร์ม + แดชบอร์ด KPI/กราฟ/LINE) -->
   <script src="JS_04_Summary_Engine.js?v=2"></script>
@@ -2237,10 +2262,10 @@
   <script src="JS_Project_Forms.js?v=2"></script>
   <script src="JS_06_Executive_Board.js?v=2"></script>
 
-  <!-- 5. โมดูลเสริมนำเข้าข้อมูลอัจฉริยะ (V3 Wizard 1→2→3) -->
-  <script src="JS_07_Smart_Import.js?v=3"></script>
+  <!-- 5. โมดูลเสริมนำเข้าข้อมูลอัจฉริยะ (V3 Wizard 1→2→3 — ระยะที่ 1) -->
+  <script src="JS_07_Smart_Import.js?v=4"></script>
 
-  <!-- 6. โมดูลเสริมแจ้งเตือนสถานะรายบรรทัด (เพิ่มใหม่ / แก้ไขแล้ว / เดิม / ยังไม่กรอก) -->
-  <script src="JS_08_Row_Status_Tracker.js?v=1"></script>
+  <!-- 6. โมดูลเสริมแจ้งเตือนสถานะรายบรรทัด + สลับปุ่มบันทึกหน้า 5 (ระยะที่ 1) -->
+  <script src="JS_08_Row_Status_Tracker.js?v=2"></script>
 </body>
 </html>
