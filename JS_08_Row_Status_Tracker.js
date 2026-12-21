@@ -13,6 +13,7 @@
  *   5. ซ่อนแถบสรุปและป้ายทั้งหมดอัตโนมัติเวลาสั่งพิมพ์ A4 (no-print)
  *   6. [ระยะที่ 1] สลับปุ่ม "💾 บันทึกทับยอด" ด้านบนเป็น "⬇ ไปตารางกรอกข้อมูลด้านล่าง" อัตโนมัติเมื่อเปิดฟอร์มรายสถานี/โครงการฯ
  *      (ยังคงแสดงกราฟและ KPI ไว้เหมือนเดิม) และควบคุมเมนูพับ "⋯ เครื่องมืออื่น ▾"
+ *   7. รองรับตารางพับ–กางราย บก./ภ.จว. (JS_10_Bureau_Drilldown.js) โดยข้ามแถวลูกไม่ให้ป้ายชนกัน
  * ============================================================================
  */
 
@@ -531,7 +532,10 @@
     const tbody = document.getElementById('summaryTableBody');
     if (!card || !tbody) return;
 
-    const rows = Array.from(tbody.querySelectorAll('tr'));
+    // เลือกเฉพาะแถวหลักระดับ บช./หน่วย (ข้ามแถวลูก บก./ภ.จว. ของ JS_10_Bureau_Drilldown)
+    const rows = Array.from(tbody.children).filter(function (tr) {
+      return tr.tagName === 'TR' && tr.getAttribute('data-crs-drilldown') !== '1';
+    });
     if (!rows.length) {
       const oldBar = document.getElementById('crsMainStatusBar');
       if (oldBar) oldBar.classList.add('hidden');
@@ -552,19 +556,24 @@
     const counts = { ALL: 0, NEW: 0, UPDATED: 0, EXISTING: 0, EMPTY: 0 };
 
     rows.forEach(function (tr) {
-      const tds = tr.querySelectorAll('td');
+      const tds = tr.children;
       if (tds.length < 2) return;
 
-      // ดึงชื่อหน่วยจากคอลัมน์ที่ 2 (ตัดข้อความป้ายของเราเองออกก่อนอ่าน)
+      // ดึงชื่อหน่วยจากคอลัมน์ที่ 2 (ตัดป้ายสถานะและปุ่มลูกศร ▶/▼ ของ JS_10 ออกก่อนอ่าน)
       const nameCell = tds[1];
       const oldBadge = nameCell.querySelector('.crs-row-badge-wrap');
       if (oldBadge) oldBadge.remove();
 
-      const unitName = String(nameCell.textContent || '')
-        .replace(/ไม่มีเหตุ|N\/A|บันทึกแล้ว/g, '')
-        .trim()
-        .split('\n')[0]
-        .trim();
+      let unitName = tr.getAttribute('data-crs-dd-bureau') || tr.getAttribute('data-crs-unit') || '';
+      if (!unitName) {
+        const clone = nameCell.cloneNode(true);
+        clone.querySelectorAll('.crs-row-badge-wrap, .crs-dd-ui, button').forEach(function (n) { n.remove(); });
+        unitName = String(clone.textContent || '')
+          .replace(/ไม่มีเหตุ|N\/A|บันทึกแล้ว|กรอกยอดรวม/g, '')
+          .trim()
+          .split('\n')[0]
+          .trim();
+      }
 
       if (!unitName || unitName.indexOf('รวมทั้ง') === 0) return;
 
@@ -641,8 +650,15 @@
       // แนบป้ายไว้ใต้ชื่อหน่วยในคอลัมน์ที่ 2 (ไม่เพิ่ม td ไม่กระทบความกว้างคอลัมน์)
       nameCell.appendChild(createRowBadgeElement(status, stampText, tooltipText));
 
-      // กรองแสดง/ซ่อนตามปุ่มตัวกรองด่วน
-      tr.style.display = matchesFilterCategory(status, RT.mainFilter) ? '' : 'none';
+      // กรองแสดง/ซ่อนตามปุ่มตัวกรองด่วน (พร้อมซิงก์การซ่อน/แสดงไปยังแถวลูก บก./ภ.จว. ของ บช. นี้ด้วย)
+      const isVisible = matchesFilterCategory(status, RT.mainFilter);
+      tr.style.display = isVisible ? '' : 'none';
+      const childRows = tbody.querySelectorAll('tr[data-crs-drilldown="1"]');
+      childRows.forEach(function (cTr) {
+        if (cTr.getAttribute('data-crs-dd-parent') === unitName) {
+          cTr.style.display = isVisible ? '' : 'none';
+        }
+      });
     });
 
     // แทรก/อัปเดตแถบสรุปเหนือตาราง 10 บช.
@@ -894,7 +910,7 @@
 
     const detailActive = isDetailFormPanelActive(ctx);
     const tbody = document.getElementById('summaryTableBody');
-    const hasTopDirtyEdits = Boolean(tbody && tbody.querySelector('.changed'));
+    const hasTopDirtyEdits = Boolean(tbody && tbody.querySelector('tr:not([data-crs-drilldown="1"]) .changed'));
 
     if (detailActive && !hasTopDirtyEdits) {
       // ซ่อนปุ่มบันทึกทับยอดด้านบนชั่วคราว และแสดงปุ่มทางลัดลงตารางล่างแทน
@@ -1025,10 +1041,10 @@
   function handleLiveCellChange(evt) {
     const target = evt.target;
     if (!target || !target.closest) return;
-    if (target.closest('[data-crs-tracker-ui="1"]')) return;
+    if (target.closest('[data-crs-tracker-ui="1"], [data-crs-drilldown="1"]')) return;
 
     const tr = target.closest('tr');
-    if (!tr) return;
+    if (!tr || tr.getAttribute('data-crs-drilldown') === '1') return;
 
     const ctx = detectActiveSummaryContext();
 
@@ -1188,13 +1204,26 @@
 
     const observerCallback = function (mutations) {
       if (RT.isApplying) return;
-      // ข้ามการเปลี่ยนแปลงที่เกิดจากป้ายหรือแถบของโมดูลนี้เอง
+      // ข้ามการเปลี่ยนแปลงที่เกิดจากป้ายของโมดูลนี้ หรือจากการกาง/พับแถวลูกของ JS_10
+      const isInternalNode = function (node) {
+        if (!node || node.nodeType !== 1) return false;
+        return Boolean(
+          node.getAttribute('data-crs-tracker-ui') === '1' ||
+          node.getAttribute('data-crs-drilldown') === '1' ||
+          (node.closest && node.closest('[data-crs-tracker-ui="1"], [data-crs-drilldown="1"]'))
+        );
+      };
+
       let relevant = false;
       for (let i = 0; i < mutations.length; i++) {
         const m = mutations[i];
         const targetEl = (m.target && m.target.nodeType === 1) ? m.target : (m.target ? m.target.parentElement : null);
-        if (targetEl && targetEl.closest && targetEl.closest('[data-crs-tracker-ui="1"]')) {
-          continue;
+        if (isInternalNode(targetEl)) continue;
+
+        if (m.type === 'childList') {
+          const touched = Array.from(m.addedNodes || []).concat(Array.from(m.removedNodes || []));
+          const hasNonInternal = touched.some(function (n) { return n.nodeType === 1 && !isInternalNode(n); });
+          if (touched.length > 0 && !hasNonInternal) continue;
         }
         relevant = true;
         break;
