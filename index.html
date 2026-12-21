@@ -45,7 +45,7 @@
   </script>
 
   <!-- ดึงไฟล์สไตล์ Enterprise Design System (แพ็กเกจ A+) จาก styles.css -->
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
@@ -1401,8 +1401,8 @@
               <div>
                 <h3 id="summaryTableTitle" class="text-sm sm:text-base font-bold">ตารางสรุป</h3>
                 <p id="summaryTableSub" class="text-[11px] text-blue-200">
-                  ช่องสีฟ้า (รวมทั้งสิ้น) พิมพ์กรอกเองได้อิสระ &bull; ช่องสีเหลือง = มีการแก้ไขจากค่าเดิม (ยังไม่บันทึก)
-                </p>
+    คลิกปุ่ม <b>▶</b> หน้าชื่อ บช. เพื่อกางดู/กรอกรายละเอียดราย บก./ภ.จว. &bull; ช่องสีฟ้า (รวมทั้งสิ้น) พิมพ์กรอกเองได้อิสระ &bull; ช่องสีเหลือง = มีการแก้ไขจากค่าเดิม (ยังไม่บันทึก)
+  </p>
               </div>
               <div class="flex items-center gap-2 no-print">
                 <button id="summaryAutoSumAllBtn" type="button" onclick="applyAllSuggestedTotals()"
@@ -2390,10 +2390,13 @@
   <!-- 5. โมดูลเสริมนำเข้าข้อมูลอัจฉริยะ (V3 Wizard 1→2→3) -->
   <script src="JS_07_Smart_Import.js?v=4"></script>
 
-  <!-- 6. โมดูลเสริมแจ้งเตือนสถานะรายบรรทัด + สลับปุ่มบันทึกหน้า 5 -->
-  <script src="JS_08_Row_Status_Tracker.js?v=2"></script>
+  <!-- 6. โมดูลเสริมแจ้งเตือนสถานะรายบรรทัด + สลับปุ่มบันทึกหน้า 5 (รองรับแถวลูก บก./ภ.จว.) -->
+  <script src="JS_08_Row_Status_Tracker.js?v=3"></script>
 
-  <!-- 7. โมดูลเสริมแพ็กเกจ A+ (Sidebar พับได้, Mobile Drawer, War-Room Dark Mode, KPI Count-Up, Lucide Icons) -->
-  <script src="JS_09_Enterprise_UI.js?v=1"></script>
+  <!-- 7. โมดูลเสริมแพ็กเกจ A+ (Sidebar พับได้, Mobile Drawer, War-Room Dark Mode, KPI Count-Up, Bot Health Monitor) -->
+  <script src="JS_09_Enterprise_UI.js?v=2"></script>
+
+  <!-- 8. โมดูลตารางภาพรวม บช. กดคลี่ดู/กรอกรายละเอียดราย บก./ภ.จว. แบบครบชุด (Hybrid Roll-Up + โครงการฯ) -->
+  <script src="JS_10_Bureau_Drilldown.js?v=1"></script>
 </body>
 </html>
