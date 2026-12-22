@@ -1,13 +1,13 @@
 /**
    * ==========================================================================
    * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
-   * ไฟล์ฝั่งหน้าเว็บที่ 6: JS_05_Summary_Dashboard.html
-   * เรียกใช้ต่อจาก JS_04_Summary_Engine.html ผ่าน <?!= include('JS_05_Summary_Dashboard'); ?>
+   * ไฟล์ฝั่งหน้าเว็บที่ 6: JS_05_Summary_Dashboard.js
+   * (อัปเดตแยก KPI, กราฟ, ข้อความส่ง LINE และตารางสรุปของ FORM_7 เอกสารแนบ 2 ออกจาก FORM_4)
    * หน้าที่:
    *   1. สร้างการ์ดสรุปข้อมูล (KPI 4 ใบ) รองรับครบทั้ง 27 แบบฟอร์มมาตรฐาน + ฟอร์มใหม่ในอนาคต
    *   2. สร้างกราฟ Chart.js 2 ชุด (เปรียบเทียบรายหน่วยเป้าหมาย และสัดส่วนองค์ประกอบย่อย)
    *   3. สร้างข้อความสรุปรายงานผู้บังคับบัญชาพร้อมคัดลอกส่ง LINE (รองรับรอบ 6/12 ด., N/A, ทศนิยม)
-   *   4. วาดตารางเสริมเฉพาะแบบฟอร์ม (ฟอร์ม 2, 3, 4/7, 5) และส่งต่อการวาดตารางกรอกรายละเอียด
+   *   4. วาดตารางเสริมเฉพาะแบบฟอร์ม (ฟอร์ม 2, 3, 4, 5, 7) และส่งต่อการวาดตารางกรอกรายละเอียด
    *      ไปยัง JS_Form_1_2_Roster, JS_Form_Tambon, JS_Form_Workgroup และ JS_Project_Forms
    * ==========================================================================
    */
@@ -176,14 +176,33 @@
         { label: 'อยู่ระหว่างดำเนินการ / คงค้าง', value: `${pendingResolve.toLocaleString()} เรื่อง`, sub: 'ติดตามความคืบหน้าราย บช.', accent: 'bg-rose-500', valCls: 'text-rose-700' },
         { label: 'บช. ที่มีเรื่องรับแจ้งมากที่สุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} เรื่อง` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
       ];
-    } else if (fk === 'FORM_4' || fk === 'FORM_7') {
+    } else if (fk === 'FORM_4') {
       const med = getSummaryColumnTotal('medicine'), drg = getSummaryColumnTotal('drugs');
       const alc = getSummaryColumnTotal('alcohol'), psy = getSummaryColumnTotal('psychiatric');
       cards = [
-        { label: fk === 'FORM_7' ? 'รวมขึ้นทะเบียนคนคลุ้มคลั่ง' : 'รวมคนคลุ้มคลั่งทั้งสิ้น', value: `${grandPrimary.toLocaleString()} คน`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'รวมคนคลุ้มคลั่งทั้งสิ้น', value: `${grandPrimary.toLocaleString()} คน`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
         { label: 'สารเสพติด / การใช้ยา', value: `${drg.toLocaleString()} / ${med.toLocaleString()} คน`, sub: `สารเสพติด ${drg.toLocaleString()} • การใช้ยา ${med.toLocaleString()}`, accent: 'bg-rose-500', valCls: 'text-rose-700' },
         { label: 'ดื่มสุรา / จิตเวช', value: `${alc.toLocaleString()} / ${psy.toLocaleString()} คน`, sub: `ดื่มสุรา ${alc.toLocaleString()} • จิตเวช ${psy.toLocaleString()}`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
         { label: 'บช. ที่พบมากที่สุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} คน` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+      ];
+    } else if (fk === 'FORM_7') {
+      // แยกการ์ด KPI ของรายการที่ 7 (เอกสารแนบ 2: จิตเวช รักษา/ไม่รักษา | ยาเสพติด บำบัด/ไม่บำบัด)
+      const pTreated = getSummaryColumnTotal('psychTreated');
+      const pUntreated = getSummaryColumnTotal('psychUntreated');
+      const dTreated = getSummaryColumnTotal('drugTreated');
+      const dUntreated = getSummaryColumnTotal('drugUntreated');
+      const psychTotal = pTreated + pUntreated;
+      const drugTotal = dTreated + dUntreated;
+      const untreatedTotal = pUntreated + dUntreated;
+      const psychTreatedPct = psychTotal > 0 ? ((pTreated / psychTotal) * 100).toFixed(1) : '0.0';
+      const drugTreatedPct = drugTotal > 0 ? ((dTreated / drugTotal) * 100).toFixed(1) : '0.0';
+      const untreatedPct = grandPrimary > 0 ? ((untreatedTotal / grandPrimary) * 100).toFixed(1) : '0.0';
+
+      cards = [
+        { label: 'จำนวนบุคคลคลุ้มคลั่งในพื้นที่รวม', value: `${grandPrimary.toLocaleString()} คน`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+        { label: 'กลุ่มจิตเวช (รักษา / ไม่รักษา)', value: `${psychTotal.toLocaleString()} คน`, sub: `รักษา/กินยา ${pTreated.toLocaleString()} (${psychTreatedPct}%) • ไม่รักษา ${pUntreated.toLocaleString()}`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+        { label: 'กลุ่มยาเสพติด (บำบัด / ไม่บำบัด)', value: `${drugTotal.toLocaleString()} คน`, sub: `บำบัด/กินยา ${dTreated.toLocaleString()} (${drugTreatedPct}%) • ไม่บำบัด ${dUntreated.toLocaleString()}`, accent: 'bg-sky-500', valCls: 'text-sky-700' },
+        { label: 'ไม่ได้รับการรักษา/บำบัด (กลุ่มเฝ้าระวัง)', value: `${untreatedTotal.toLocaleString()} คน (${untreatedPct}%)`, sub: topUnit ? `บช. สูงสุด: ${topUnit.unit} (${topUnit.val.toLocaleString()} คน)` : 'ยังไม่มีข้อมูล', accent: 'bg-rose-500', valCls: 'text-rose-700' }
       ];
     } else if (fk === 'FORM_5') {
       const channels = [
@@ -473,6 +492,23 @@
         },
         options: buildStandardBarOptions('เรื่อง', false)
       };
+    } else if (fk === 'FORM_7') {
+      pTitle = 'จำนวนบุคคลคลุ้มคลั่งแยกประเภท (จิตเวช / ยาเสพติด) ราย 10 บช.';
+      pSub = 'แสดงสัดส่วนผู้ได้รับการรักษา-บำบัด เทียบกับผู้ไม่ได้รับการรักษา-บำบัด (หน่วย: คน)';
+      pBadge = 'เอกสารแนบ 2';
+      primaryConfig = {
+        type: 'bar',
+        data: {
+          labels: labelsUnits,
+          datasets: [
+            { label: 'จิตเวช: รักษา/กินยาต่อเนื่อง', data: labelsUnits.map(u => getUnitColVal(u, 'psychTreated')), backgroundColor: '#10B981', borderRadius: 3 },
+            { label: 'จิตเวช: ไม่รักษา/ไม่กินยา', data: labelsUnits.map(u => getUnitColVal(u, 'psychUntreated')), backgroundColor: '#4F46E5', borderRadius: 3 },
+            { label: 'ยาเสพติด: บำบัด/กินยาต่อเนื่อง', data: labelsUnits.map(u => getUnitColVal(u, 'drugTreated')), backgroundColor: '#0EA5E9', borderRadius: 3 },
+            { label: 'ยาเสพติด: ไม่ได้รับการบำบัด', data: labelsUnits.map(u => getUnitColVal(u, 'drugUntreated')), backgroundColor: '#E11D48', borderRadius: 3 }
+          ]
+        },
+        options: buildStandardBarOptions('คน', false, true)
+      };
     } else if (fk === 'FORM_5') {
       pTitle = 'จำนวน Content แยกตาม 5 ช่องทาง Social Media ราย 10 บช.';
       pBadge = '5 ช่องทาง';
@@ -658,12 +694,31 @@
         },
         options: buildStandardBarOptions('เรื่อง', true)
       };
-    } else if (fk === 'FORM_4' || fk === 'FORM_7') {
+    } else if (fk === 'FORM_4') {
       sTitle = 'สัดส่วนประเภทคนคลุ้มคลั่ง (4 ประเภท)';
       sBadge = '4 ประเภท';
       secondaryConfig = {
         type: 'doughnut',
         data: { labels: ['การใช้ยา', 'สารเสพติด', 'ดื่มสุรา', 'จิตเวช'], datasets: [{ data: ['medicine', 'drugs', 'alcohol', 'psychiatric'].map(getSummaryColumnTotal), backgroundColor: ['#0EA5E9', '#E11D48', '#F59E0B', '#4F46E5'] }] },
+        options: buildDoughnutOptions('คน')
+      };
+    } else if (fk === 'FORM_7') {
+      sTitle = 'สัดส่วนบุคคลคลุ้มคลั่งแยกประเภท (เอกสารแนบ 2)';
+      sBadge = 'จิตเวช / ยาเสพติด';
+      secondaryConfig = {
+        type: 'doughnut',
+        data: {
+          labels: [
+            'จิตเวช (รักษา/กินยาต่อเนื่อง)',
+            'จิตเวช (ไม่รักษา/ไม่กินยา)',
+            'ยาเสพติด (บำบัด/กินยาต่อเนื่อง)',
+            'ยาเสพติด (ไม่ได้รับการบำบัด)'
+          ],
+          datasets: [{
+            data: ['psychTreated', 'psychUntreated', 'drugTreated', 'drugUntreated'].map(getSummaryColumnTotal),
+            backgroundColor: ['#10B981', '#4F46E5', '#0EA5E9', '#E11D48']
+          }]
+        },
         options: buildDoughnutOptions('คน')
       };
     } else if (fk === 'FORM_5') {
@@ -878,8 +933,16 @@
       const resTot = getSummaryColumnTotal('resolved');
       const pct = grandPrimary > 0 ? ((resTot / grandPrimary) * 100).toFixed(1) : '0.0';
       lines.push(`• รับแจ้งรวม: ${grandPrimary.toLocaleString()} เรื่อง | แก้ไขแล้ว: ${resTot.toLocaleString()} เรื่อง (${pct}%)`);
-    } else if (fk === 'FORM_4' || fk === 'FORM_7') {
+    } else if (fk === 'FORM_4') {
       lines.push(`• ยอดรวมคนคลุ้มคลั่ง: ${grandPrimary.toLocaleString()} คน (สารเสพติด ${getSummaryColumnTotal('drugs').toLocaleString()} | ยา ${getSummaryColumnTotal('medicine').toLocaleString()} | สุรา ${getSummaryColumnTotal('alcohol').toLocaleString()} | จิตเวช ${getSummaryColumnTotal('psychiatric').toLocaleString()})`);
+    } else if (fk === 'FORM_7') {
+      const pT = getSummaryColumnTotal('psychTreated');
+      const pU = getSummaryColumnTotal('psychUntreated');
+      const dT = getSummaryColumnTotal('drugTreated');
+      const dU = getSummaryColumnTotal('drugUntreated');
+      lines.push(`• จำนวนบุคคลคลุ้มคลั่งในพื้นที่รวม (เอกสารแนบ 2): ${grandPrimary.toLocaleString()} คน`);
+      lines.push(`  - จิตเวช รวม ${(pT + pU).toLocaleString()} คน (รักษา/กินยาต่อเนื่อง ${pT.toLocaleString()} | ไม่ได้รับการรักษา ${pU.toLocaleString()})`);
+      lines.push(`  - ยาเสพติด รวม ${(dT + dU).toLocaleString()} คน (บำบัด/กินยาต่อเนื่อง ${dT.toLocaleString()} | ไม่ได้รับการบำบัด ${dU.toLocaleString()})`);
     } else if (fk === 'FORM_5') {
       lines.push(`• รวม Content Social Media: ${grandPrimary.toLocaleString()} โพสต์ (FB ${getSummaryColumnTotal('fb').toLocaleString()} | LINE ${getSummaryColumnTotal('lineOfficial').toLocaleString()} | TikTok ${getSummaryColumnTotal('tiktok').toLocaleString()} | IG ${getSummaryColumnTotal('ig').toLocaleString()})`);
     } else if (fk === 'DOC_10') {
@@ -1023,8 +1086,8 @@
       return;
     }
 
-    // 5) แบบฟอร์ม 4 และ 7: สรุปประเภทคนคลุ้มคลั่ง 4 ประเภท
-    if (formDef.key === 'FORM_4' || formDef.key === 'FORM_7') {
+    // 5) แบบฟอร์ม 4: สรุปประเภทคนคลุ้มคลั่ง 4 ประเภท
+    if (formDef.key === 'FORM_4') {
       panel.classList.remove('hidden');
       const f4Items = [
         { no: 1, title: 'การใช้ยา (คน)', val: getSummaryColumnTotal('medicine'), color: 'bg-sky-500' },
@@ -1044,6 +1107,66 @@
                 return `<tr class="hover:bg-slate-50"><td class="px-3 py-2 text-center text-slate-500">${r.no}</td><td class="px-3 py-2 font-bold">${escapeHtml(r.title)}</td><td class="px-3 py-2 text-right font-extrabold text-navy-900">${r.val.toLocaleString()}</td><td class="px-3 py-2 text-right font-bold text-indigo-700">${pct.toFixed(2)}%</td><td class="px-3 py-2"><div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${r.color} rounded-full" style="width:${Math.min(100, pct)}%"></div></div></td></tr>`;
               }).join('')}</tbody>
               <tfoot><tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/30"><td colspan="2" class="px-3 py-2.5 text-right">รวมทั้ง 4 ประเภท</td><td class="px-3 py-2.5 text-right">${sum4.toLocaleString()}</td><td class="px-3 py-2.5 text-right text-indigo-700">${sum4 > 0 ? '100.00%' : '0.00%'}</td><td></td></tr></tfoot>
+            </table>
+          </div>
+        </div>`;
+      return;
+    }
+
+    // 5B) แบบฟอร์ม 7 (เอกสารแนบ 2): สรุปภาพรวมการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท (จิตเวช / ยาเสพติด)
+    if (formDef.key === 'FORM_7') {
+      panel.classList.remove('hidden');
+      const f7Items = [
+        { no: 1, group: 'จิตเวช',   groupCls: 'bg-indigo-100 text-indigo-800', title: 'ได้รับการรักษา/กินยาต่อเนื่อง',         val: getSummaryColumnTotal('psychTreated'),   color: 'bg-emerald-500' },
+        { no: 2, group: 'จิตเวช',   groupCls: 'bg-indigo-100 text-indigo-800', title: 'ไม่ได้รับการรักษา/ไม่ได้กินยาต่อเนื่อง', val: getSummaryColumnTotal('psychUntreated'), color: 'bg-indigo-500' },
+        { no: 3, group: 'ยาเสพติด', groupCls: 'bg-sky-100 text-sky-800',       title: 'ได้รับการบำบัด/ได้กินยาต่อเนื่อง',       val: getSummaryColumnTotal('drugTreated'),    color: 'bg-sky-500' },
+        { no: 4, group: 'ยาเสพติด', groupCls: 'bg-sky-100 text-sky-800',       title: 'ไม่ได้รับการบำบัด',                    val: getSummaryColumnTotal('drugUntreated'),  color: 'bg-rose-500' }
+      ];
+      const sum7 = f7Items.reduce((s, r) => s + r.val, 0);
+      const treatedAll = f7Items[0].val + f7Items[2].val;
+      const untreatedAll = f7Items[1].val + f7Items[3].val;
+
+      panel.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-4 py-3 bg-navy-800 text-white flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-bold">สรุปภาพรวมการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท — เอกสารแนบ 2 (รวมทั้ง ${escapeHtml(STATE.orgName)})</h4>
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">รักษา/บำบัดต่อเนื่อง: ${treatedAll.toLocaleString()} คน</span>
+              <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/30">ยังไม่รักษา/ไม่บำบัด: ${untreatedAll.toLocaleString()} คน</span>
+            </div>
+          </div>
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700 border-b border-slate-300">
+                  <th class="px-3 py-2 text-center w-14">ลำดับ</th>
+                  <th class="px-3 py-2 text-center w-28">ประเภทหลัก</th>
+                  <th class="px-3 py-2 text-left">สถานะการรักษา / บำบัด</th>
+                  <th class="px-3 py-2 text-right w-32">จำนวน (คน)</th>
+                  <th class="px-3 py-2 text-right w-28">ร้อยละ</th>
+                  <th class="px-3 py-2 text-left w-52">สัดส่วน</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">${f7Items.map(r => {
+                const pct = sum7 > 0 ? ((r.val / sum7) * 100) : 0;
+                return `
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-3 py-2 text-center text-slate-500">${r.no}</td>
+                    <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r.groupCls}">${escapeHtml(r.group)}</span></td>
+                    <td class="px-3 py-2 font-bold text-slate-800">${escapeHtml(r.title)}</td>
+                    <td class="px-3 py-2 text-right font-extrabold text-navy-900">${r.val.toLocaleString()}</td>
+                    <td class="px-3 py-2 text-right font-bold text-indigo-700">${pct.toFixed(2)}%</td>
+                    <td class="px-3 py-2"><div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${r.color} rounded-full" style="width:${Math.min(100, pct)}%"></div></div></td>
+                  </tr>`;
+              }).join('')}</tbody>
+              <tfoot>
+                <tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/30">
+                  <td colspan="3" class="px-3 py-2.5 text-right">รวมจำนวนบุคคลคลุ้มคลั่งในพื้นที่ทั้งสิ้น</td>
+                  <td class="px-3 py-2.5 text-right">${sum7.toLocaleString()}</td>
+                  <td class="px-3 py-2.5 text-right text-indigo-700">${sum7 > 0 ? '100.00%' : '0.00%'}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </div>`;
