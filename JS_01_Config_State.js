@@ -1,8 +1,8 @@
 /**
    * ==========================================================================
    * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
-   * ไฟล์ฝั่งหน้าเว็บที่ 1 (ศูนย์กลางข้อมูลและสถานะ): JS_01_Config_State.html
-   * เรียกใช้เป็นไฟล์แรกใน Index.html ผ่าน <?!= include('JS_01_Config_State'); ?>
+   * ไฟล์ฝั่งหน้าเว็บที่ 1 (ศูนย์กลางข้อมูลและสถานะ): JS_01_Config_State.js
+   * (อัปเดตหัวตาราง FORM_7 เอกสารแนบ 2: จิตเวช/ยาเสพติด ตรงต้นแบบ)
    * หน้าที่:
    *   1. ค่าตั้งต้นมาตรฐานครบทั้ง 27 แบบฟอร์ม ตรงตามหนังสือ ผอ. ด่วนที่สุด ที่ 0007.24/2097
    *      (10 บช., ภ.2-9 ชายแดน, 13 หน่วยฝึกอบรม ศฝร./บช.ศ./รร.นรต./วพ.ตร., รพ.ตร. และ 85 บก./ภ.จว.)
@@ -51,13 +51,13 @@
 
   const DEFAULT_TOPICS = [
     // --- กลุ่ม 1: รายงานประจำ (7 ฟอร์ม) ---
-    { key: 'FORM_1_1',       group: 'WEEKLY',         short: '1.1 เกษียณฯ (สรุป)',       label: '1.1 ตำรวจเกษียณฯ (สรุป)',                   folderName: '01_ตำรวจเกษียณจิตอาสา',                        keywords: ['1.1', 'เกษียณ', 'จิตอาสา'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
-    { key: 'FORM_1_2',       group: 'WEEKLY',         short: '1.2 บัญชีรายชื่อฯ',         label: '1.2 บัญชีรายชื่อเกษียณฯ',                   folderName: '01_ตำรวจเกษียณจิตอาสา',                        keywords: ['1.2', 'บัญชีรายชื่อ'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
-    { key: 'FORM_2',         group: 'WEEKLY',         short: '2. ปชช. (12 ข้อ)',          label: '2. ความต้องการ ปชช. (12 ข้อ / เอกสาร 6)',   folderName: '02_ความต้องการปชช_12ข้อ',                      keywords: ['12ข้อ', '12 ข้อ', '11 ด้าน', 'เอกสาร 6', 'ความต้องการของ ปชช. (1)'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
-    { key: 'FORM_3',         group: 'WEEKLY',         short: '3. ปชช. (4 ข้อ)',           label: '3. ความต้องการ ปชช. (4 ด้าน / เอกสาร 6)',   folderName: '03_ความต้องการปชช_4ข้อ',                       keywords: ['4ข้อ', '4 ข้อ', '4 ด้าน', 'เอกสาร 6', 'เร่งด่วน'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
-    { key: 'FORM_4',         group: 'WEEKLY',         short: '4. คนคลุ้มคลั่ง',           label: '4. จำนวนคนคลุ้มคลั่ง',                       folderName: '04_บุคคลคลุ้มคลั่ง',                           keywords: ['คลุ้มคลั่ง', 'ประเภทคน', 'จิตเวช', '4.'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
-    { key: 'FORM_5',         group: 'WEEKLY',         short: '5. พื้นที่สื่อ (เอก3)',      label: '5. ครอบครองพื้นที่สื่อ (เอกสาร 3 • รายเดือน)', folderName: '05_การครอบครองพื้นที่สื่อ',                keywords: ['เอกสาร 3', 'สื่อ', 'ครอบครอง', 'ประชาสัมพันธ์', 'tiktok', 'facebook', '5.'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
-    { key: 'FORM_7',         group: 'WEEKLY',         short: '7. ขึ้นทะเบียนคลุ้มคลั่ง',  label: '7. ขึ้นทะเบียนบุคคลคลุ้มคลั่ง',               folderName: '04_บุคคลคลุ้มคลั่ง',                           keywords: ['ฟอร์ม7', 'ฟอร์ม 7', '7.', 'สำรวจบุคคล', 'ขึ้นทะเบียน'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
+    { key: 'FORM_1_1',       group: 'WEEKLY',         short: '1.1 เกษียณฯ (สรุป)',       label: '1.1 ตำรวจเกษียณฯ (สรุป)',                    folderName: '01_ตำรวจเกษียณจิตอาสา',                        keywords: ['1.1', 'เกษียณ', 'จิตอาสา'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
+    { key: 'FORM_1_2',       group: 'WEEKLY',         short: '1.2 บัญชีรายชื่อฯ',         label: '1.2 บัญชีรายชื่อเกษียณฯ',                    folderName: '01_ตำรวจเกษียณจิตอาสา',                        keywords: ['1.2', 'บัญชีรายชื่อ'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
+    { key: 'FORM_2',         group: 'WEEKLY',         short: '2. ปชช. (12 ข้อ)',          label: '2. ความต้องการ ปชช. (12 ข้อ / เอกสาร 6)',    folderName: '02_ความต้องการปชช_12ข้อ',                      keywords: ['12ข้อ', '12 ข้อ', '11 ด้าน', 'เอกสาร 6', 'ความต้องการของ ปชช. (1)'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
+    { key: 'FORM_3',         group: 'WEEKLY',         short: '3. ปชช. (4 ข้อ)',           label: '3. ความต้องการ ปชช. (4 ด้าน / เอกสาร 6)',    folderName: '03_ความต้องการปชช_4ข้อ',                       keywords: ['4ข้อ', '4 ข้อ', '4 ด้าน', 'เอกสาร 6', 'เร่งด่วน'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
+    { key: 'FORM_4',         group: 'WEEKLY',         short: '4. คนคลุ้มคลั่ง',           label: '4. จำนวนคนคลุ้มคลั่ง',                        folderName: '04_บุคคลคลุ้มคลั่ง',                           keywords: ['คลุ้มคลั่ง', 'ประเภทคน', 'จิตเวช', '4.'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
+    { key: 'FORM_5',         group: 'WEEKLY',         short: '5. พื้นที่สื่อ (เอก3)',      label: '5. ครอบครองพื้นที่สื่อ (เอกสาร 3 • รายเดือน)', folderName: '05_การครอบครองพื้นที่สื่อ',                   keywords: ['เอกสาร 3', 'สื่อ', 'ครอบครอง', 'ประชาสัมพันธ์', 'tiktok', 'facebook', '5.'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
+    { key: 'FORM_7',         group: 'WEEKLY',         short: '7. ขึ้นทะเบียนคลุ้มคลั่ง',  label: '7. ขึ้นทะเบียนบุคคลคลุ้มคลั่ง (เอกสารแนบ 2)', folderName: '04_บุคคลคลุ้มคลั่ง',                           keywords: ['ฟอร์ม7', 'ฟอร์ม 7', '7.', 'สำรวจบุคคล', 'ขึ้นทะเบียน', 'ขึ้นทะเบียนบุคคลคลุ้มคลั่ง', 'แยกประเภท', 'เอกสารแนบ 2', 'ได้รับการรักษา', 'ได้รับการบำบัด'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
 
     // --- กลุ่ม 2: เอกสารโครงการฯ จัดตั้ง / อบรม / ใบสมัคร (10 ฟอร์ม) ---
     { key: 'FORM_TAMBON',    group: 'PROJECT_SETUP',  short: 'เอกสาร 1-1 ตร.ตำบล',        label: 'เอกสาร 1-1 ตำรวจประจำตำบล',                 folderName: '07_คำสั่งแต่งตั้งตำรวจประจำตำบล',              keywords: ['เอกสาร 1-1', 'ตำรวจประจำตำบล', 'แบ่งพื้นที่รับผิดชอบ'], isCustom: false, status: 'ACTIVE', showInMatrix: true },
@@ -174,7 +174,7 @@
     FORM_3:         { scheduleType: 'WEEKLY',      dueDate: '',           dueDate6M: '',           dueDate12M: '',           dayOfMonth: 0,  warnDays: 2,  note: 'ทุกวันพฤหัสบดีของสัปดาห์ (เอกสาร 6 แนวทางฯ ข้อ 3.1.5)' },
     FORM_4:         { scheduleType: 'WEEKLY',      dueDate: '',           dueDate6M: '',           dueDate12M: '',           dayOfMonth: 0,  warnDays: 2,  note: 'รายงานประจำทุกวันพฤหัสบดี' },
     FORM_5:         { scheduleType: 'MONTHLY',     dueDate: '',           dueDate6M: '',           dueDate12M: '',           dayOfMonth: 15, warnDays: 5,  note: 'ทุกวันที่ 15 ของเดือน (เอกสาร 3 แนวทางฯ ข้อ 2.3)' },
-    FORM_7:         { scheduleType: 'WEEKLY',      dueDate: '',           dueDate6M: '',           dueDate12M: '',           dayOfMonth: 0,  warnDays: 2,  note: 'รายงานประจำทุกวันพฤหัสบดี' },
+    FORM_7:         { scheduleType: 'WEEKLY',      dueDate: '',           dueDate6M: '',           dueDate12M: '',           dayOfMonth: 0,  warnDays: 2,  note: 'รายงานประจำทุกวันพฤหัสบดี (เอกสารแนบ 2 ขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท)' },
     FORM_TAMBON:    { scheduleType: 'FIXED_DATE',  dueDate: '2026-12-15', dueDate6M: '',           dueDate12M: '',           dayOfMonth: 0,  warnDays: 7,  note: '15 ธ.ค. 69 (เอกสาร 1 แนวทางฯ ข้อ 1.1)' },
     FORM_WORKGROUP: { scheduleType: 'FIXED_DATE',  dueDate: '2026-12-15', dueDate6M: '',           dueDate12M: '',           dayOfMonth: 0,  warnDays: 7,  note: '15 ธ.ค. 69 (เอกสาร 1 แนวทางฯ ข้อ 1.1)' },
     DOC_2:          { scheduleType: 'FIXED_DATE',  dueDate: '2026-12-20', dueDate6M: '',           dueDate12M: '',           dayOfMonth: 0,  warnDays: 7,  note: '20 ธ.ค. 69 • บช.ศ., รร.นรต., วพ.ตร., ศฝร.บช.น., ศฝร.ภ.1-9 (แนวทางฯ ข้อ 2.1)' },
@@ -300,15 +300,17 @@
         { key: 'topDivision', group: '', label: 'หน่วยที่มียอดการโพสต์มากที่สุด', type: 'division' }
       ]
     },
+    // แก้ไขหัวตาราง 2 ชั้นให้ตรงแบบรายงานการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท (เอกสารแนบ 2)
     FORM_7: {
-      key: 'FORM_7', docNo: 'แบบฟอร์ม 7', group: 'WEEKLY', periodMode: 'WEEKLY', targetScope: 'BUREAUS_10', detailMode: 'BUREAU_SUMMARY',
-      short: '7. ขึ้นทะเบียนคลุ้มคลั่ง', title: 'แบบฟอร์ม 7 การสำรวจและขึ้นทะเบียนบุคคลคลุ้มคลั่ง (ระดับ 10 บช.)', unit: 'คน', primaryMetricKey: 'total',
+      key: 'FORM_7', docNo: 'เอกสารแนบ 2', group: 'WEEKLY', periodMode: 'WEEKLY', targetScope: 'BUREAUS_10', detailMode: 'BUREAU_SUMMARY',
+      short: '7. ขึ้นทะเบียนคลุ้มคลั่ง', title: 'แบบรายงานการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท ตำรวจภูธร ภาค..../ บช.น. (เอกสารแนบ 2)', unit: 'คน', primaryMetricKey: 'total',
       columns: [
-        { key: 'medicine', group: 'ประเภทคนคลุ้มคลั่ง', label: 'การใช้ยา (คน)', type: 'number' },
-        { key: 'drugs', group: 'ประเภทคนคลุ้มคลั่ง', label: 'สารเสพติด (คน)', type: 'number' },
-        { key: 'alcohol', group: 'ประเภทคนคลุ้มคลั่ง', label: 'ดื่มสุรา (คน)', type: 'number' },
-        { key: 'psychiatric', group: 'ประเภทคนคลุ้มคลั่ง', label: 'จิตเวช (คน)', type: 'number' },
-        { key: 'total', group: '', label: 'รวม', type: 'computed', sumOf: ['medicine', 'drugs', 'alcohol', 'psychiatric'] }
+        { key: 'total',          group: '',        label: 'จำนวนบุคคลคลุ้มคลั่งในพื้นที่ (คน)',      type: 'computed', sumOf: ['psychTreated', 'psychUntreated', 'drugTreated', 'drugUntreated'] },
+        { key: 'psychTreated',   group: 'จิตเวช',   label: 'ได้รับการรักษา/กินยาต่อเนื่อง',          type: 'number' },
+        { key: 'psychUntreated', group: 'จิตเวช',   label: 'ไม่ได้รับการรักษา/ไม่ได้กินยาต่อเนื่อง',  type: 'number' },
+        { key: 'drugTreated',    group: 'ยาเสพติด', label: 'ได้รับการบำบัด/ได้กินยาต่อเนื่อง',        type: 'number' },
+        { key: 'drugUntreated',  group: 'ยาเสพติด', label: 'ไม่ได้รับการบำบัด',                     type: 'number' },
+        { key: 'note',           group: '',        label: 'หมายเหตุ',                              type: 'text', placeholder: 'ระบุหมายเหตุ (ถ้ามี)' }
       ]
     },
     FORM_TAMBON: {
@@ -708,7 +710,7 @@
     }
   };
 
-  // คำสำคัญสำหรับสแกนเดาแบบฟอร์มจากเนื้อหาตาราง Excel ในหน้า 4 (ครบทั้ง 27 แบบฟอร์ม + เอกสาร 3, เอกสาร 6)
+  // คำสำคัญสำหรับสแกนเดาแบบฟอร์มจากเนื้อหาตาราง Excel ในหน้า 4 (ครบทั้ง 27 แบบฟอร์ม + เอกสาร 3, เอกสาร 6, เอกสารแนบ 2)
   const FORM_REFERENCE_CLUES = {
     FORM_1_1:       { hint: 'ยอดตำรวจเกษียณฯ (เดิม/ใหม่/เพิ่มขึ้น) + 6 หน้าที่', keywords: ['ตำรวจเกษียณ', 'ผู้ช่วยสายตรวจ', 'ผู้ช่วยงานจราจร', 'จำนวนที่เพิ่มขึ้น', '1.1'] },
     FORM_1_2:       { hint: 'บัญชีรายชื่อรายบุคคล: บก./ภ.จว. | สน./สภ. | ยศ | ชื่อ-สกุล | โทร | ที่อยู่', keywords: ['บัญชีรายชื่อ', 'ชื่อ-สกุล', 'หมายเลขโทรศัพท์', 'ตำบล', 'อำเภอ', '1.2'] },
@@ -716,7 +718,7 @@
     FORM_3:         { hint: 'เอกสาร 6: ปัญหาเร่งด่วน 4 ด้าน (เด็กแว้น/ยาเสพติด/คลุ้มคลั่ง/ครอบครัว) แยก รับแจ้ง/แก้ไขแล้ว', keywords: ['เอกสาร 6', '4 ด้าน', 'เด็กแว้น', 'ความรุนแรงในครอบครัว', 'รับแจ้ง', 'แก้ไขแล้ว', '4 ข้อ'] },
     FORM_4:         { hint: 'จำนวนประเภทคนคลุ้มคลั่ง 4 ช่อง (การใช้ยา / สารเสพติด / ดื่มสุรา / จิตเวช)', keywords: ['ประเภทคนคลุ้มคลั่ง', 'การใช้ยา', 'สารเสพติด', 'ดื่มสุรา', 'จิตเวช'] },
     FORM_5:         { hint: 'เอกสาร 3 (ทุกวันที่ 15): ครอบครองพื้นที่สื่อ Social Media 5 ช่องทาง + หน่วยโพสต์สูงสุด', keywords: ['เอกสาร 3', 'ครอบครองพื้นที่สื่อ', 'facebook', 'instagram', 'tiktok', 'line official', 'โพสต์มากที่สุด'] },
-    FORM_7:         { hint: 'สำรวจและขึ้นทะเบียนบุคคลคลุ้มคลั่ง (เอกสารแนบ 2 / ฟอร์ม 7)', keywords: ['ขึ้นทะเบียน', 'สำรวจบุคคล', 'ฟอร์ม 7', 'ฟอร์ม7', 'เอกสารแนบ 2'] },
+    FORM_7:         { hint: 'เอกสารแนบ 2: แบบรายงานการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท (จิตเวช: รักษา/ไม่รักษา | ยาเสพติด: บำบัด/ไม่บำบัด)', keywords: ['ขึ้นทะเบียน', 'ขึ้นทะเบียนบุคคลคลุ้มคลั่ง', 'แยกประเภท', 'สำรวจบุคคล', 'ฟอร์ม 7', 'ฟอร์ม7', 'เอกสารแนบ 2', 'จำนวนบุคคลคลุ้มคลั่งในพื้นที่', 'ได้รับการรักษา/กินยาต่อเนื่อง', 'ไม่ได้รับการรักษา/ไม่ได้กินยาต่อเนื่อง', 'ได้รับการบำบัด/ได้กินยาต่อเนื่อง', 'ไม่ได้รับการบำบัด'] },
     FORM_TAMBON:    { hint: 'เอกสาร ๑-๑: คำสั่งแต่งตั้งตำรวจประจำตำบล + พื้นที่ (จุด) + ผู้รับผิดชอบ (นาย)', keywords: ['เอกสาร 1-1', 'ตำรวจประจำตำบล', 'แบ่งพื้นที่รับผิดชอบ', 'ระดับตำบล', 'หัวหน้าชุดรับผิดชอบภาพรวม'] },
     FORM_WORKGROUP: { hint: 'เอกสาร ๑-๒: คำสั่งจัดตั้งคณะทำงานขับเคลื่อนฯ + ผู้แทนสายงาน (นาย)', keywords: ['เอกสาร 1-2', 'คณะทำงานขับเคลื่อน', 'จัดตั้งคณะทำงาน', 'ตำรวจชุมชนประจำสถานี', 'เลขาคณะทำงาน'] },
     DOC_2:          { hint: 'เอกสาร ๒: หลักสูตร | ชื่อวิชา | ห้วงระยะเวลาการฝึกอบรม | หมายเหตุ (13 หน่วยฝึกอบรม)', keywords: ['เอกสาร 2', 'การกำหนดวิชา', 'ชื่อวิชา', 'ห้วงระยะเวลาการฝึกอบรม'] },
