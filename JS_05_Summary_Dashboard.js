@@ -1,7 +1,7 @@
 /**
  * ==========================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์ฝั่งหน้าเว็บที่ 6: JS_05_Summary_Dashboard.js (ฉบับอัปเกรด v3 — Layout แบบที่ 1: KPI + กราฟ + LINE ซิงก์ตาม บช. 100%)
+ * ไฟล์ฝั่งหน้าเว็บที่ 6: JS_05_Summary_Dashboard.js (v5 ฉบับเต็ม 100% — Layout แบบที่ 1)
  * หน้าที่:
  *   1. สร้างการ์ดสรุปข้อมูล (KPI 4 ใบ) รองรับครบทั้ง 27 แบบฟอร์ม — เปลี่ยนเป็นยอดเฉพาะ บช. และ บก./ภ.จว. ทันทีเมื่อเลือก บช.
  *   2. สร้างกราฟ Chart.js 2 ชุด ซิงก์กับแถบเลือกหน่วยแบบที่ 1 ([📊 ภาพรวม 10 บช.] [บช.น.] ... [ภ.9]):
@@ -10,7 +10,7 @@
  *   3. สร้างข้อความสรุปรายงานผู้บังคับบัญชาพร้อมคัดลอกส่ง LINE ครบทั้ง 27 ฟอร์ม:
  *      - โหมดภาพรวม: สรุปภาพรวมทั้ง ตร. พร้อม บช. สูงสุดและ บช. ที่รอส่ง
  *      - โหมดเจาะ บช.: สรุปเฉพาะ บช. ที่เลือก พร้อมความคืบหน้า บก. (x/y บก.), บก. สูงสุด และรายชื่อ บก. ที่ยังไม่ส่ง
- *   4. วาดตารางสรุปเสริมเฉพาะแบบฟอร์ม (ฟอร์ม 2, 3, 4, 5, 7) ที่ปรับตัวเลขตาม บช. ที่เลือกอัตโนมัติ
+ *   4. วาดตารางสรุปเสริมเฉพาะแบบฟอร์ม (ฟอร์ม 2, 3, 4, 5, 7) และเรียกแผงกรอกรายละเอียด (1.2, 1-1, 1-2, โครงการฯ)
  * ==========================================================================
  */
 
@@ -622,6 +622,7 @@ function renderSummaryKpiCards() {
   if (!container) return;
 
   const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
   const fk = formDef.key;
 
   // โหมดเจาะเฉพาะ 1 บช. (แบบที่ 1): การ์ด KPI 4 ใบเปลี่ยนเป็นยอดเฉพาะ บช. นั้นครบ 100%
@@ -750,7 +751,7 @@ function renderSummaryKpiCards() {
       { label: 'อื่น ๆ', val: getSummaryColumnTotal('other') }
     ].sort((a, b) => b.val - a.val);
     const topCh = (channels[0] && channels[0].val > 0) ? channels[0] : null;
-    const topDivSpecified = targetUnits.filter(b => String((STATE.summaryDraft[b] || {}).topDivision || '').trim() !== '');
+    const topDivSpecified = targetUnits.filter(b => String((STATE.summaryDraft && STATE.summaryDraft[b] && STATE.summaryDraft[b].topDivision) || '').trim() !== '');
     cards = [
       { label: 'รวมจำนวน Content ทั้งสิ้น', value: `${grandPrimary.toLocaleString()} โพสต์`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
       { label: 'ช่องทาง Social Media สูงสุด', value: topCh ? topCh.label : '-', sub: topCh ? `${topCh.val.toLocaleString()} โพสต์` : 'ยังไม่มีข้อมูล', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
@@ -805,7 +806,7 @@ function renderSummaryKpiCards() {
     ];
   } else if (fk === 'DOC_4_1' || fk === 'DOC_9_1') {
     const verified = getSummaryColumnTotal('verifiedCount');
-    const linkCnt = targetUnits.filter(u => String((STATE.summaryDraft[u] || {}).fileLink || '').trim() !== '').length;
+    const linkCnt = targetUnits.filter(u => String((STATE.summaryDraft && STATE.summaryDraft[u] && STATE.summaryDraft[u].fileLink) || '').trim() !== '').length;
     const pct = grandPrimary > 0 ? ((verified / grandPrimary) * 100).toFixed(1) : '0.0';
     cards = [
       { label: fk === 'DOC_4_1' ? 'ใบสมัครตำรวจเกษียณฯ รวม' : 'ใบสมัครภาคีเครือข่ายฯ รวม', value: `${grandPrimary.toLocaleString()} คน`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
@@ -871,7 +872,7 @@ function renderSummaryKpiCards() {
     const budget = getSummaryColumnTotal('budgetAmount');
     const trainedOff = getSummaryColumnTotal('trainedOfficers');
     const totalReach = getSummaryColumnTotal('copCitizens') + getSummaryColumnTotal('dareStudents') + getSummaryColumnTotal('cptedCitizens') + getSummaryColumnTotal('guardPersons');
-    const planComplete = targetUnits.filter(u => String((STATE.summaryDraft[u] || {}).planStatus || '').trim() === 'ครบ').length;
+    const planComplete = targetUnits.filter(u => String((STATE.summaryDraft && STATE.summaryDraft[u] && STATE.summaryDraft[u].planStatus) || '').trim() === 'ครบ').length;
     cards = [
       { label: 'รวมกิจกรรม 4+6+7 (COP/DARE/CPTED)', value: `${grandPrimary.toLocaleString()} ครั้ง`, sub: `รายงาน ${filledUnits}/${totalTargets} บช. • แผนฯ ครบ ${planComplete} บช.`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
       { label: 'งบประมาณที่ได้รับจัดสรรรวม', value: `${fmtBaht(budget)} บ.`, sub: getPeriodLabelThaiJS(STATE.summarySemiPeriod), accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
@@ -929,8 +930,8 @@ function renderSummaryKpiCards() {
       { label: 'บช. ที่ปฏิบัติกิจกรรมสูงสุด', value: topUnit ? topUnit.unit : '-', sub: topUnit ? `${topUnit.val.toLocaleString()} ครั้ง` : 'ยังไม่มีข้อมูล', accent: 'bg-amber-400', valCls: 'text-amber-700' }
     ];
   } else if (fk === 'OTHER') {
-    const linkCount = targetUnits.filter(b => String((STATE.summaryDraft[b] || {}).fileLink || '').trim() !== '').length;
-    const titleCount = targetUnits.filter(b => String((STATE.summaryDraft[b] || {}).docTitle || '').trim() !== '').length;
+    const linkCount = targetUnits.filter(b => String((STATE.summaryDraft && STATE.summaryDraft[b] && STATE.summaryDraft[b].fileLink) || '').trim() !== '').length;
+    const titleCount = targetUnits.filter(b => String((STATE.summaryDraft && STATE.summaryDraft[b] && STATE.summaryDraft[b].docTitle) || '').trim() !== '').length;
     cards = [
       { label: 'รวมจำนวนคำสั่ง / MOU / เอกสาร', value: `${grandPrimary.toLocaleString()} ฉบับ`, sub: `รายงานแล้ว ${filledUnits}/${totalTargets} บช.${extraNote}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
       { label: 'แนบลิงก์ไฟล์เอกสารแล้ว', value: `${linkCount} / ${totalTargets} บช.`, sub: 'เปิดดูไฟล์ Drive ได้ทันที', accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
@@ -1578,6 +1579,7 @@ function renderSummaryCharts() {
   destroySummaryCharts();
 
   const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
   const fk = formDef.key;
   const unit = formDef.unit || 'รายการ';
   const labelsUnits = getTargetUnitsForFormJS(fk);
@@ -2101,6 +2103,7 @@ function buildDoughnutOptions(unitLabel) {
 // ==========================================================================
 function copyExecutiveSummaryForLine() {
   const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
   const fk = formDef.key;
   const period = (formDef.periodMode === 'SEMI_ANNUAL')
     ? getPeriodLabelThaiJS(STATE.summarySemiPeriod)
@@ -2170,8 +2173,8 @@ function copyExecutiveSummaryForLine() {
 
   const targetUnits = getTargetUnitsForFormJS(fk);
   const filledUnits = targetUnits.filter(u => hasBureauMeaningfulData(u, formDef));
-  const naList = targetUnits.filter(u => Boolean((STATE.summaryDraft[u] || {})._isNA));
-  const zeroList = targetUnits.filter(u => Boolean((STATE.summaryDraft[u] || {})._zeroReport));
+  const naList = targetUnits.filter(u => Boolean((STATE.summaryDraft && STATE.summaryDraft[u] || {})._isNA));
+  const zeroList = targetUnits.filter(u => Boolean((STATE.summaryDraft && STATE.summaryDraft[u] || {})._zeroReport));
   const missingUnits = targetUnits.filter(u => !hasBureauMeaningfulData(u, formDef));
 
   const ranked = targetUnits
@@ -2473,8 +2476,9 @@ function renderSummaryExtraPanel(formDef) {
 
     const totalColDef = (formDef.columns || []).find(c => c.key === 'total');
     const grandTotalPosts = getSummaryColumnTotal('total');
-    const topList = STATE.bureaus.map(bName => {
-      const d = STATE.summaryDraft[bName] || {};
+    const bureausList = Array.isArray(STATE.bureaus) ? STATE.bureaus : [];
+    const topList = bureausList.map(bName => {
+      const d = (STATE.summaryDraft && STATE.summaryDraft[bName]) ? STATE.summaryDraft[bName] : {};
       const bTotal = computeSummaryColumnValue(d, totalColDef);
       return { bureauName: bName, topDiv: String(d.topDivision || '').trim(), bTotal, share: grandTotalPosts > 0 ? ((bTotal / grandTotalPosts) * 100).toFixed(1) + '%' : '-' };
     }).filter(x => x.topDiv || x.bTotal > 0).sort((a, b) => b.bTotal - a.bTotal);
