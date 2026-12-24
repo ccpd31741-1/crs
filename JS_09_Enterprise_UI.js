@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์โมดูลเสริมที่ 14: JS_09_Enterprise_UI.js (แพ็กเกจ A+ + ระบบตรวจสุขภาพบอท & กู้คืนไฟล์)
+ * ไฟล์โมดูลเสริมที่ 14: JS_09_Enterprise_UI.js (ฉบับสมบูรณ์ v3 — ลบฟังก์ชันซ้ำ)
  * หน้าที่:
  *   1. ควบคุม App Shell: Sidebar ฝั่งซ้ายพับได้ (จำค่าใน localStorage) และ Mobile Slide-over Drawer (< 1024px)
  *   2. อัปเดต Breadcrumb ด้านบน Topbar และแถบเรืองแสงเมนู Active (data-active="true") อัตโนมัติทุกครั้งที่สลับหน้า
@@ -9,7 +9,7 @@
  *      พร้อมปรับสีฟอนต์ แกน เส้นกริด และคำอธิบายของกราฟ Chart.js ทุกใบให้อัตโนมัติ
  *   4. เอฟเฟกต์ตัวเลขวิ่งนุ่มนวล (KPI Count-Up Animation) สำหรับตัวเลขสำคัญบนหน้าแรก หน้างานประจำ และหน้าผู้บริหาร
  *      (ไม่ทำให้ข้อความต่อท้าย เช่น %, / 10 บช., ไฟล์, MB เพี้ยน และเคารพการตั้งค่าลดแอนิเมชันของระบบ)
- *   5. เรนเดอร์ไอคอน Vector (Lucide Icons) และเชื่อมการทำงานร่วมกับโค้ดเดิม JS_01–JS_08 แบบ 100% Zero-Breakage
+ *   5. เรนเดอร์ไอคอน Vector (Lucide Icons) และเชื่อมการทำงานร่วมกับโค้ดเดิม JS_01–JS_10 แบบ 100% Zero-Breakage
  *   6. ระบบตรวจสอบสุขภาพ LINE Bot มุมล่าง Sidebar (Bot Health Monitor) + หน้าต่างกู้คืนไฟล์ที่พลาดซ้ำจาก LINE
  *      + ปุ่มทดสอบส่งอีเมลแจ้งเตือนไปยัง ccpd3174.1@gmail.com (สร้าง Modal อัตโนมัติ ไม่ต้องแก้ HTML)
  * ============================================================================
@@ -613,50 +613,6 @@
   }
 
   // ==========================================================================
-  // 7. คีย์ลัดและเหตุการณ์ระดับหน้าต่าง (ESC ปิด Drawer, ปรับขนาดจอ)
-  // ==========================================================================
-  function bindGlobalEnterpriseEvents() {
-    // ปิด Mobile Drawer เมื่อกดปุ่ม ESC
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && UI_STATE.isDrawerOpen) {
-        closeMobileSidebarDrawer();
-      }
-      // คีย์ลัด Alt + B สำหรับพับ/กาง Sidebar บนเดสก์ท็อปอย่างรวดเร็ว
-      if (e.altKey && String(e.key || '').toLowerCase() === 'b') {
-        const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
-        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
-          e.preventDefault();
-          toggleAppSidebarCollapse();
-        }
-      }
-    });
-
-    // ปิด Mobile Drawer อัตโนมัติหากขยายหน้าจอกลับเป็นขนาดเดสก์ท็อป
-    window.addEventListener('resize', function () {
-      if (!isMobileViewport() && UI_STATE.isDrawerOpen) {
-        closeMobileSidebarDrawer();
-      }
-    });
-
-    // อัปเดตเวลาซิงก์ล่าสุดที่ด้านล่าง Sidebar เมื่อกดรีเฟรช
-    const topRefreshBtn = document.getElementById('topbarRefreshBtn');
-    if (topRefreshBtn) {
-      topRefreshBtn.addEventListener('click', updateSidebarSyncTimestamp);
-    }
-  }
-
-  function updateSidebarSyncTimestamp() {
-    const el = document.getElementById('sidebarSyncStatusText');
-    if (!el) return;
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    el.textContent = 'เชื่อมต่อปกติ • ' + hh + ':' + mm;
-  }
-
-  // ==========================================================================
-  // 8. เริ่มต้นการทำงานทั้งหมด (Bootstrap)
-  // ==========================================================================
   // 7. คีย์ลัดและเหตุการณ์ระดับหน้าต่าง (ESC ปิด Drawer/Modal, ปรับขนาดจอ)
   // ==========================================================================
   function bindGlobalEnterpriseEvents() {
@@ -713,7 +669,7 @@
   }
 
   // ==========================================================================
-  // 7B. ระบบตรวจสอบสุขภาพ LINE Bot + หน้าต่างกู้คืนไฟล์ตกหล่น + ทดสอบส่งอีเมล
+  // 8. ระบบตรวจสอบสุขภาพ LINE Bot + หน้าต่างกู้คืนไฟล์ตกหล่น + ทดสอบส่งอีเมล
   // ==========================================================================
   function escHtmlSafe(str) {
     return String(str == null ? '' : str)
@@ -882,7 +838,6 @@
         onDone({ success: false, message: callErr.message });
       }
     } else {
-      // โหมดทดสอบ Preview นอกเซิร์ฟเวอร์จริง
       setTimeout(function () {
         onDone({
           success: true,
@@ -1236,7 +1191,6 @@
         updateSidebarBotHealthCard();
 
         if (res && res.success) {
-          // แทรกไฟล์ที่กู้คืนได้ลงในรายการไฟล์หน้าเว็บทันที
           if (res.file && typeof STATE !== 'undefined' && STATE && Array.isArray(STATE.files)) {
             const exists = STATE.files.some(function (f) { return f.recordId === res.file.recordId; });
             if (!exists) STATE.files.unshift(res.file);
@@ -1339,7 +1293,7 @@
   }
 
   // ==========================================================================
-  // 8. เริ่มต้นการทำงานทั้งหมด (Bootstrap)
+  // 9. เริ่มต้นการทำงานทั้งหมด (Bootstrap)
   // ==========================================================================
   function initEnterpriseUI() {
     if (UI_STATE.initialized) return;
