@@ -1,20 +1,21 @@
 /**
  * ============================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์โมดูลเสริมที่ 16 (ไฟล์แยกอิสระ): JS_11_Quarterly_Report.js (v2 — จัดการภาพ 4 หมวด + 1 QR Code/ไตรมาส)
+ * ไฟล์โมดูลเสริมที่ 16 (ไฟล์แยกอิสระ): JS_11_Quarterly_Report.js (v3 — เฟส B: Auto-Save + QR ออฟไลน์ Base64 + แถบภาพเด่น 4 หมวด One Page A4)
  * หน้าที่:
  *   1. แทรกปุ่ม "สร้างรายงานไตรมาส (Word / A4)" ลงในหน้า 6 (นำเสนอผู้บริหาร) อัตโนมัติ
  *      โดยไม่ต้องแก้ไฟล์ JS_06_Executive_Board.js
  *   2. เปิดหน้าต่างสร้าง "แบบรายงานผลการขับเคลื่อนการปฏิบัติงานตามนโยบาย ตร. รายไตรมาส"
  *      ครบทั้ง 5 ส่วนตรงตามแบบฟอร์มต้นฉบับ (รอบ 3 เดือน / 6 เดือน / 9 เดือน / 12 เดือน)
- *   3. ดึงตัวเลขสถิติเชิงปริมาณ ร้อยละผลลัพธ์ สภาพปัญหา (ฟอร์ม 2, 3, 7), ปัญหาอุปสรรค
- *      (เอกสาร 5, 12.1-12.3, 13) และแผน Next Steps (ปฏิทิน 2097 + ข้อ 14-17, 19) มาประกอบร่างอัตโนมัติ
- *   4. จัดการภาพถ่ายรายงานรายไตรมาสผ่าน GS_06_Quarterly_Photos.gs:
- *      - ผูก 1 QR Code ต่อ 1 ไตรมาส ชี้ไปยังโฟลเดอร์แม่ที่มี 4 โฟลเดอร์ย่อย (5.2.1 – 5.2.4)
- *      - อัปโหลดภาพจากเครื่องเข้าแต่ละหมวดได้เอง (หลายไฟล์พร้อมกัน) + แสดง Thumbnail + ลบแบบยืนยัน 2 คลิก
- *      - หยิบ/คัดลอกภาพจากคลัง LINE Bot เข้าหมวดได้ทันทีโดยไม่กระทบไฟล์ต้นฉบับ
- *   5. จำข้อมูลผู้ประสานงาน (ส่วนที่ 4) ไว้ใน localStorage ใช้ซ้ำได้ทุกไตรมาส
- *   6. ส่งออกได้ 3 รูปแบบ: ไฟล์ Word (.doc), One Page Infographic (A4 แนวตั้ง) และคัดลอกส่ง LINE
+ *   3. ระบบ Auto-Save ร่างรายงานลง localStorage แยกตาม (ไตรมาส + หน่วย) ทันทีที่พิมพ์แก้ไข
+ *      ไม่เขียนทับข้อความเชิงคุณภาพที่เกลาไว้เมื่อปิดหน้าต่างหรือรีเฟรชหน้าเว็บ
+ *   4. ดึงตัวเลขสถิติเชิงปริมาณ ร้อยละผลลัพธ์ สภาพปัญหา (ฟอร์ม 2, 3, 7), ดึงปัญหาอุปสรรคจริง
+ *      จากเอกสาร 12.1–12.3 และ 13 อัตโนมัติ และแผน Next Steps (ปฏิทิน 2097 + ข้อ 14-17, 19)
+ *   5. จัดการภาพถ่ายรายงานรายไตรมาสผ่าน GS_06_Quarterly_Photos.gs:
+ *      - ผูก 1 QR Code ต่อ 1 ไตรมาส สร้างเป็น Base64 PNG ออฟไลน์ 100% ฝังลง Word (.doc) และ One Page A4
+ *      - อัปโหลดภาพจากเครื่องเข้าแต่ละหมวดได้เอง + หยิบจากคลัง LINE + กดดาว ⭐ เลือกภาพเด่น 4 หมวดแสดงบน One Page A4
+ *   6. จำข้อมูลผู้ประสานงาน (ส่วนที่ 4) ไว้ใน localStorage ใช้ซ้ำได้ทุกไตรมาส
+ *   7. ส่งออกได้ 3 รูปแบบ: ไฟล์ Word (.doc), One Page Infographic (A4 แนวตั้ง พร้อมแถบภาพเด่น) และคัดลอกส่ง LINE
  * ============================================================================
  */
 
@@ -105,6 +106,17 @@
     unitFilter: 'ALL',
     activeSubTab: 'SEC12', // 'SEC12' | 'SEC3' | 'SEC45'
     lastSnapshotBundle: null,
+    // สถานะ Auto-Save ร่างรายงาน (เฟส B)
+    autoSaveTimer: null,
+    isApplyingFields: false,
+    draftLoadedFromStorage: false,
+    lastDraftSavedAt: '',
+    // สถานะภาพเด่น 4 หมวดสำหรับ One Page A4 + แคช QR Base64 ออฟไลน์
+    featuredPhotoByCat: {},        // { "Q1": { CAT_1: fileId, ... } }
+    includeFeaturedPhotos: true,
+    cachedQrUrl: '',
+    cachedQrDataUrl: '',
+    obstaclesPrefetchKey: '',
     // สถานะจัดการภาพถ่ายรายไตรมาส (เชื่อมต่อ GS_06_Quarterly_Photos.gs)
     photoFolderCache: {},          // { Q1: { folderUrl, quarterFolderName, totalPhotos, categories: {...} } }
     photoLoadingQuarter: '',
@@ -267,6 +279,355 @@
       totalPhotos: 0,
       categories: cats
     };
+  }
+
+  // ==========================================================================
+  // 1B. ระบบ Auto-Save ร่างรายงานไตรมาส (แยกตาม ไตรมาส + หน่วย) & QR Base64 ออฟไลน์
+  // ==========================================================================
+  function getDraftCompositeKey(qKey, unitFilter) {
+    return String(qKey || 'Q1') + '__' + String(unitFilter || 'ALL');
+  }
+
+  function formatNowShortTime() {
+    const now = new Date();
+    return String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  }
+
+  function updateAutoSaveStatusUI(textStr, tone) {
+    const el = getEl('qrAutoSaveStatusBadge');
+    if (!el) return;
+    if (!textStr) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      return;
+    }
+    const clsMap = {
+      saved: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      loaded: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      saving: 'bg-amber-50 text-amber-800 border-amber-200'
+    };
+    el.className = 'px-2.5 py-1 rounded-full border font-bold text-[11px] ' + (clsMap[tone] || clsMap.saved);
+    el.textContent = textStr;
+    el.classList.remove('hidden');
+  }
+
+  function readAllSavedDraftsMap() {
+    const map = safeReadStorage(STORAGE_KEY_DRAFT, {});
+    return (map && typeof map === 'object') ? map : {};
+  }
+
+  function saveQuarterlyDraftToStorage(silentOpt) {
+    if (QR_STATE.isApplyingFields) return;
+    const qKey = getVal('qrQuarterSelect', QR_STATE.quarterKey || 'Q1');
+    const uKey = getVal('qrUnitSelect', QR_STATE.unitFilter || 'ALL');
+    const compKey = getDraftCompositeKey(qKey, uKey);
+
+    const polObj = { govBorder: getChk('qrPol_govBorder') };
+    POLICIES_9.forEach(function (p) { polObj[p.id] = getChk('qrPol_' + p.id); });
+
+    const savedTime = formatNowShortTime();
+    const record = {
+      savedAt: savedTime,
+      savedISO: new Date().toISOString(),
+      unitTitle: getVal('qrUnitTitle', ''),
+      otherResultTitle: getVal('qrOtherResultTitle', ''),
+      policies: polObj,
+      sec2_1: getVal('qrSec2_1', ''),
+      sec2_2: getVal('qrSec2_2', ''),
+      sec2_3: getVal('qrSec2_3', ''),
+      sec2_4: getVal('qrSec2_4', ''),
+      sec2_5: getVal('qrSec2_5', ''),
+      sec2_6: getVal('qrSec2_6', ''),
+      chkBudgetObs: getChk('qrChkBudgetObs'),
+      sec3_1_budget: getVal('qrSec3_1_budget', ''),
+      sec3_1_budget_fix: getVal('qrSec3_1_budget_fix', ''),
+      chkMethodObs: getChk('qrChkMethodObs'),
+      sec3_1_method: getVal('qrSec3_1_method', ''),
+      sec3_1_method_fix: getVal('qrSec3_1_method_fix', ''),
+      sec3_2_next: getVal('qrSec3_2_next', ''),
+      includeFeaturedPhotos: getChk('qrIncludeFeaturedPhotosChk'),
+      featuredPhotoByCat: QR_STATE.featuredPhotoByCat[qKey] || {}
+    };
+
+    const allMap = readAllSavedDraftsMap();
+    allMap[compKey] = record;
+    safeWriteStorage(STORAGE_KEY_DRAFT, allMap);
+
+    QR_STATE.lastDraftSavedAt = savedTime;
+    QR_STATE.draftLoadedFromStorage = true;
+    updateAutoSaveStatusUI('💾 บันทึกร่างอัตโนมัติ ' + savedTime + ' น.', 'saved');
+    if (!silentOpt) {
+      safeToast('บันทึกร่างรายงานไตรมาสเก็บไว้ในเครื่องแล้ว', 'success');
+    }
+  }
+
+  function scheduleAutoSaveDraft() {
+    if (QR_STATE.isApplyingFields) return;
+    updateAutoSaveStatusUI('⏳ กำลังบันทึกร่าง...', 'saving');
+    clearTimeout(QR_STATE.autoSaveTimer);
+    QR_STATE.autoSaveTimer = setTimeout(function () {
+      saveQuarterlyDraftToStorage(true);
+    }, 450);
+  }
+
+  function applySavedDraftToForm(savedRec, qKey) {
+    if (!savedRec || typeof savedRec !== 'object') return false;
+    QR_STATE.isApplyingFields = true;
+    try {
+      setVal('qrUnitTitle', savedRec.unitTitle || '');
+      setVal('qrOtherResultTitle', savedRec.otherResultTitle || '');
+      const pol = savedRec.policies || {};
+      setChk('qrPol_govBorder', Boolean(pol.govBorder));
+      POLICIES_9.forEach(function (p) { setChk('qrPol_' + p.id, Boolean(pol[p.id])); });
+
+      setVal('qrSec2_1', savedRec.sec2_1 || '');
+      setVal('qrSec2_2', savedRec.sec2_2 || '');
+      setVal('qrSec2_3', savedRec.sec2_3 || '');
+      setVal('qrSec2_4', savedRec.sec2_4 || '');
+      setVal('qrSec2_5', savedRec.sec2_5 || '');
+      setVal('qrSec2_6', savedRec.sec2_6 || '');
+
+      setChk('qrChkBudgetObs', savedRec.chkBudgetObs !== false);
+      setVal('qrSec3_1_budget', savedRec.sec3_1_budget || '');
+      setVal('qrSec3_1_budget_fix', savedRec.sec3_1_budget_fix || '');
+      setChk('qrChkMethodObs', savedRec.chkMethodObs !== false);
+      setVal('qrSec3_1_method', savedRec.sec3_1_method || '');
+      setVal('qrSec3_1_method_fix', savedRec.sec3_1_method_fix || '');
+      setVal('qrSec3_2_next', savedRec.sec3_2_next || '');
+
+      QR_STATE.includeFeaturedPhotos = (savedRec.includeFeaturedPhotos !== false);
+      setChk('qrIncludeFeaturedPhotosChk', QR_STATE.includeFeaturedPhotos);
+      if (savedRec.featuredPhotoByCat && typeof savedRec.featuredPhotoByCat === 'object') {
+        QR_STATE.featuredPhotoByCat[qKey] = Object.assign({}, savedRec.featuredPhotoByCat);
+      }
+    } finally {
+      QR_STATE.isApplyingFields = false;
+    }
+
+    QR_STATE.draftLoadedFromStorage = true;
+    QR_STATE.lastDraftSavedAt = savedRec.savedAt || '';
+    updateAutoSaveStatusUI('💾 โหลดร่างที่บันทึกไว้ (' + (savedRec.savedAt || 'ล่าสุด') + ' น.)', 'loaded');
+    return true;
+  }
+
+  /**
+   * สร้าง QR Code เป็น Base64 PNG ออฟไลน์ 100% บน Canvas ด้วย qrcode-generator
+   * ไม่ต้องพึ่งอินเทอร์เน็ตตอนเปิดไฟล์ Word (.doc) หรือหน้า One Page A4
+   */
+  function generateLocalQrBase64Sync(urlStr) {
+    const clean = String(urlStr || '').trim();
+    if (!/^https?:\/\//i.test(clean)) return '';
+    if (QR_STATE.cachedQrUrl === clean && QR_STATE.cachedQrDataUrl) {
+      return QR_STATE.cachedQrDataUrl;
+    }
+
+    try {
+      if (typeof window.qrcode === 'function') {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(clean);
+        qr.make();
+
+        const moduleCount = qr.getModuleCount();
+        const quietZone = 3;
+        const totalModules = moduleCount + quietZone * 2;
+        const targetPx = 240;
+        const cellSize = Math.max(3, Math.floor(targetPx / totalModules));
+        const canvasSize = cellSize * totalModules;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = canvasSize;
+        canvas.height = canvasSize;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvasSize, canvasSize);
+        ctx.fillStyle = '#0F1F4B';
+
+        for (let r = 0; r < moduleCount; r++) {
+          for (let c = 0; c < moduleCount; c++) {
+            if (qr.isDark(r, c)) {
+              ctx.fillRect((c + quietZone) * cellSize, (r + quietZone) * cellSize, cellSize, cellSize);
+            }
+          }
+        }
+
+        const dataUrl = canvas.toDataURL('image/png');
+        QR_STATE.cachedQrUrl = clean;
+        QR_STATE.cachedQrDataUrl = dataUrl;
+        return dataUrl;
+      }
+    } catch (err) {
+      console.warn('[QuarterlyReport] Local QR canvas error:', err);
+    }
+    return '';
+  }
+
+  /**
+   * คืนภาพ QR Code แบบ Base64 PNG ออฟไลน์ (พยายามสร้างบนเครื่องก่อน หากไม่มีไลบรารีจะดึงแปลงเป็น Base64 ให้)
+   */
+  async function ensureQrBase64Ready(urlStr) {
+    const clean = String(urlStr || '').trim();
+    if (!/^https?:\/\//i.test(clean)) return '';
+
+    const localDataUrl = generateLocalQrBase64Sync(clean);
+    if (localDataUrl) return localDataUrl;
+
+    // Fallback: ดึง PNG จาก api.qrserver.com แล้วแปลงเป็น Base64 ฝังในเอกสาร
+    const remoteUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=' + encodeURIComponent(clean);
+    try {
+      const resp = await fetch(remoteUrl, { mode: 'cors' });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const b64 = await new Promise(function (resolve, reject) {
+          const fr = new FileReader();
+          fr.onload = function () { resolve(String(fr.result || '')); };
+          fr.onerror = reject;
+          fr.readAsDataURL(blob);
+        });
+        if (b64 && b64.indexOf('data:image/') === 0) {
+          QR_STATE.cachedQrUrl = clean;
+          QR_STATE.cachedQrDataUrl = b64;
+          return b64;
+        }
+      }
+    } catch (e) {}
+    return remoteUrl;
+  }
+
+  async function downloadQrCodePng() {
+    const url = getVal('qrPhotoFolderUrl', '').trim();
+    if (!/^https?:\/\//i.test(url)) {
+      safeToast('ยังไม่มีลิงก์โฟลเดอร์ภาพสำหรับสร้าง QR Code', 'warning');
+      return;
+    }
+    const b64 = await ensureQrBase64Ready(url);
+    if (!b64 || b64.indexOf('data:image/') !== 0) {
+      safeToast('ไม่สามารถสร้างไฟล์ PNG ออฟไลน์ได้ กรุณาลองรีเฟรชหน้าเว็บ', 'error');
+      return;
+    }
+    const a = document.createElement('a');
+    const qKey = getVal('qrQuarterSelect', QR_STATE.quarterKey || 'Q1');
+    a.href = b64;
+    a.download = 'QR_ภาพรายงาน_' + qKey + '.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    safeToast('ดาวน์โหลดภาพ QR Code (.png) สำหรับ ' + qKey + ' เรียบร้อยแล้ว', 'success');
+  }
+
+  /**
+   * ดึงปัญหาอุปสรรคจริงจากเอกสาร 12.1, 12.2, 12.3 และ 13 เข้า STATE.projectDetailsCache ล่วงหน้า
+   * เพื่อให้ส่วนที่ 3.1 ดึงข้อมูลจริงได้แม้ผู้ใช้เข้าหน้า 6 โดยยังไม่เคยเปิดหน้า 5 มาก่อน
+   */
+  function prefetchProjectObstaclesIfNeeded(quarterKey, unitFilter) {
+    const qDef = QUARTER_DEFS[quarterKey] || QUARTER_DEFS.Q1;
+    const pk = qDef.periodKey || '6M';
+    const pfKey = quarterKey + '__' + pk;
+    if (QR_STATE.obstaclesPrefetchKey === pfKey) return;
+
+    const st = safeState();
+    if (!st.projectDetailsCache) st.projectDetailsCache = {};
+    const targetForms = ['DOC_12_1', 'DOC_12_2', 'DOC_12_3', 'DOC_13'];
+    const missingForms = targetForms.filter(function (dk) {
+      return !st.projectDetailsCache[dk + '__' + pk];
+    });
+    if (!missingForms.length || !canCallGas()) return;
+
+    QR_STATE.obstaclesPrefetchKey = pfKey;
+    let remaining = missingForms.length;
+    let fetchedAny = false;
+
+    const onOneDone = function () {
+      remaining--;
+      if (remaining > 0) return;
+      if (!fetchedAny) return;
+      // ตรวจสอบว่าพบข้อความปัญหาอุปสรรคจริงเพิ่มขึ้นหรือไม่
+      const freshBundle = collectSystemBundle(QR_STATE.quarterKey, QR_STATE.unitFilter);
+      QR_STATE.lastSnapshotBundle = freshBundle;
+      if (freshBundle.cachedObstacles && freshBundle.cachedObstacles.length > 0) {
+        const obsBanner = getEl('qrObstaclesFoundBanner');
+        if (obsBanner) {
+          obsBanner.innerHTML =
+            '<span>💡 ดึงปัญหา/อุปสรรคจริงจากเอกสาร 12.1–12.3 และ 13 เพิ่มได้อีก <b>' + freshBundle.cachedObstacles.length + ' ประเด็น</b></span>' +
+            '<button type="button" onclick="QuarterlyReport.applyFetchedObstacles()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0 transition">⚡ เติมลงส่วนที่ 3.1</button>';
+          obsBanner.classList.remove('hidden');
+        }
+      }
+    };
+
+    missingForms.forEach(function (dk) {
+      if (typeof fetchProjectDetailsSlot === 'function') {
+        fetchProjectDetailsSlot(dk, pk, function () {
+          fetchedAny = true;
+          onOneDone();
+        });
+      } else {
+        callGasAsync('getProjectFormDetails', dk, pk)
+          .then(function (res) {
+            if (res && res.success && res.units) {
+              st.projectDetailsCache[dk + '__' + pk] = res.units;
+              fetchedAny = true;
+            }
+          })
+          .catch(function () {})
+          .finally(onOneDone);
+      }
+    });
+  }
+
+  function applyFetchedObstacles() {
+    const bundle = collectSystemBundle(QR_STATE.quarterKey, QR_STATE.unitFilter);
+    QR_STATE.lastSnapshotBundle = bundle;
+    if (!bundle.cachedObstacles || !bundle.cachedObstacles.length) {
+      safeToast('ยังไม่พบข้อขัดข้องเพิ่มเติมจากเอกสารโครงการฯ', 'info');
+      return;
+    }
+    const curBudget = getVal('qrSec3_1_budget', '').trim();
+    const extraLine = 'ข้อขัดข้องจริงที่หน่วยรายงาน (เอกสาร 12.1–12.3 / 13):\n• ' + bundle.cachedObstacles.join('\n• ');
+    setVal('qrSec3_1_budget', curBudget ? (curBudget + '\n' + extraLine) : extraLine);
+    const obsBanner = getEl('qrObstaclesFoundBanner');
+    if (obsBanner) obsBanner.classList.add('hidden');
+    saveQuarterlyDraftToStorage(true);
+    safeToast('เติมปัญหา/อุปสรรคจริงจากเอกสารโครงการฯ ลงส่วนที่ 3.1 เรียบร้อยแล้ว', 'success');
+  }
+
+  /**
+   * คืนรายการภาพเด่น 4 หมวด (หมวดละ 1 ภาพที่ผู้ใช้กดดาว ⭐ หรือภาพแรกสุดของหมวดนั้น) สำหรับแสดงบน One Page A4
+   */
+  function getFeaturedPhotosForOnePage(qKey) {
+    const folderState = QR_STATE.photoFolderCache[qKey] || null;
+    if (!folderState || !folderState.categories) return [];
+    const picks = QR_STATE.featuredPhotoByCat[qKey] || {};
+    const out = [];
+
+    PHOTO_CATEGORIES.forEach(function (cat) {
+      const catData = folderState.categories[cat.key];
+      const photos = (catData && Array.isArray(catData.photos)) ? catData.photos : [];
+      if (!photos.length) return;
+      const pickedId = picks[cat.key];
+      const found = pickedId ? photos.find(function (p) { return p.fileId === pickedId; }) : null;
+      const chosen = found || photos[0];
+      out.push({
+        catKey: cat.key,
+        code: cat.code,
+        label: cat.label,
+        photo: chosen
+      });
+    });
+    return out;
+  }
+
+  function setFeaturedPhotoForCategory(catKey, fileId) {
+    const qKey = QR_STATE.quarterKey || 'Q1';
+    if (!QR_STATE.featuredPhotoByCat[qKey]) QR_STATE.featuredPhotoByCat[qKey] = {};
+    QR_STATE.featuredPhotoByCat[qKey][catKey] = fileId;
+    renderQuarterlyPhotoManager();
+    saveQuarterlyDraftToStorage(true);
+    safeToast('ตั้งเป็นภาพเด่นสำหรับแสดงในหน้า One Page A4 แล้ว', 'success');
+  }
+
+  function toggleIncludeFeaturedPhotos(checked) {
+    QR_STATE.includeFeaturedPhotos = Boolean(checked);
+    saveQuarterlyDraftToStorage(true);
   }
 
   // ==========================================================================
@@ -675,7 +1036,9 @@
               <span id="qrDataSummaryChip" class="px-2.5 py-1 rounded-full bg-white text-emerald-800 border border-emerald-200 font-bold text-[11px]">
                 ดึงข้อมูลแล้ว 0 ฟอร์ม
               </span>
+              <span id="qrAutoSaveStatusBadge" class="hidden px-2.5 py-1 rounded-full border font-bold text-[11px]"></span>
               <button type="button" onclick="QuarterlyReport.autoFillFromSystem(true)"
+                title="ล้างร่างข้อความเดิมแล้วดึงข้อมูลสดจากทั้ง 27 ฟอร์มมาสร้างร่างใหม่"
                 class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-2xs transition">
                 ⚡ ดึงข้อมูลสดมาเติมใหม่
               </button>
@@ -760,6 +1123,7 @@
 
             <!-- แท็บ 2: ส่วนที่ 3 -->
             <div id="qrPane-SEC3" class="hidden space-y-4">
+              <div id="qrObstaclesFoundBanner" class="hidden px-3.5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950 font-bold"></div>
               <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
                 <h4 class="text-sm font-extrabold text-navy-900">ส่วนที่ 3 : ปัญหา อุปสรรค และแนวทางการขับเคลื่อนระยะต่อไป</h4>
 
@@ -894,12 +1258,27 @@
                   </div>
 
                   <div class="md:col-span-4 bg-white rounded-xl border border-blue-200 p-3 text-center space-y-1.5 shadow-2xs">
-                    <p class="text-[11px] font-bold text-navy-900">QR Code โฟลเดอร์ภาพไตรมาส</p>
+                    <p class="text-[11px] font-bold text-navy-900">QR Code โฟลเดอร์ภาพไตรมาส (ออฟไลน์ 100%)</p>
                     <div id="qrCodePreviewBox" class="w-32 h-32 mx-auto rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden p-1.5 text-[10px] text-slate-400">
                       กำลังสร้าง QR Code...
                     </div>
                     <p id="qrCodeCaptionText" class="text-[10px] text-slate-500">สแกนทีเดียวเห็นครบทั้ง 4 โฟลเดอร์ย่อย</p>
+                    <button type="button" onclick="QuarterlyReport.downloadQrPng()"
+                      class="w-full py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-navy-800 border border-slate-200 text-[10px] font-bold transition">
+                      ⬇️ บันทึกภาพ QR (.png)
+                    </button>
                   </div>
+                </div>
+
+                <!-- ตัวเลือกแนบแถบภาพกิจกรรมเด่น 4 หมวดลงหน้า One Page A4 -->
+                <div class="px-3.5 py-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                  <label class="inline-flex items-center gap-2 text-xs font-bold text-indigo-950 cursor-pointer select-none">
+                    <input id="qrIncludeFeaturedPhotosChk" type="checkbox" checked
+                      onchange="QuarterlyReport.toggleIncludeFeaturedPhotos(this.checked)"
+                      class="w-4 h-4 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500" />
+                    <span>🖼️ แนบแถบภาพกิจกรรมเด่น (4 หมวด 5.2.1–5.2.4) ลงในหน้า One Page Infographic (A4 แนวตั้ง)</span>
+                  </label>
+                  <span class="text-[10px] text-indigo-700 font-semibold">กดปุ่ม ⭐ บนภาพย่อเพื่อเลือกภาพเด่นของแต่ละหมวด</span>
                 </div>
 
                 <!-- แผงหยิบภาพจากคลัง LINE Bot (พับเก็บไว้ เปิดเมื่อกดปุ่ม "📥 หยิบจากคลัง LINE") -->
@@ -973,236 +1352,47 @@
 
     document.body.appendChild(wrapper.firstElementChild);
     QR_STATE.modalMounted = true;
-  }
 
-  function populateQuarterlyUnitSelect() {
-    const sel = getEl('qrUnitSelect');
-    if (!sel) return;
-    const st = safeState();
-    const bureaus = (Array.isArray(st.bureaus) && st.bureaus.length)
-      ? st.bureaus
-      : ['บช.น.', 'ภ.1', 'ภ.2', 'ภ.3', 'ภ.4', 'ภ.5', 'ภ.6', 'ภ.7', 'ภ.8', 'ภ.9'];
-    const specials = ['รพ.ตร.', 'บช.ศ.', 'รร.นรต.', 'วพ.ตร.'];
-
-    sel.innerHTML =
-      '<option value="ALL">ภาพรวมทั้ง ตร. (ทุกหน่วย)</option>' +
-      '<optgroup label="10 กองบัญชาการหลัก">' +
-        bureaus.map(function (b) { return '<option value="' + escHtml(b) + '">' + escHtml(b) + '</option>'; }).join('') +
-      '</optgroup>' +
-      '<optgroup label="หน่วยพิเศษ">' +
-        specials.map(function (u) { return '<option value="' + escHtml(u) + '">' + escHtml(u) + '</option>'; }).join('') +
-      '</optgroup>';
-
-    sel.value = Array.from(sel.options).some(function (o) { return o.value === QR_STATE.unitFilter; })
-      ? QR_STATE.unitFilter
-      : 'ALL';
-  }
-
-  function loadSavedCoordinatorProfile() {
-    const saved = safeReadStorage(STORAGE_KEY_COORD, {});
-    setVal('qrCoord1Name', saved.c1Name || '');
-    setVal('qrCoord1Pos', saved.c1Pos || '');
-    setVal('qrCoord1Phone', saved.c1Phone || '');
-    setVal('qrCoord1Line', saved.c1Line || '');
-    setVal('qrCoord2Name', saved.c2Name || '');
-    setVal('qrCoord2Pos', saved.c2Pos || '');
-    setVal('qrCoord2Phone', saved.c2Phone || '');
-    setVal('qrCoord2Line', saved.c2Line || '');
-    // คงลิงก์โฟลเดอร์ภาพแยกตามไตรมาส (ไม่นำลิงก์ไตรมาสอื่นมาทับ)
-    const perQuarterUrls = (saved && saved.photoUrlsByQuarter && typeof saved.photoUrlsByQuarter === 'object')
-      ? saved.photoUrlsByQuarter
-      : {};
-    const savedQuarterUrl = perQuarterUrls[QR_STATE.quarterKey] || '';
-    if (savedQuarterUrl && !QR_STATE.photoFolderCache[QR_STATE.quarterKey]) {
-      setVal('qrPhotoFolderUrl', savedQuarterUrl);
+    // ผูก Auto-Save ทันทีที่ผู้ใช้พิมพ์หรือติ๊กแก้ไขในส่วนที่ 1–3 (ไม่ผูกกับช่องค้นหาคลัง LINE)
+    const modalEl = getEl('quarterlyReportModal');
+    if (modalEl) {
+      const handleAutoSaveEvt = function (evt) {
+        const t = evt.target;
+        if (!t || !t.id) return;
+        if (t.id === 'qrQuarterSelect' || t.id === 'qrUnitSelect' || t.id === 'qrInboxPickerSearchInput' || t.id === 'qrInboxPickerCatSelect') return;
+        if (t.id.indexOf('qrCoord') === 0) {
+          saveCoordinatorProfile(false);
+          return;
+        }
+        if (t.id === 'qrPhotoFolderUrl') {
+          saveCoordinatorProfile(false);
+          return;
+        }
+        if (t.id.indexOf('qrSec') === 0 || t.id.indexOf('qrPol_') === 0 || t.id === 'qrUnitTitle' || t.id === 'qrOtherResultTitle' || t.id === 'qrChkBudgetObs' || t.id === 'qrChkMethodObs') {
+          scheduleAutoSaveDraft();
+        }
+      };
+      modalEl.addEventListener('input', handleAutoSaveEvt);
+      modalEl.addEventListener('change', handleAutoSaveEvt);
     }
-    updateQrPreview();
   }
 
-  function saveCoordinatorProfile(showMsg) {
-    const prev = safeReadStorage(STORAGE_KEY_COORD, {});
-    const perQuarterUrls = (prev && prev.photoUrlsByQuarter && typeof prev.photoUrlsByQuarter === 'object')
-      ? Object.assign({}, prev.photoUrlsByQuarter)
-      : {};
-    const curUrl = getVal('qrPhotoFolderUrl', '').trim();
-    if (curUrl) {
-      perQuarterUrls[QR_STATE.quarterKey] = curUrl;
-    }
+  async function onCategoryFileInput(catKey, inputEl) {
+    const files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
+    if (!files.length) return;
 
-    const obj = {
-      c1Name: getVal('qrCoord1Name', '').trim(),
-      c1Pos: getVal('qrCoord1Pos', '').trim(),
-      c1Phone: getVal('qrCoord1Phone', '').trim(),
-      c1Line: getVal('qrCoord1Line', '').trim(),
-      c2Name: getVal('qrCoord2Name', '').trim(),
-      c2Pos: getVal('qrCoord2Pos', '').trim(),
-      c2Phone: getVal('qrCoord2Phone', '').trim(),
-      c2Line: getVal('qrCoord2Line', '').trim(),
-      photoUrlsByQuarter: perQuarterUrls
-    };
-    safeWriteStorage(STORAGE_KEY_COORD, obj);
-    if (showMsg) safeToast('บันทึกข้อมูลผู้ประสานงานไว้ใช้ซ้ำเรียบร้อยแล้ว', 'success');
-  }
+    const qKey = QR_STATE.quarterKey || 'Q1';
+    const maxBytes = 15 * 1024 * 1024;
+    const validFiles = [];
+    let skipped = 0;
 
   function getQrImageUrl(urlStr) {
     const clean = String(urlStr || '').trim();
     if (!/^https?:\/\//i.test(clean)) return '';
+    const localB64 = generateLocalQrBase64Sync(clean);
+    if (localB64) return localB64;
     return 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=6&data=' + encodeURIComponent(clean);
   }
-
-  function updateQrPreview() {
-    const box = getEl('qrCodePreviewBox');
-    if (!box) return;
-    const url = getVal('qrPhotoFolderUrl', '').trim();
-    const imgSrc = getQrImageUrl(url);
-    const openBtn = getEl('qrOpenQuarterFolderBtn');
-    if (openBtn) {
-      if (/^https?:\/\//i.test(url)) {
-        openBtn.href = url;
-        openBtn.classList.remove('hidden');
-      } else {
-        openBtn.classList.add('hidden');
-      }
-    }
-    if (!imgSrc) {
-      box.innerHTML = '<span class="text-[10px] text-slate-400">วางลิงก์ Drive หรือกดรีเฟรชเพื่อสร้าง QR Code</span>';
-      return;
-    }
-    box.innerHTML = `<img src="${escHtml(imgSrc)}" alt="QR Code ภาพถ่าย" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='<span class=text-[10px]>ไม่สามารถโหลดภาพ QR</span>'" />`;
-  }
-
-  // ==========================================================================
-  // 3B. ระบบจัดการภาพถ่าย 4 หมวด + 1 QR Code ต่อไตรมาส (เชื่อมต่อ GS_06_Quarterly_Photos.gs)
-  // ==========================================================================
-  function setPhotoStatusBanner(type, msg) {
-    const el = getEl('qrPhotoStatusBanner');
-    if (!el) return;
-    if (!msg) {
-      el.classList.add('hidden');
-      el.textContent = '';
-      return;
-    }
-    const styles = {
-      info:    'bg-blue-50 border-blue-200 text-navy-900',
-      success: 'bg-emerald-50 border-emerald-300 text-emerald-900',
-      warning: 'bg-amber-50 border-amber-300 text-amber-950',
-      error:   'bg-rose-50 border-rose-300 text-rose-900'
-    };
-    el.className = 'px-3 py-2 rounded-xl border text-[11px] font-bold ' + (styles[type] || styles.info);
-    el.textContent = msg;
-    el.classList.remove('hidden');
-  }
-
-  function applyQuarterPhotoStateToUI(folderState) {
-    if (!folderState || !folderState.quarterKey) return;
-    const qKey = folderState.quarterKey;
-    QR_STATE.photoFolderCache[qKey] = folderState;
-
-    if (qKey !== QR_STATE.quarterKey) return;
-
-    // ผูก 1 QR Code เข้ากับโฟลเดอร์แม่ของไตรมาสนี้โดยอัตโนมัติ
-    if (folderState.folderUrl) {
-      setVal('qrPhotoFolderUrl', folderState.folderUrl);
-    }
-    const nameBadge = getEl('qrFolderNameBadge');
-    if (nameBadge) nameBadge.textContent = '📁 ' + (folderState.quarterFolderName || qKey);
-
-    const totBadge = getEl('qrTotalPhotoBadge');
-    if (totBadge) totBadge.textContent = 'รวม ' + (Number(folderState.totalPhotos || 0)).toLocaleString() + ' ภาพ';
-
-    const capEl = getEl('qrCodeCaptionText');
-    if (capEl) capEl.textContent = (folderState.quarterFolderName || qKey) + ' (4 โฟลเดอร์ย่อย)';
-
-    // ติ๊กเช็กลิสต์ 5.2.1 – 5.2.4 อัตโนมัติตามจำนวนภาพจริงที่มีในแต่ละหมวด
-    PHOTO_CATEGORIES.forEach(function (cat) {
-      const catData = folderState.categories && folderState.categories[cat.key];
-      const cnt = catData ? Number(catData.count || 0) : 0;
-      setChk(cat.chkId, cnt > 0);
-    });
-
-    if (folderState.shareWarning) {
-      setPhotoStatusBanner('warning', '⚠️ ' + folderState.shareWarning);
-    } else if (!QR_STATE.photoUploadingCat) {
-      setPhotoStatusBanner('', '');
-    }
-
-    updateQrPreview();
-    renderQuarterlyPhotoManager();
-  }
-
-  function loadQuarterPhotoFolder(quarterKey, forceReload) {
-    const qKey = quarterKey || QR_STATE.quarterKey || 'Q1';
-    const cached = QR_STATE.photoFolderCache[qKey];
-    if (cached && !forceReload) {
-      applyQuarterPhotoStateToUI(cached);
-      return;
-    }
-
-    QR_STATE.photoLoadingQuarter = qKey;
-    setPhotoStatusBanner('info', '⏳ กำลังเชื่อมต่อ Google Drive เพื่อโหลดโฟลเดอร์ภาพและ 4 โฟลเดอร์ย่อยของ ' + qKey + '...');
-    renderQuarterlyPhotoManager();
-
-    if (!canCallGas()) {
-      setTimeout(function () {
-        QR_STATE.photoLoadingQuarter = '';
-        const demoState = QR_STATE.photoFolderCache[qKey] || buildDemoQuarterPhotoState(qKey);
-        applyQuarterPhotoStateToUI(demoState);
-        setPhotoStatusBanner('info', 'โหมดทดสอบ Preview: จำลอง 1 QR Code และ 4 โฟลเดอร์ย่อยของ ' + qKey + ' (ทดสอบอัปโหลดภาพจากเครื่องดูตัวอย่างได้)');
-      }, 180);
-      return;
-    }
-
-    callGasAsync('getQuarterlyPhotoFolder', { quarterKey: qKey })
-      .then(function (res) {
-        QR_STATE.photoLoadingQuarter = '';
-        if (res && res.success) {
-          applyQuarterPhotoStateToUI(res);
-        } else {
-          setPhotoStatusBanner('error', '⚠️ ' + (res && res.message ? res.message : 'ไม่สามารถโหลดโฟลเดอร์ภาพได้ (กรุณาเช็กการวาง GS_06_Quarterly_Photos.gs และ Deploy เวอร์ชันใหม่)'));
-          renderQuarterlyPhotoManager();
-        }
-      })
-      .catch(function (err) {
-        QR_STATE.photoLoadingQuarter = '';
-        setPhotoStatusBanner('error', '⚠️ เชื่อมต่อโฟลเดอร์ภาพไม่สำเร็จ: ' + (err && err.message ? err.message : String(err)));
-        renderQuarterlyPhotoManager();
-      });
-  }
-
-  function renderQuarterlyPhotoManager() {
-    const grid = getEl('qrPhotoCategoriesGrid');
-    if (!grid) return;
-
-    const qKey = QR_STATE.quarterKey || 'Q1';
-    const folderState = QR_STATE.photoFolderCache[qKey] || null;
-    const isLoading = (QR_STATE.photoLoadingQuarter === qKey);
-
-    if (isLoading && !folderState) {
-      grid.innerHTML = PHOTO_CATEGORIES.map(function (cat) {
-        return `
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 animate-pulse space-y-2">
-            <div class="h-4 bg-slate-200 rounded w-2/3"></div>
-            <div class="h-16 bg-slate-200/70 rounded-lg"></div>
-          </div>`;
-      }).join('');
-      return;
-    }
-
-    grid.innerHTML = PHOTO_CATEGORIES.map(function (cat) {
-      const catState = (folderState && folderState.categories && folderState.categories[cat.key])
-        ? folderState.categories[cat.key]
-        : { key: cat.key, code: cat.code, label: cat.label, folderName: cat.folderName, targetCount: cat.targetCount, count: 0, photos: [], folderUrl: '' };
-      const photos = Array.isArray(catState.photos) ? catState.photos : [];
-      const count = photos.length;
-      const target = catState.targetCount || 5;
-      const isUploadingThis = (QR_STATE.photoUploadingCat === cat.key);
-      const isChecked = getChk(cat.chkId) || count > 0;
-
-      const badgeCls = count >= target
-        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-        : (count > 0 ? 'bg-blue-100 text-navy-800 border-blue-200' : 'bg-slate-100 text-slate-500 border-slate-200');
-
-      let thumbsHtml = '';
       if (!photos.length) {
         thumbsHtml = `
           <div class="p-4 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 text-center text-[11px] text-slate-400">
@@ -1210,20 +1400,31 @@
             กด <b>📤 อัปโหลดจากเครื่อง</b> หรือ <b>📥 หยิบจากคลัง LINE</b> ด้านบน
           </div>`;
       } else {
+        const pickedMap = QR_STATE.featuredPhotoByCat[qKey] || {};
+        const activeFeatId = pickedMap[cat.key] || (photos[0] ? photos[0].fileId : '');
+
         thumbsHtml = '<div class="grid grid-cols-3 sm:grid-cols-5 gap-2">' + photos.map(function (ph) {
           const isConfirmDel = (QR_STATE.photoDeleteConfirmId === ph.fileId);
           const isBusy = (QR_STATE.photoBusyFileId === ph.fileId);
+          const isFeatured = (activeFeatId === ph.fileId);
           return `
-            <div class="group relative rounded-lg border ${isConfirmDel ? 'border-rose-500 ring-2 ring-rose-200' : 'border-slate-200'} bg-white overflow-hidden flex flex-col">
-              <a href="${escHtml(ph.url || '#')}" target="_blank" rel="noopener noreferrer"
-                title="${escHtml(ph.fileName)} (${escHtml(ph.sizeKB || '0')} KB) — คลิกเพื่อดูภาพเต็ม"
-                class="block aspect-square bg-slate-100 overflow-hidden relative">
-                <img src="${escHtml(ph.thumbnailUrl || ph.url || '')}" alt="${escHtml(ph.fileName)}"
-                  loading="lazy"
-                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
-                  class="w-full h-full object-cover group-hover:scale-105 transition duration-200" />
-                <div style="display:none;" class="w-full h-full items-center justify-center text-slate-400 text-lg bg-slate-100">🖼️</div>
-              </a>
+            <div class="group relative rounded-lg border ${isConfirmDel ? 'border-rose-500 ring-2 ring-rose-200' : (isFeatured ? 'border-amber-400 ring-1 ring-amber-300' : 'border-slate-200')} bg-white overflow-hidden flex flex-col">
+              <div class="relative aspect-square bg-slate-100 overflow-hidden">
+                <a href="${escHtml(ph.url || '#')}" target="_blank" rel="noopener noreferrer"
+                  title="${escHtml(ph.fileName)} (${escHtml(ph.sizeKB || '0')} KB) — คลิกเพื่อดูภาพเต็ม"
+                  class="block w-full h-full">
+                  <img src="${escHtml(ph.thumbnailUrl || ph.url || '')}" alt="${escHtml(ph.fileName)}"
+                    loading="lazy"
+                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                    class="w-full h-full object-cover group-hover:scale-105 transition duration-200" />
+                  <div style="display:none;" class="w-full h-full items-center justify-center text-slate-400 text-lg bg-slate-100">🖼️</div>
+                </a>
+                <button type="button" onclick="QuarterlyReport.setFeaturedPhoto('${cat.key}','${escHtml(ph.fileId)}')"
+                  title="${isFeatured ? 'ภาพเด่นที่เลือกแสดงบนหน้า One Page A4' : 'คลิกเพื่อเลือกภาพนี้แสดงบนหน้า One Page A4'}"
+                  class="absolute top-1 left-1 px-1 py-0.5 rounded text-[9px] font-extrabold shadow-xs transition ${isFeatured ? 'bg-amber-400 text-navy-900' : 'bg-slate-900/60 hover:bg-amber-400 text-white hover:text-navy-900'}">
+                  ${isFeatured ? '⭐ เด่น' : '☆'}
+                </button>
+              </div>
               <div class="px-1.5 py-1 bg-white border-t border-slate-100 flex items-center justify-between gap-1">
                 <span class="text-[9px] text-slate-600 truncate" title="${escHtml(ph.fileName)}">${escHtml(ph.fileName)}</span>
                 <button type="button" ${isBusy ? 'disabled' : ''}
@@ -1240,106 +1441,6 @@
             </div>`;
         }).join('') + '</div>';
       }
-
-      return `
-        <div class="rounded-xl border ${count > 0 ? 'border-emerald-200 bg-white' : 'border-slate-200 bg-white'} p-3.5 space-y-2.5 shadow-2xs flex flex-col">
-          <div class="flex items-start justify-between gap-2">
-            <label class="flex items-start gap-2 cursor-pointer min-w-0">
-              <input type="checkbox" ${isChecked ? 'checked' : ''}
-                onchange="QuarterlyReport.toggleManualCatCheck('${cat.chkId}', this.checked)"
-                class="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 shrink-0" />
-              <div class="min-w-0">
-                <div class="text-xs font-extrabold text-navy-900 leading-snug">${escHtml(cat.code)} ${escHtml(cat.label)}</div>
-                <div class="text-[10px] text-slate-400 truncate">📁 ${escHtml(cat.folderName)}</div>
-              </div>
-            </label>
-            <div class="flex items-center gap-1 shrink-0">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${badgeCls}">${count} / ${target} ภาพ</span>
-              ${catState.folderUrl && /^https?:\/\//i.test(catState.folderUrl)
-                ? `<a href="${escHtml(catState.folderUrl)}" target="_blank" rel="noopener noreferrer" title="เปิดโฟลเดอร์ย่อยนี้ใน Drive" class="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold">📂</a>`
-                : ''}
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" ${QR_STATE.photoUploadingCat ? 'disabled' : ''}
-              onclick="QuarterlyReport.triggerPhotoUpload('${cat.key}')"
-              class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-navy-700 hover:bg-navy-800 text-white transition disabled:opacity-50">
-              ${isUploadingThis ? '⏳ กำลังอัปโหลด...' : '📤 อัปโหลดจากเครื่อง'}
-            </button>
-            <button type="button" ${QR_STATE.photoUploadingCat ? 'disabled' : ''}
-              onclick="QuarterlyReport.openInboxPhotoPicker('${cat.key}')"
-              class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition disabled:opacity-50">
-              📥 หยิบจากคลัง LINE
-            </button>
-          </div>
-
-          ${isUploadingThis && QR_STATE.photoUploadStatusText
-            ? `<div class="px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-bold text-navy-800">${escHtml(QR_STATE.photoUploadStatusText)}</div>`
-            : ''}
-
-          <div class="flex-1">${thumbsHtml}</div>
-        </div>`;
-    }).join('');
-  }
-
-  function triggerPhotoUpload(catKey) {
-    const inp = getEl('qrHiddenPhotoInput_' + catKey);
-    if (inp) {
-      inp.value = '';
-      inp.click();
-    }
-  }
-
-  async function onCategoryFileInput(catKey, inputEl) {
-    const files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
-    if (!files.length) return;
-
-    const qKey = QR_STATE.quarterKey || 'Q1';
-    const maxBytes = 15 * 1024 * 1024;
-    const validFiles = [];
-    let skipped = 0;
-
-    files.forEach(function (file) {
-      const isImg = /^image\/(jpeg|jpg|png|webp)$/i.test(file.type || '') || /\.(jpe?g|png|webp)$/i.test(file.name || '');
-      if (!isImg || file.size > maxBytes) {
-        skipped++;
-        return;
-      }
-      validFiles.push(file);
-    });
-
-    if (skipped > 0) {
-      safeToast('ข้าม ' + skipped + ' ไฟล์ (รองรับเฉพาะภาพ .JPG/.PNG/.WEBP ขนาดไม่เกิน 15 MB)', 'warning');
-    }
-    if (!validFiles.length) return;
-
-    QR_STATE.photoUploadingCat = catKey;
-    let okCnt = 0;
-    let failCnt = 0;
-
-    for (let i = 0; i < validFiles.length; i++) {
-      const file = validFiles[i];
-      QR_STATE.photoUploadStatusText = '⏳ กำลังอัปโหลดภาพที่ ' + (i + 1) + '/' + validFiles.length + ' (' + file.name + ')...';
-      renderQuarterlyPhotoManager();
-
-      try {
-        const dataUrl = await readFileAsDataURL(file);
-        if (canCallGas()) {
-          const res = await callGasAsync('uploadQuarterlyPhoto', {
-            quarterKey: qKey,
-            categoryKey: catKey,
-            fileName: file.name,
-            mimeType: file.type || 'image/jpeg',
-            base64Data: dataUrl
-          });
-          if (res && res.success) {
-            okCnt++;
-            if (res.folderState) applyQuarterPhotoStateToUI(res.folderState);
-          } else {
-            failCnt++;
-            safeToast((res && res.message) ? res.message : ('อัปโหลด ' + file.name + ' ไม่สำเร็จ'), 'error');
-          }
         } else {
           // โหมดทดสอบ Preview
           const stObj = QR_STATE.photoFolderCache[qKey] || buildDemoQuarterPhotoState(qKey);
@@ -1599,29 +1700,41 @@
     QR_STATE.lastSnapshotBundle = bundle;
 
     const draft = generateDraftTextFromBundle(bundle);
-    setVal('qrUnitTitle', draft.unitTitle);
-    setVal('qrOtherResultTitle', draft.otherResultTitle);
+    QR_STATE.isApplyingFields = true;
+    try {
+      setVal('qrUnitTitle', draft.unitTitle);
+      setVal('qrOtherResultTitle', draft.otherResultTitle);
 
-    setChk('qrPol_govBorder', draft.policies.govBorder);
-    POLICIES_9.forEach(function (p) {
-      setChk('qrPol_' + p.id, Boolean(draft.policies[p.id]));
-    });
+      setChk('qrPol_govBorder', draft.policies.govBorder);
+      POLICIES_9.forEach(function (p) {
+        setChk('qrPol_' + p.id, Boolean(draft.policies[p.id]));
+      });
 
-    setVal('qrSec2_1', draft.sec2_1);
-    setVal('qrSec2_2', draft.sec2_2);
-    setVal('qrSec2_3', draft.sec2_3);
-    setVal('qrSec2_4', draft.sec2_4);
-    setVal('qrSec2_5', draft.sec2_5);
-    setVal('qrSec2_6', draft.sec2_6);
+      setVal('qrSec2_1', draft.sec2_1);
+      setVal('qrSec2_2', draft.sec2_2);
+      setVal('qrSec2_3', draft.sec2_3);
+      setVal('qrSec2_4', draft.sec2_4);
+      setVal('qrSec2_5', draft.sec2_5);
+      setVal('qrSec2_6', draft.sec2_6);
 
-    setVal('qrSec3_1_budget', draft.sec3_1_budget);
-    setVal('qrSec3_1_budget_fix', draft.sec3_1_budget_fix);
-    setVal('qrSec3_1_method', draft.sec3_1_method);
-    setVal('qrSec3_1_method_fix', draft.sec3_1_method_fix);
-    setVal('qrSec3_2_next', draft.sec3_2_next);
+      setChk('qrChkBudgetObs', true);
+      setVal('qrSec3_1_budget', draft.sec3_1_budget);
+      setVal('qrSec3_1_budget_fix', draft.sec3_1_budget_fix);
+      setChk('qrChkMethodObs', true);
+      setVal('qrSec3_1_method', draft.sec3_1_method);
+      setVal('qrSec3_1_method_fix', draft.sec3_1_method_fix);
+      setVal('qrSec3_2_next', draft.sec3_2_next);
+      setChk('qrIncludeFeaturedPhotosChk', QR_STATE.includeFeaturedPhotos !== false);
+    } finally {
+      QR_STATE.isApplyingFields = false;
+    }
 
-    // โหลดโฟลเดอร์ภาพ + 1 QR Code ของไตรมาสที่เลือกอัตโนมัติ (ไม่ทับด้วยลิงก์ Google Sheets)
+    const obsBanner = getEl('qrObstaclesFoundBanner');
+    if (obsBanner) obsBanner.classList.add('hidden');
+
+    // โหลดโฟลเดอร์ภาพ + 1 QR Code ของไตรมาสที่เลือก และดึงปัญหาอุปสรรคจากเอกสารโครงการฯ ล่วงหน้า
     loadQuarterPhotoFolder(QR_STATE.quarterKey, false);
+    prefetchProjectObstaclesIfNeeded(QR_STATE.quarterKey, QR_STATE.unitFilter);
 
     const chip = getEl('qrDataSummaryChip');
     if (chip) {
@@ -1629,7 +1742,41 @@
     }
 
     if (notifyToast) {
+      saveQuarterlyDraftToStorage(true);
       safeToast('ดึงข้อมูลสดจากฐานข้อมูล (' + bundle.activeSnaps.length + ' ฟอร์มที่มีข้อมูล) มาเติมร่างรายงานแล้ว', 'success');
+    } else {
+      updateAutoSaveStatusUI('✨ ร่างอัตโนมัติ (แก้แล้วบันทึกทันที)', 'saved');
+    }
+  }
+
+  /**
+   * โหลดบริบทของ (ไตรมาส + หน่วย): หากมีร่างที่ผู้ใช้เคยพิมพ์ค้างไว้จะกู้คืนให้อัตโนมัติ (ไม่ทับงานเก่า)
+   * หากยังไม่มีร่างจะสร้างร่างสดจาก 27 แบบฟอร์มให้ทันที
+   */
+  function loadOrAutoFillCurrentSlot() {
+    QR_STATE.quarterKey = getVal('qrQuarterSelect', QR_STATE.quarterKey || 'Q1');
+    QR_STATE.unitFilter = getVal('qrUnitSelect', QR_STATE.unitFilter || 'ALL');
+
+    const bundle = collectSystemBundle(QR_STATE.quarterKey, QR_STATE.unitFilter);
+    QR_STATE.lastSnapshotBundle = bundle;
+
+    const chip = getEl('qrDataSummaryChip');
+    if (chip) {
+      chip.textContent = 'ข้อมูลสด ' + bundle.activeSnaps.length + ' ฟอร์ม (' + bundle.unitDisplayName + ')';
+    }
+
+    const obsBanner = getEl('qrObstaclesFoundBanner');
+    if (obsBanner) obsBanner.classList.add('hidden');
+
+    const compKey = getDraftCompositeKey(QR_STATE.quarterKey, QR_STATE.unitFilter);
+    const allDrafts = readAllSavedDraftsMap();
+    if (allDrafts[compKey]) {
+      applySavedDraftToForm(allDrafts[compKey], QR_STATE.quarterKey);
+      loadQuarterPhotoFolder(QR_STATE.quarterKey, false);
+      prefetchProjectObstaclesIfNeeded(QR_STATE.quarterKey, QR_STATE.unitFilter);
+    } else {
+      QR_STATE.draftLoadedFromStorage = false;
+      autoFillFromSystem(false);
     }
   }
 
@@ -1643,7 +1790,7 @@
     populateQuarterlyUnitSelect();
     setVal('qrQuarterSelect', QR_STATE.quarterKey);
     loadSavedCoordinatorProfile();
-    autoFillFromSystem(false);
+    loadOrAutoFillCurrentSlot();
     switchSubTab('SEC12');
 
     const modal = getEl('quarterlyReportModal');
@@ -1654,6 +1801,8 @@
   }
 
   function closeQuarterlyReportModal() {
+    clearTimeout(QR_STATE.autoSaveTimer);
+    saveQuarterlyDraftToStorage(true);
     saveCoordinatorProfile(false);
     closeInboxPhotoPicker();
     const modal = getEl('quarterlyReportModal');
@@ -1709,6 +1858,8 @@
       c2Phone: getVal('qrCoord2Phone', '').trim() || '........................................',
       c2Line: getVal('qrCoord2Line', '').trim() || '........................................',
       photoUrl: resolvedPhotoUrl,
+      includeFeaturedPhotos: getChk('qrIncludeFeaturedPhotosChk'),
+      featuredPhotos: getFeaturedPhotosForOnePage(qDef.key),
       imgChecks: [
         getChk('qrImgChk1') || photoCounts[0] > 0,
         getChk('qrImgChk2') || photoCounts[1] > 0,
@@ -1719,16 +1870,14 @@
   }
 
   // ==========================================================================
-  // 4. ส่งออกไฟล์ Word (.doc) ตรงตามแบบฟอร์ม PDF ครบทั้ง 5 ส่วน + ตารางสถิติ + 1 QR Code
+  // 4. ส่งออกไฟล์ Word (.doc) ตรงตามแบบฟอร์ม PDF ครบทั้ง 5 ส่วน + ตารางสถิติ + QR Base64 ออฟไลน์
   // ==========================================================================
-  function exportWordDoc() {
+  async function exportWordDoc() {
+    saveQuarterlyDraftToStorage(true);
     saveCoordinatorProfile(false);
     const v = collectFormInputValues();
     const box = function (checked) { return checked ? '&#9745;' : '&#9744;'; };
-    const qrSrc = getQrImageUrl(v.photoUrl);
-
-    const polRowsHtml = POLICIES_9.map(function (p) {
-      return '<div style="margin:2pt 0 2pt 16pt;">' + box(Boolean(v.policies[p.id])) + ' ' + escHtml(p.label) + '</div>';
+    const qrSrc = await ensureQrBase64Ready(v.photoUrl);
     }).join('');
 
     // ตารางสรุปสถิติเชิงปริมาณแนบในส่วนที่ 2 ข้อ 4
@@ -1848,20 +1997,21 @@
       a.click();
       document.body.removeChild(a);
       setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      safeToast('ดาวน์โหลดไฟล์ Word (.doc) พร้อม 1 QR Code ของโฟลเดอร์ภาพเรียบร้อยแล้ว!', 'success');
+      safeToast('ดาวน์โหลดไฟล์ Word (.doc) พร้อมฝัง QR Code ออฟไลน์ (Base64) เรียบร้อยแล้ว!', 'success');
     } catch (err) {
       safeToast('สร้างไฟล์ Word ไม่สำเร็จ: ' + err.message, 'error');
     }
   }
 
   // ==========================================================================
-  // 5. พิมพ์ One Page Infographic ขนาด A4 แนวตั้ง (ส่วนที่ 5.3 + 5.4 QR Code เดียว)
+  // 5. พิมพ์ One Page Infographic ขนาด A4 แนวตั้ง (ส่วนที่ 5.3 + แถบภาพเด่น 4 หมวด + QR Base64)
   // ==========================================================================
-  function openOnePageA4() {
+  async function openOnePageA4() {
+    saveQuarterlyDraftToStorage(true);
     saveCoordinatorProfile(false);
     const v = collectFormInputValues();
     const m = v.bundle.metrics;
-    const qrSrc = getQrImageUrl(v.photoUrl);
+    const qrSrc = await ensureQrBase64Ready(v.photoUrl);
     const pct = function (a, b) { return b > 0 ? ((a / b) * 100).toFixed(1) + '%' : '0.0%'; };
 
     const kpiBoxes = [
@@ -1873,7 +2023,10 @@
       { label: 'ระดมทุน ก.ต.ช. / งบ ชมส.', val: fmtBahtLocal(m.ktcRec + m.doc10Budget), sub: 'บาท (MOU อปท. ' + fmtNum(m.doc121MouDone) + ' แห่ง)', color: '#D97706' }
     ];
 
-    const topSnapsHtml = v.bundle.activeSnaps.slice(0, 8).map(function (s, idx) {
+    const hasPhotoStrip = Boolean(v.includeFeaturedPhotos && Array.isArray(v.featuredPhotos) && v.featuredPhotos.length > 0);
+    const maxSnapRows = hasPhotoStrip ? 6 : 8;
+
+    const topSnapsHtml = v.bundle.activeSnaps.slice(0, maxSnapRows).map(function (s, idx) {
       const uStr = s.schema.unit || 'รายการ';
       const valDisp = (uStr === 'บาท') ? fmtBahtLocal(s.totalPrimary) : fmtNum(s.totalPrimary);
       return '<tr><td style="text-align:center;">' + (idx + 1) + '</td><td><b>' + escHtml(s.schema.short) + '</b></td><td style="text-align:right;font-weight:700;color:#0F1F4B;">' + escHtml(valDisp + ' ' + uStr) + '</td><td>' + escHtml(s.detailLine) + '</td></tr>';
@@ -1883,23 +2036,48 @@
       return '<span style="display:inline-block;padding:1.5pt 5pt;margin:1pt;border-radius:4pt;background:#EEF3FF;border:0.5pt solid #BFDBFE;font-size:8.5pt;color:#0F1F4B;"><b>' + escHtml(cat.code) + '</b> ' + (v.photoCounts[idx] || 0) + ' ภาพ</span>';
     }).join('');
 
+    // แถบภาพกิจกรรมเด่น 4 หมวด (5.2.1 – 5.2.4) ที่คัดเลือกไว้สำหรับ One Page A4
+    let featuredPhotoStripHtml = '';
+    if (hasPhotoStrip) {
+      const colCount = Math.min(4, Math.max(2, v.featuredPhotos.length));
+      featuredPhotoStripHtml =
+        '<div class="card">' +
+          '<div class="card-title">5. ภาพกิจกรรมผลงานเด่นประจำไตรมาส (คัดเลือกจาก 4 หมวด • สแกน QR ด้านล่างเพื่อดูครบทุกภาพ)</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(' + colCount + ', 1fr);gap:6px;">' +
+            v.featuredPhotos.map(function (fp) {
+              const imgSrc = fp.photo.thumbnailUrl || fp.photo.url || '';
+              return (
+                '<div style="border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;background:#f8fafc;text-align:center;">' +
+                  '<div style="width:100%;height:78px;background:#e2e8f0;overflow:hidden;">' +
+                    '<img src="' + escHtml(imgSrc) + '" alt="' + escHtml(fp.label) + '" style="width:100%;height:100%;object-fit:cover;display:block;" />' +
+                  '</div>' +
+                  '<div style="padding:2.5px 4px;font-size:8pt;font-weight:700;color:#0F1F4B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+                    escHtml(fp.code + ' ' + fp.label) +
+                  '</div>' +
+                '</div>'
+              );
+            }).join('') +
+          '</div>' +
+        '</div>';
+    }
+
     const html =
       '<!DOCTYPE html><html lang="th"><head><meta charset="utf-8" />' +
       '<title>One Page Infographic — ' + escHtml(v.qDef.shortLabel) + '</title>' +
       '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />' +
       '<style>' +
-        '@page { size: A4 portrait; margin: 10mm; }' +
+        '@page { size: A4 portrait; margin: 9mm; }' +
         'body { font-family: "Sarabun", sans-serif; margin: 0; padding: 12px; background: #e2e8f0; color: #0f172a; }' +
-        '.page { width: 190mm; min-height: 274mm; margin: 0 auto; background: #fff; padding: 8mm; box-sizing: border-box; box-shadow: 0 8px 24px rgba(0,0,0,0.15); display: flex; flex-direction: column; gap: 7px; }' +
-        '.banner { background: linear-gradient(135deg, #0F1F4B 0%, #1E3A8A 100%); color: #fff; padding: 10px 14px; border-radius: 10px; border-bottom: 3px solid #FBBF24; }' +
+        '.page { width: 192mm; min-height: 276mm; margin: 0 auto; background: #fff; padding: 7mm; box-sizing: border-box; box-shadow: 0 8px 24px rgba(0,0,0,0.15); display: flex; flex-direction: column; gap: 6px; }' +
+        '.banner { background: linear-gradient(135deg, #0F1F4B 0%, #1E3A8A 100%); color: #fff; padding: 9px 14px; border-radius: 10px; border-bottom: 3px solid #FBBF24; }' +
         '.kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }' +
-        '.kpi-card { border: 1px solid #cbd5e1; border-left: 4px solid #0F1F4B; border-radius: 8px; padding: 6px 8px; background: #f8fafc; }' +
-        '.card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 10px; }' +
-        '.card-title { font-size: 11.5pt; font-weight: 800; color: #0F1F4B; border-bottom: 1.5px solid #dbeafe; padding-bottom: 2px; margin-bottom: 4px; }' +
-        'table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }' +
-        'th, td { border: 1px solid #cbd5e1; padding: 3px 5px; }' +
+        '.kpi-card { border: 1px solid #cbd5e1; border-left: 4px solid #0F1F4B; border-radius: 8px; padding: 5px 8px; background: #f8fafc; }' +
+        '.card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 9px; }' +
+        '.card-title { font-size: 11pt; font-weight: 800; color: #0F1F4B; border-bottom: 1.5px solid #dbeafe; padding-bottom: 2px; margin-bottom: 4px; }' +
+        'table { width: 100%; border-collapse: collapse; font-size: 9pt; }' +
+        'th, td { border: 1px solid #cbd5e1; padding: 2.5px 5px; }' +
         'th { background: #152759; color: #fff; font-weight: 700; }' +
-        '.toolbar { max-width: 190mm; margin: 0 auto 10px; display: flex; justify-content: flex-end; gap: 8px; }' +
+        '.toolbar { max-width: 192mm; margin: 0 auto 10px; display: flex; justify-content: flex-end; gap: 8px; }' +
         '.btn { padding: 7px 14px; border-radius: 8px; border: none; font-family: inherit; font-weight: 700; cursor: pointer; font-size: 13px; }' +
         '@media print { body { background: #fff; padding: 0; } .toolbar { display: none !important; } .page { box-shadow: none; width: 100%; min-height: auto; padding: 0; } }' +
       '</style></head><body>' +
@@ -1909,24 +2087,24 @@
       '</div>' +
       '<div class="page">' +
         '<div class="banner">' +
-          '<div style="font-size:10pt;color:#FDE68A;font-weight:700;">ONE PAGE SUMMARY • นโยบาย ผบ.ตร. ข้อที่ 4 (Community Policing) &amp; ความมั่นคงชายแดน</div>' +
-          '<div style="font-size:15pt;font-weight:800;margin-top:2px;">สรุปผลการขับเคลื่อนงานชุมชนสัมพันธ์ (ชมส. 2570) — ' + escHtml(v.qDef.label) + '</div>' +
-          '<div style="font-size:10pt;color:#DBEAFE;">' + escHtml(v.unitTitle) + '</div>' +
+          '<div style="font-size:9.5pt;color:#FDE68A;font-weight:700;">ONE PAGE SUMMARY • นโยบาย ผบ.ตร. ข้อที่ 4 (Community Policing) &amp; ความมั่นคงชายแดน</div>' +
+          '<div style="font-size:14.5pt;font-weight:800;margin-top:2px;">สรุปผลการขับเคลื่อนงานชุมชนสัมพันธ์ (ชมส. 2570) — ' + escHtml(v.qDef.label) + '</div>' +
+          '<div style="font-size:9.5pt;color:#DBEAFE;">' + escHtml(v.unitTitle) + '</div>' +
         '</div>' +
 
         '<div class="kpi-grid">' +
           kpiBoxes.map(function (k) {
             return '<div class="kpi-card" style="border-left-color:' + k.color + ';">' +
               '<div style="font-size:8.5pt;font-weight:700;color:#475569;">' + escHtml(k.label) + '</div>' +
-              '<div style="font-size:13.5pt;font-weight:800;color:' + k.color + ';margin:1px 0;">' + escHtml(k.val) + '</div>' +
-              '<div style="font-size:8pt;color:#64748b;">' + escHtml(k.sub) + '</div>' +
+              '<div style="font-size:13pt;font-weight:800;color:' + k.color + ';margin:1px 0;">' + escHtml(k.val) + '</div>' +
+              '<div style="font-size:7.8pt;color:#64748b;">' + escHtml(k.sub) + '</div>' +
             '</div>';
           }).join('') +
         '</div>' +
 
         '<div class="card">' +
           '<div class="card-title">1. งานสำคัญ / ผลงานโดดเด่น และผลลัพธ์เชิงคุณภาพ</div>' +
-          '<div style="font-size:9.5pt;line-height:1.35;">' + nl2brHtml(v.sec2_1 || '-') + '</div>' +
+          '<div style="font-size:9pt;line-height:1.32;">' + nl2brHtml(v.sec2_1 || '-') + '</div>' +
         '</div>' +
 
         '<div class="card">' +
@@ -1934,25 +2112,27 @@
           '<table><thead><tr><th style="width:7%;">#</th><th style="width:24%;">แบบฟอร์ม</th><th style="width:19%;">ยอดรวม</th><th style="width:50%;">รายละเอียดสำคัญ</th></tr></thead><tbody>' + topSnapsHtml + '</tbody></table>' +
         '</div>' +
 
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
           '<div class="card">' +
             '<div class="card-title">3. ปัญหาอุปสรรค และข้อเสนอแนะ</div>' +
-            '<div style="font-size:9pt;line-height:1.32;"><b>งบ/กำลังพล:</b> ' + escHtml(v.sec3_1_budget.slice(0, 220)) + '<br/><b>วิธีปฏิบัติ:</b> ' + escHtml(v.sec3_1_method.slice(0, 220)) + '</div>' +
+            '<div style="font-size:8.8pt;line-height:1.3;"><b>งบ/กำลังพล:</b> ' + escHtml(v.sec3_1_budget.slice(0, 190)) + '<br/><b>วิธีปฏิบัติ:</b> ' + escHtml(v.sec3_1_method.slice(0, 190)) + '</div>' +
           '</div>' +
           '<div class="card">' +
             '<div class="card-title">4. แผนขับเคลื่อนระยะต่อไป (Next Steps)</div>' +
-            '<div style="font-size:9pt;line-height:1.32;">' + nl2brHtml(v.sec3_2_next.split('\n').slice(0, 6).join('\n')) + '</div>' +
+            '<div style="font-size:8.8pt;line-height:1.3;">' + nl2brHtml(v.sec3_2_next.split('\n').slice(0, 5).join('\n')) + '</div>' +
           '</div>' +
         '</div>' +
 
+        featuredPhotoStripHtml +
+
         '<div class="card" style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f8fafc;">' +
-          '<div style="font-size:9pt;line-height:1.35;">' +
+          '<div style="font-size:8.8pt;line-height:1.32;">' +
             '<b>ผู้ประสานงาน:</b> ' + escHtml(v.c1Name) + ' (' + escHtml(v.c1Pos) + ') • โทร ' + escHtml(v.c1Phone) + ' • LINE: ' + escHtml(v.c1Line) + '<br/>' +
             '<b>ภาพถ่ายประกอบ (.JPEG):</b> รวม ' + fmtNum(v.totalQuarterPhotos) + ' ภาพ ใน ' + escHtml(v.quarterFolderName) + '<br/>' +
             '<div style="margin-top:2px;">' + photoSummaryBadges + '</div>' +
           '</div>' +
           (qrSrc
-            ? '<div style="text-align:center;flex-shrink:0;padding:3px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;"><img src="' + escHtml(qrSrc) + '" width="78" height="78" /><div style="font-size:7.5pt;font-weight:700;color:#0F1F4B;">สแกนดูภาพ 4 หมวด</div></div>'
+            ? '<div style="text-align:center;flex-shrink:0;padding:3px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;"><img src="' + escHtml(qrSrc) + '" width="76" height="76" /><div style="font-size:7.5pt;font-weight:700;color:#0F1F4B;">สแกนดูภาพ 4 หมวด</div></div>'
             : '') +
         '</div>' +
       '</div></body></html>';
@@ -2062,17 +2242,22 @@
     close: closeQuarterlyReportModal,
     switchSubTab: switchSubTab,
     onQuarterOrUnitChange: function () {
-      autoFillFromSystem(false);
+      clearTimeout(QR_STATE.autoSaveTimer);
+      loadOrAutoFillCurrentSlot();
     },
     autoFillFromSystem: autoFillFromSystem,
+    applyFetchedObstacles: applyFetchedObstacles,
     saveCoord: saveCoordinatorProfile,
     updateQrPreview: updateQrPreview,
+    downloadQrPng: downloadQrCodePng,
     reloadPhotoFolder: function () {
       loadQuarterPhotoFolder(QR_STATE.quarterKey, true);
     },
     toggleManualCatCheck: function (chkId, isChecked) {
       setChk(chkId, isChecked);
     },
+    setFeaturedPhoto: setFeaturedPhotoForCategory,
+    toggleIncludeFeaturedPhotos: toggleIncludeFeaturedPhotos,
     triggerPhotoUpload: triggerPhotoUpload,
     onCategoryFileInput: onCategoryFileInput,
     deletePhoto: deletePhoto,
