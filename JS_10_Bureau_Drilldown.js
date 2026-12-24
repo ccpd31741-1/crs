@@ -1,29 +1,26 @@
 /**
  * ============================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์โมดูลเสริมที่ 15: JS_10_Bureau_Drilldown.js (ฉบับอัปเกรด v2 — ครบชุด + เชื่อมกราฟเจาะราย บก.)
+ * ไฟล์โมดูลเสริมที่ 15: JS_10_Bureau_Drilldown.js (v3 — Layout แบบที่ 1: แถบเลือกหน่วยมาตรฐานเดียว)
  * หน้าที่:
- *   1. เปลี่ยนตารางสรุประดับ 10 บช. ในหน้า 5 (#summaryMainTableCard) ให้กดคลิกแถว บช.
- *      เพื่อคลี่แสดงรายละเอียดระดับ บก./ภ.จว. ใต้แถวนั้นได้ทันที (Expandable Drill-Down)
- *   2. กลุ่มที่ 1 — โหมดกรอกย่อยตรงคอลัมน์ + Hybrid Roll-Up (งานประจำ 6 ฟอร์ม: 1.1, 2, 3, 4, 5, 7
- *      และเอกสาร 4-1, 9-1, OTHER):
- *      - รองรับคอลัมน์ number, decimal, manual_total และคำนวณคอลัมน์ computed (sumOf / diffOf) สดทุกแถว บก.
- *      - เลือกหน่วยที่มียอดโพสต์สูงสุด (topDivision) ของ FORM_5 ขึ้นแถว บช. ให้อัตโนมัติ
- *      - พิมพ์ตัวเลขใน บก. -> คำนวณรวมยอดขึ้นแถว บช., แถวรวม ตร., การ์ด KPI และกราฟราย บก. สดทันที
- *      - หาก บช. ไหนยังไม่ได้กรอกย่อยราย บก. -> ยังพิมพ์เลขตรงแถว บช. ได้อิสระเหมือนเดิม (Hybrid)
- *      - บันทึกเฉพาะ บช. (00_Division_Summary -> ซิงก์ 00_Bureau_Summary), Smart Paste (อัปเดต/บวกสะสม),
- *        คีย์ลัด Enter/↑↓, ติ๊ก "0️⃣ ไม่มีเหตุ", เพิ่ม บก./หน่วยย่อยเอง และทวงงานราย บก. ส่ง LINE
- *   3. เชื่อมข้อมูลและสถานะการเจาะราย บช. (Chart Drill-Down Bridge) ให้หน้า 5 (JS_05) และหน้า 6 (JS_06):
- *      - คลิกกาง ▶ บช.น. ในตาราง -> สั่งกราฟหน้า 5 เจาะแสดง บก.น.1 – บก.น.9 ทันที
- *      - แคชข้อมูลราย บก. แบบรายฟอร์มและแบบรวมทั้งหมด ('ALL') เพื่อส่งให้หน้าผู้บริหาร (JS_06) วาดกราฟ บก.น.1–9 ได้เร็ว
- *   4. รองรับปุ่ม "▼ กางทุก บช. / ▲ พับทุก บช.", War-Room Dark Mode และการสั่งพิมพ์ A4
+ *   1. แสดงแถบเลือกมุมมองหน่วยแบบที่ 1 เหนือกราฟและตารางในหน้า 5:
+ *      [ 📊 ภาพรวม 10 บช. ] [ บช.น. (9/9) ] [ ภ.1 (4/9) ] ... [ ภ.9 (0/7) ]
+ *      - เลือก [ 📊 ภาพรวม 10 บช. ] -> แสดงกราฟ 10 บช. + ตารางสรุป 10 บช. สะอาดตา (พร้อมปุ่มคลิกเข้า บก.)
+ *      - เลือก [ บช.น. ] -> สลับทั้งกราฟ KPI และตารางเป็น บก.น.1–9 ของ บช.น. ทันที
+ *   2. รองรับโหมด Hybrid Roll-Up ครบทั้งงานประจำ 6 ฟอร์ม (1.1, 2, 3, 4, 5, 7) และ 4-1, 9-1, OTHER:
+ *      - คำนวณคอลัมน์ computed (sumOf / diffOf), manual_total, decimal และจัดอันดับหน่วยเด่น FORM_5 สด
+ *      - บช. ที่มีข้อมูลราย บก. จะรวมยอดขึ้นภาพรวมอัตโนมัติ (บช. ที่ยังไม่มีราย บก. กรอกยอดรวม บช. ได้อิสระ)
+ *   3. เพิ่มแถบลอย Sticky Save Bar มุมล่างขวาเมื่อมีการแก้ไขค้างอยู่ + คีย์ลัด Ctrl+S เพื่อบันทึกทันที
+ *   4. เปิด API เชื่อมกับ Unsaved Guard (JS_04), กราฟ+KPI ราย บช. (JS_05) และหน้าผู้บริหาร (JS_06)
+ *   5. รองรับ Smart Paste (Ctrl+V อัปเดต/บวกสะสม), คีย์ลัด Enter/↑↓, ติ๊ก 0️⃣ ไม่มีเหตุ,
+ *      ส่งออก CSV ราย บก. เฉพาะ บช., ทวงงาน บก. ส่ง LINE และ War-Room Dark Mode
  * ============================================================================
  */
 
 (function () {
   'use strict';
 
-  // รายชื่อ บก./ภ.จว. มาตรฐานสำรองครบทั้ง 10 กองบัญชาการ (ใช้กรณี STATE.bureauDivisions ยังไม่พร้อม)
+  // รายชื่อ บก./ภ.จว. มาตรฐานสำรองครบทั้ง 10 กองบัญชาการ
   const FALLBACK_BUREAU_DIVISIONS = {
     'บช.น.': ['บก.น.1', 'บก.น.2', 'บก.น.3', 'บก.น.4', 'บก.น.5', 'บก.น.6', 'บก.น.7', 'บก.น.8', 'บก.น.9'],
     'ภ.1':   ['ภ.จว.ชัยนาท', 'ภ.จว.นนทบุรี', 'ภ.จว.ปทุมธานี', 'ภ.จว.พระนครศรีอยุธยา', 'ภ.จว.ลพบุรี', 'ภ.จว.สมุทรปราการ', 'ภ.จว.สระบุรี', 'ภ.จว.สิงห์บุรี', 'ภ.จว.อ่างทอง'],
@@ -37,7 +34,7 @@
     'ภ.9':   ['ภ.จว.ตรัง', 'ภ.จว.นราธิวาส', 'ภ.จว.ปัตตานี', 'ภ.จว.พัทลุง', 'ภ.จว.ยะลา', 'ภ.จว.สงขลา', 'ภ.จว.สตูล']
   };
 
-  // แบบฟอร์มกลุ่มที่ 1: คอลัมน์ระดับ บช. และ บก./ภ.จว. ตรงกัน (กรอกและรวมยอดสดได้ทันที)
+  // แบบฟอร์มกลุ่มที่ 1: คอลัมน์ระดับ บช. และ บก./ภ.จว. ตรงกัน (กรอกแยก บก. และรวมยอดสดได้ทันที)
   const EDITABLE_DIV_FORMS = {
     FORM_1_1: true,
     FORM_2: true,
@@ -50,111 +47,125 @@
     OTHER: true
   };
 
-  // สถานะภายในของโมดูล Drill-Down
+  // สถานะภายในของโมดูล
   const DD = {
     initialized: false,
     styleInjected: false,
     isRendering: false,
     debounceTimer: null,
     currentStorageKey: '',
-    // บช. ที่กำลังโฟกัสให้กราฟหน้า 5 เจาะดูราย บก./ภ.จว. (ค่าว่าง = ดูภาพรวม 10 บช.)
-    chartDrillBureauByForm: {},
-    // เก็บรายการ บช. ที่กำลังกางอยู่: { "storageFormKey": { "บช.น.": true } }
-    expandedMap: {},
-    // แคชข้อมูลราย บก. จากเซิร์ฟเวอร์ (00_Division_Summary): { "storageFormKey": { loaded: bool, loading: bool, bureaus: { "บช.น.": [rec...] } } }
+    // บช. ที่กำลังเลือกดูในแบบที่ 1 ของแต่ละฟอร์ม ('' = ภาพรวม 10 บช., 'บช.น.' = เจาะเฉพาะ บช.น.)
+    focusBureauByForm: {},
+    // แคชข้อมูลราย บก. จากเซิร์ฟเวอร์ (00_Division_Summary)
     divCache: {},
-    // สถานะโหลดข้อมูลทุกฟอร์มพร้อมกันสำหรับหน้าผู้บริหาร (JS_06)
     allDivsLoaded: false,
     allDivsLoading: false,
     allDivsWaiters: [],
     formWaiters: {},
-    // ร่างข้อมูลที่กำลังแก้ไขอยู่ในหน้าจอ (ยังไม่กดบันทึก): { "storageFormKey||bureauName": [ { divisionName, data, isZeroReport, isCustom, dirty, ... } ] }
+    // ร่างข้อมูลที่กำลังแก้ไขอยู่ในหน้าจอ: { "storageFormKey||bureauName": [ ... ] }
     drafts: {},
-    // สถานะการบันทึกเฉพาะ บช.: { "storageFormKey||bureauName": true }
+    // สถานะการบันทึกเฉพาะ บช.
     savingMap: {},
-    // สถานะยืนยันล้างข้อมูลย่อยแบบ 2 คลิก (ไม่ใช้ confirm()): { "storageFormKey||bureauName": timerId }
+    // ตัวจับเวลายืนยันล้างข้อมูลย่อยแบบ 2 คลิก (ไม่ใช้ confirm())
     clearConfirmTimers: {},
-    // สถานะกำลังโหลดข้อมูลโครงการ (getProjectFormDetails): { "formKey__periodKey": true }
-    projLoadingMap: {},
-    // สถานะ Modal วาง Smart Paste เฉพาะ บช.
+    // Modal วาง Smart Paste เฉพาะ บช.
     pasteModalMounted: false,
     pasteTargetBureau: '',
-    pasteMode: 'UPDATE' // 'UPDATE' | 'SUM'
+    pasteMode: 'UPDATE'
   };
 
   // ==========================================================================
-  // 1. สไตล์เฉพาะสำหรับตารางพับ–กาง (รองรับทั้งโหมดสว่าง, War-Room Dark และพิมพ์ A4)
+  // 1. สไตล์เฉพาะสำหรับ Layout แบบที่ 1 และ Sticky Save Bar (รองรับ Dark Mode + Print)
   // ==========================================================================
   function injectDrilldownStyles() {
     if (DD.styleInjected || document.getElementById('crsDrilldownStyles')) return;
     const style = document.createElement('style');
     style.id = 'crsDrilldownStyles';
     style.textContent = `
-      /* ปุ่มลูกศรพับ-กางหน้าชื่อกองบัญชาการ */
-      .crs-dd-toggle-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 22px;
-        height: 22px;
-        border-radius: 6px;
-        border: 1px solid #cbd5e1;
-        background: #f8fafc;
-        color: #1b316b;
-        font-size: 10px;
-        font-weight: 800;
-        cursor: pointer;
-        flex-shrink: 0;
-        transition: all 0.16s ease;
-        margin-right: 6px;
-      }
-      .crs-dd-toggle-btn:hover {
-        background: #dbe6fe;
-        border-color: #25428a;
-        color: #0f1f4b;
-      }
-      .crs-dd-toggle-btn[data-expanded="true"] {
-        background: #1b316b;
-        border-color: #1b316b;
-        color: #fbbf24;
+      /* ซ่อนตารางภาพรวม 10 บช. เมื่อกำลังเปิดแท็บเจาะเฉพาะ 1 บช. (ไม่ชนกับ .hidden ของ JS_04) */
+      .crs-dd-focus-hidden {
+        display: none !important;
       }
 
-      /* ป้ายจำนวน บก. ที่ส่งแล้วใต้/ข้างชื่อ บช. */
-      .crs-dd-count-pill {
+      /* แถบเลือกหน่วยมาตรฐานแบบที่ 1 */
+      .crs-unit-tab-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.38rem 0.68rem;
+        border-radius: 0.7rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+      }
+      .crs-unit-tab-btn:hover {
+        background: #eef3ff;
+        border-color: #93b4f5;
+        color: #0f1f4b;
+      }
+      .crs-unit-tab-btn[data-active="true"] {
+        background: #1b316b;
+        border-color: #1b316b;
+        color: #ffffff;
+        box-shadow: 0 2px 8px rgba(15, 31, 75, 0.22);
+      }
+      .crs-unit-tab-btn[data-overview="true"][data-active="true"] {
+        background: linear-gradient(135deg, #0f1f4b 0%, #1e3a8a 100%);
+        border-color: #0f1f4b;
+        color: #fde68a;
+      }
+
+      .crs-unit-pill-cnt {
+        font-size: 10px;
+        font-weight: 800;
+        padding: 1px 6px;
+        border-radius: 999px;
+      }
+
+      /* ปุ่มลัดข้างชื่อ บช. ในตารางภาพรวม 10 บช. */
+      .crs-dd-jump-pill {
         display: inline-flex;
         align-items: center;
         gap: 3px;
-        padding: 1px 6px;
+        padding: 2px 7px;
         border-radius: 999px;
         font-size: 10px;
         font-weight: 700;
         line-height: 1.35;
         white-space: nowrap;
         cursor: pointer;
-        margin-left: 5px;
+        margin-left: 6px;
+        transition: all 0.15s ease;
       }
       .crs-dd-pill-done {
         background: #d1fae5;
         color: #065f46;
         border: 1px solid #6ee7b7;
       }
+      .crs-dd-pill-done:hover { background: #a7f3d0; }
       .crs-dd-pill-partial {
         background: #dbeafe;
         color: #1e40af;
         border: 1px solid #93c5fd;
       }
+      .crs-dd-pill-partial:hover { background: #bfdbfe; }
       .crs-dd-pill-direct {
         background: #f1f5f9;
         color: #475569;
         border: 1px solid #cbd5e1;
       }
-      .crs-dd-pill-empty {
-        background: #f8fafc;
-        color: #94a3b8;
-        border: 1px dashed #cbd5e1;
+      .crs-dd-pill-direct:hover {
+        background: #dbe6fe;
+        color: #0f1f4b;
+        border-color: #93b4f5;
       }
 
-      /* ช่อง Input บนแถว บช. เมื่ออยู่ในโหมดรวมยอดอัตโนมัติจาก บก. (Hybrid Roll-Up) */
+      /* ช่อง Input บนแถว บช. เมื่อรวมยอดอัตโนมัติจาก บก. */
       .crs-dd-rollup-locked {
         background-color: #eef3ff !important;
         border-color: #93b4f5 !important;
@@ -163,51 +174,14 @@
         cursor: not-allowed;
       }
 
-      /* แถวลูก บก./ภ.จว. ที่กางออกมาใต้แถว บช. */
-      tr.crs-dd-child-row td {
-        background-color: #f8fbff !important;
-        border-bottom: 1px solid #e2e8f0 !important;
-        padding-top: 0.34rem !important;
-        padding-bottom: 0.34rem !important;
-      }
-      tr.crs-dd-child-row:hover td {
-        background-color: #eef5ff !important;
-      }
-      tr.crs-dd-child-row.crs-dd-child-dirty td {
-        background-color: #fffbeb !important;
-      }
-      tr.crs-dd-child-row > td:first-child {
-        box-shadow: inset 4px 0 0 #3b82f6 !important;
-      }
-      tr.crs-dd-child-row.crs-dd-child-dirty > td:first-child {
-        box-shadow: inset 4px 0 0 #f59e0b !important;
-      }
-      tr.crs-dd-child-row.crs-dd-child-empty > td:first-child {
-        box-shadow: inset 4px 0 0 #cbd5e1 !important;
-      }
-
-      /* แถบเครื่องมือท้ายกลุ่ม บก. ของแต่ละ บช. */
-      tr.crs-dd-action-row td {
-        background: linear-gradient(90deg, #eef3ff 0%, #f8fafc 100%) !important;
-        border-bottom: 2px solid #93b4f5 !important;
-        padding: 0.5rem 0.75rem !important;
-      }
-
-      /* แถวสรุปเจาะลึกสำหรับกลุ่มเอกสารโครงการฯ */
-      tr.crs-dd-proj-panel-row td {
-        background: #f8fafc !important;
-        border-bottom: 2px solid #93b4f5 !important;
-        padding: 0.75rem 0.9rem !important;
-      }
-
-      /* Input ภายในแถว บก. */
+      /* Input ภายในตารางกรอกราย บก. */
       .crs-dd-input {
         width: 100%;
-        padding: 0.25rem 0.38rem;
-        border-radius: 0.4rem;
+        padding: 0.3rem 0.42rem;
+        border-radius: 0.45rem;
         border: 1px solid #cbd5e1;
         background: #ffffff;
-        font-size: 0.72rem;
+        font-size: 0.75rem;
         font-weight: 600;
         color: #0f172a;
         font-variant-numeric: tabular-nums;
@@ -219,7 +193,7 @@
       }
       .crs-dd-input.crs-dd-input-num {
         text-align: right;
-        min-width: 62px;
+        min-width: 68px;
       }
       .crs-dd-input.crs-dd-input-total {
         background: #eff6ff;
@@ -238,35 +212,32 @@
         font-weight: 800;
         text-align: right;
         font-variant-numeric: tabular-nums;
-        padding-right: 0.55rem !important;
       }
 
-      /* War-Room Dark Mode Compatibility */
-      body.war-room-dark .crs-dd-toggle-btn {
+      /* แถบลอย Sticky Save Bar มุมล่างขวาเมื่อมีการแก้ไขค้างอยู่ */
+      #crsStickySaveBar {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 45;
+        max-width: calc(100vw - 24px);
+      }
+
+      /* War-Room Dark Mode */
+      body.war-room-dark .crs-unit-tab-btn {
         background: #16223d;
-        border-color: rgba(148, 163, 184, 0.35);
+        border-color: rgba(148, 163, 184, 0.28);
         color: #cbd5e1;
       }
-      body.war-room-dark .crs-dd-toggle-btn[data-expanded="true"] {
+      body.war-room-dark .crs-unit-tab-btn:hover {
+        background: #1e3159;
+        color: #ffffff;
+      }
+      body.war-room-dark .crs-unit-tab-btn[data-active="true"] {
         background: #fbbf24;
         border-color: #fbbf24;
         color: #0f1f4b;
-      }
-      body.war-room-dark tr.crs-dd-child-row td {
-        background-color: #0c1730 !important;
-        border-color: rgba(148, 163, 184, 0.16) !important;
-        color: #e2e8f0 !important;
-      }
-      body.war-room-dark tr.crs-dd-child-row:hover td {
-        background-color: #132245 !important;
-      }
-      body.war-room-dark tr.crs-dd-child-row.crs-dd-child-dirty td {
-        background-color: rgba(217, 119, 6, 0.16) !important;
-      }
-      body.war-room-dark tr.crs-dd-action-row td,
-      body.war-room-dark tr.crs-dd-proj-panel-row td {
-        background: #111f3d !important;
-        border-bottom-color: rgba(251, 191, 36, 0.45) !important;
       }
       body.war-room-dark .crs-dd-rollup-locked {
         background-color: rgba(37, 66, 138, 0.35) !important;
@@ -278,19 +249,21 @@
         border-color: rgba(148, 163, 184, 0.3) !important;
         color: #f8fafc !important;
       }
+      body.war-room-dark .crs-dd-input.crs-dd-input-dirty {
+        background: rgba(234, 179, 8, 0.25) !important;
+        border-color: #facc15 !important;
+        color: #fef08a !important;
+      }
       body.war-room-dark .crs-dd-comp-cell {
         background-color: rgba(37, 99, 235, 0.22) !important;
         color: #fde68a !important;
       }
 
       @media print {
-        .crs-dd-toggle-btn,
-        .crs-dd-action-row,
-        .crs-dd-header-ctrls {
+        #crsUnitNavBar,
+        #crsStickySaveBar,
+        .crs-dd-jump-pill {
           display: none !important;
-        }
-        tr.crs-dd-child-row td {
-          background-color: #ffffff !important;
         }
       }
     `;
@@ -299,47 +272,32 @@
   }
 
   // ==========================================================================
-  // 2. ตัวช่วยกลาง (เข้าถึง STATE, Schema, ชนิดคอลัมน์, หน่วยงาน, แปลงตัวเลขไทย, GAS Bridge)
+  // 2. ตัวช่วยกลาง (STATE, Schema, ชนิดคอลัมน์, หน่วยงาน, GAS Bridge)
   // ==========================================================================
   function safeState() {
-    try {
-      return (typeof STATE !== 'undefined' && STATE) ? STATE : {};
-    } catch (e) {
-      return {};
-    }
+    try { return (typeof STATE !== 'undefined' && STATE) ? STATE : {}; } catch (e) { return {}; }
   }
 
   function safeIsGas() {
-    try {
-      if (typeof IS_GAS !== 'undefined') return Boolean(IS_GAS);
-    } catch (e) {}
+    try { if (typeof IS_GAS !== 'undefined') return Boolean(IS_GAS); } catch (e) {}
     return Boolean(window.google && window.google.script && window.google.script.run);
   }
 
   function safeToast(msg, type) {
     try {
-      if (typeof showToast === 'function') {
-        showToast(msg, type || 'info');
-        return;
-      }
+      if (typeof showToast === 'function') { showToast(msg, type || 'info'); return; }
     } catch (e) {}
     console.log('[BureauDrilldown]', msg);
   }
 
   function escHtml(str) {
     return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function escJs(str) {
-    return String(str == null ? '' : str)
-      .replace(/\\/g, '\\\\')
-      .replace(/'/g, "\\'")
-      .replace(/\r?\n/g, ' ');
+    return String(str == null ? '' : str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
   }
 
   function toArabicDigits(str) {
@@ -365,6 +323,14 @@
     return (colType === 'decimal') ? (Math.round(num * 100) / 100) : Math.round(num);
   }
 
+  function fmtNumVal(val, colType) {
+    const num = Number(val || 0) || 0;
+    if (colType === 'decimal') {
+      return num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    return num.toLocaleString();
+  }
+
   function computeColValForRow(dataObj, colDef) {
     const d = dataObj || {};
     if (!colDef) return 0;
@@ -382,9 +348,7 @@
   function applyComputedToDataObj(schema, dataObj) {
     if (!schema || !Array.isArray(schema.columns) || !dataObj) return dataObj;
     schema.columns.forEach(function (c) {
-      if (c.type === 'computed') {
-        dataObj[c.key] = computeColValForRow(dataObj, c);
-      }
+      if (c.type === 'computed') dataObj[c.key] = computeColValForRow(dataObj, c);
     });
     return dataObj;
   }
@@ -411,11 +375,17 @@
   }
 
   function safeGetSchema(formKey) {
-    try {
-      if (typeof getFormSchemaByKey === 'function') return getFormSchemaByKey(formKey);
-    } catch (e) {}
+    try { if (typeof getFormSchemaByKey === 'function') return getFormSchemaByKey(formKey); } catch (e) {}
     const st = safeState();
     return (st.formSchemas && st.formSchemas[formKey]) ? st.formSchemas[formKey] : null;
+  }
+
+  function getTargetBureaus(formKey) {
+    try {
+      if (typeof getTargetUnitsForFormJS === 'function') return getTargetUnitsForFormJS(formKey);
+    } catch (e) {}
+    const st = safeState();
+    return (Array.isArray(st.bureaus) && st.bureaus.length) ? st.bureaus.slice() : Object.keys(FALLBACK_BUREAU_DIVISIONS);
   }
 
   function getDivisionsForBureau(bureauName) {
@@ -428,25 +398,16 @@
         return DEFAULT_BUREAU_DIVISIONS[bureauName].slice();
       }
     } catch (e) {}
-    if (FALLBACK_BUREAU_DIVISIONS[bureauName]) {
-      return FALLBACK_BUREAU_DIVISIONS[bureauName].slice();
-    }
-    return [];
+    return FALLBACK_BUREAU_DIVISIONS[bureauName] ? FALLBACK_BUREAU_DIVISIONS[bureauName].slice() : [];
   }
 
   function callGasPromise(fnName, arg1, arg2) {
     return new Promise(function (resolve, reject) {
-      if (!safeIsGas()) {
-        reject(new Error('DEMO_MODE'));
-        return;
-      }
+      if (!safeIsGas()) { reject(new Error('DEMO_MODE')); return; }
       const runner = window.google.script.run
         .withSuccessHandler(function (res) { resolve(res); })
         .withFailureHandler(function (err) { reject(err || new Error('Server error')); });
-      if (typeof runner[fnName] !== 'function') {
-        reject(new Error('ไม่พบฟังก์ชัน ' + fnName));
-        return;
-      }
+      if (typeof runner[fnName] !== 'function') { reject(new Error('ไม่พบฟังก์ชัน ' + fnName)); return; }
       if (arguments.length === 3) runner[fnName](arg1, arg2);
       else if (arguments.length === 2) runner[fnName](arg1);
       else runner[fnName]();
@@ -466,67 +427,24 @@
 
   function notifyDashboardRefresh() {
     try {
-      if (typeof scheduleSummaryDashboardUpdate === 'function') {
-        scheduleSummaryDashboardUpdate();
-      } else if (typeof renderSummaryDashboardSection === 'function') {
-        renderSummaryDashboardSection();
-      }
+      if (typeof scheduleSummaryDashboardUpdate === 'function') scheduleSummaryDashboardUpdate();
+      else if (typeof renderSummaryDashboardSection === 'function') renderSummaryDashboardSection();
     } catch (e) {}
   }
 
   // ==========================================================================
-  // 3. ตรวจจับบริบทปัจจุบันของหน้า 5 (formKey / periodKey / storageFormKey)
+  // 3. ตรวจจับบริบทปัจจุบันของหน้า 5
   // ==========================================================================
   function detectSummaryContext() {
     const st = safeState();
-    let formKey = '';
-
-    const candidates = [
-      st.summaryFormKey,
-      st.activeSummaryForm,
-      st.activeFormKey,
-      st.currentSummaryForm,
-      st.selectedSummaryForm,
-      st.currentFormKey
-    ];
-    for (let i = 0; i < candidates.length; i++) {
-      if (candidates[i] && safeGetSchema(candidates[i])) {
-        formKey = candidates[i];
-        break;
-      }
-    }
-
-    if (!formKey) {
-      const btns = document.querySelectorAll('#summaryFormTabs button');
-      for (let i = 0; i < btns.length; i++) {
-        const cls = btns[i].className || '';
-        if (cls.indexOf('bg-navy-700') !== -1 || cls.indexOf('bg-navy-900') !== -1 || cls.indexOf('bg-amber-400') !== -1) {
-          const oc = btns[i].getAttribute('onclick') || '';
-          const m = oc.match(/['"]([A-Z0-9_]+)['"]/);
-          if (m && safeGetSchema(m[1])) {
-            formKey = m[1];
-            break;
-          }
-        }
-      }
-    }
-    if (!formKey) formKey = 'FORM_1_1';
+    let formKey = st.summaryFormKey || '';
+    if (!formKey || !safeGetSchema(formKey)) formKey = 'FORM_1_1';
 
     const schema = safeGetSchema(formKey);
     let periodKey = 'INIT';
     if (schema && schema.periodMode === 'SEMI_ANNUAL') {
-      const btn12 = document.getElementById('semiPeriodBtn-12M');
-      if (
-        st.summarySemiPeriod === '12M' ||
-        (btn12 && (btn12.className || '').indexOf('bg-indigo-700') !== -1) ||
-        (btn12 && (btn12.className || '').indexOf('bg-navy-700') !== -1)
-      ) {
-        periodKey = '12M';
-      } else {
-        periodKey = '6M';
-      }
+      periodKey = (st.summarySemiPeriod === '12M') ? '12M' : '6M';
     }
-
     const storageFormKey = (schema && schema.periodMode === 'SEMI_ANNUAL')
       ? (formKey + '__' + periodKey)
       : formKey;
@@ -536,134 +454,31 @@
       schema: schema,
       periodKey: periodKey,
       storageFormKey: storageFormKey,
-      isEditableDivMode: Boolean(EDITABLE_DIV_FORMS[formKey]),
-      isProjectDetailMode: !EDITABLE_DIV_FORMS[formKey]
+      isEditableDivMode: Boolean(EDITABLE_DIV_FORMS[formKey])
     };
   }
 
-  /**
-   * ดึงชื่อ บช./หน่วย จากแถว <tr> ใน #summaryTableBody อย่างแม่นยำ (ตัดข้อความป้ายทั้งหมดออก)
-   */
   function extractBureauNameFromRow(tr) {
     if (!tr || tr.getAttribute('data-crs-drilldown') === '1') return '';
-    const cachedAttr = tr.getAttribute('data-crs-dd-bureau');
+    const cachedAttr = tr.getAttribute('data-crs-dd-bureau') || tr.getAttribute('data-crs-unit');
     if (cachedAttr) return cachedAttr;
-
-    const unitAttr = tr.getAttribute('data-crs-unit');
-    if (unitAttr) return unitAttr;
-
     const tds = tr.children;
     if (!tds || tds.length < 2) return '';
-    const cell = tds[1];
-    const clone = cell.cloneNode(true);
-    clone.querySelectorAll('.crs-row-badge-wrap, .crs-dd-ui, button, span').forEach(function (n) {
-      if (n.classList && (n.classList.contains('crs-row-badge-wrap') || n.classList.contains('crs-dd-ui') || n.textContent.indexOf('รายงาน 0') !== -1)) {
-        n.remove();
-      } else if (n.tagName === 'BUTTON') {
-        n.remove();
-      }
-    });
+    const clone = tds[1].cloneNode(true);
+    clone.querySelectorAll('.crs-row-badge-wrap, .crs-dd-ui, button').forEach(function (n) { n.remove(); });
     const text = String(clone.textContent || '')
       .replace(/ไม่มีเหตุ|N\/A|บันทึกแล้ว|กรอกยอดรวม|รายงาน 0/g, '')
-      .trim()
-      .split('\n')[0]
-      .trim();
+      .trim().split('\n')[0].trim();
     if (!text || text.indexOf('รวมทั้ง') === 0) return '';
     return text;
   }
 
-  /**
-   * วิเคราะห์โครงสร้างคอลัมน์จริงของแถว บช. ใน #summaryTableBody
-   * รองรับครบทั้งคอลัมน์กรอกข้อมูล (input/select) และคอลัมน์คำนวณอัตโนมัติ (computed td#sum-comp-...)
-   */
-  function inspectRowColumns(tr, schema) {
-    const tds = Array.from(tr.children);
-    const totalCols = tds.length;
-    const cols = (schema && Array.isArray(schema.columns)) ? schema.columns : [];
-    const mapped = new Array(totalCols).fill(null);
-    const keyToTdIdx = {};
-    const usedKeys = {};
-
-    // ขั้นที่ 1: จับคู่แม่นยำจาก data-ckey / id="sum-comp-..." / oninput
-    for (let c = 2; c < totalCols; c++) {
-      const td = tds[c];
-      // 1A) คอลัมน์คำนวณอัตโนมัติ (computed) จาก JS_04_Summary_Engine.js: id="sum-comp-{bIdx}-{key}"
-      if (td.id && td.id.indexOf('sum-comp-') === 0) {
-        const parts = td.id.split('-');
-        const compKey = parts.slice(3).join('-');
-        const matchedComp = cols.find(function (cd) { return cd.key === compKey && !usedKeys[cd.key]; });
-        if (matchedComp) {
-          mapped[c] = matchedComp;
-          keyToTdIdx[matchedComp.key] = c;
-          usedKeys[matchedComp.key] = true;
-          continue;
-        }
-      }
-
-      // 1B) คอลัมน์ที่มี input / select / textarea
-      const inp = td.querySelector('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea');
-      if (!inp) continue;
-
-      let matchedCol = null;
-      const directKey = inp.dataset.ckey || inp.dataset.col || inp.dataset.key || inp.dataset.field || '';
-      if (directKey) {
-        matchedCol = cols.find(function (cd) { return cd.key === directKey && !usedKeys[cd.key]; });
-      }
-      if (!matchedCol) {
-        const sig = [
-          inp.getAttribute('oninput') || '',
-          inp.getAttribute('onchange') || '',
-          inp.id || '',
-          inp.name || ''
-        ].join(' ');
-        for (let k = 0; k < cols.length; k++) {
-          const cd = cols[k];
-          if (usedKeys[cd.key]) continue;
-          const rx = new RegExp("['\"_\\-]" + cd.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "(['\"_\\-]|$)");
-          if (rx.test(sig)) {
-            matchedCol = cd;
-            break;
-          }
-        }
-      }
-
-      if (matchedCol) {
-        mapped[c] = matchedCol;
-        keyToTdIdx[matchedCol.key] = c;
-        usedKeys[matchedCol.key] = true;
-      }
-    }
-
-    // ขั้นที่ 2: จับคู่ตรงตำแหน่งสำหรับคอลัมน์ที่ยังตกหล่น (td[2 .. 2+cols.length-1] ตรงกับ schema.columns)
-    for (let i = 0; i < cols.length; i++) {
-      const tdIdx = 2 + i;
-      if (tdIdx < totalCols && !mapped[tdIdx] && !usedKeys[cols[i].key]) {
-        mapped[tdIdx] = cols[i];
-        keyToTdIdx[cols[i].key] = tdIdx;
-        usedKeys[cols[i].key] = true;
-      }
-    }
-
-    const hasTrailingStatusCol = (totalCols > 2 + cols.length);
-
-    return {
-      totalCols: totalCols,
-      colByTdIdx: mapped,
-      keyToTdIdx: keyToTdIdx,
-      hasTrailingStatusCol: hasTrailingStatusCol
-    };
-  }
-
   // ==========================================================================
-  // 4. จัดการแคช & โหลดข้อมูลราย บก./ภ.จว. จาก Google Sheets (00_Division_Summary)
+  // 4. จัดการแคช & โหลดข้อมูลราย บก./ภ.จว. (00_Division_Summary)
   // ==========================================================================
   function ensureDivCacheSlot(storageFormKey) {
     if (!DD.divCache[storageFormKey]) {
-      DD.divCache[storageFormKey] = {
-        loaded: false,
-        loading: false,
-        bureaus: {}
-      };
+      DD.divCache[storageFormKey] = { loaded: false, loading: false, bureaus: {} };
     }
     return DD.divCache[storageFormKey];
   }
@@ -672,30 +487,16 @@
     const list = DD.formWaiters[storageFormKey];
     if (!Array.isArray(list) || !list.length) return;
     DD.formWaiters[storageFormKey] = [];
-    list.forEach(function (fn) {
-      try { if (typeof fn === 'function') fn(); } catch (e) {}
-    });
+    list.forEach(function (fn) { try { if (typeof fn === 'function') fn(); } catch (e) {} });
   }
 
-  /**
-   * โหลดข้อมูลราย บก./ภ.จว. ของแบบฟอร์มที่ระบุ (ใช้ได้ทั้งจากหน้า 5 และหน้า 6)
-   */
   function ensureDivisionsLoaded(storageFormKey, onLoadedCb) {
-    if (!storageFormKey) {
-      if (typeof onLoadedCb === 'function') onLoadedCb();
-      return;
-    }
+    if (!storageFormKey) { if (typeof onLoadedCb === 'function') onLoadedCb(); return; }
     const baseFk = String(storageFormKey).split('__')[0];
-    if (!EDITABLE_DIV_FORMS[baseFk]) {
-      if (typeof onLoadedCb === 'function') onLoadedCb();
-      return;
-    }
+    if (!EDITABLE_DIV_FORMS[baseFk]) { if (typeof onLoadedCb === 'function') onLoadedCb(); return; }
 
     const slot = ensureDivCacheSlot(storageFormKey);
-    if (slot.loaded) {
-      if (typeof onLoadedCb === 'function') onLoadedCb();
-      return;
-    }
+    if (slot.loaded) { if (typeof onLoadedCb === 'function') onLoadedCb(); return; }
 
     if (typeof onLoadedCb === 'function') {
       if (!DD.formWaiters[storageFormKey]) DD.formWaiters[storageFormKey] = [];
@@ -716,11 +517,9 @@
       .then(function (res) {
         slot.loading = false;
         slot.loaded = true;
-        if (res && res.success && res.bureaus) {
-          slot.bureaus = res.bureaus;
-        }
+        if (res && res.success && res.bureaus) slot.bureaus = res.bureaus;
         flushFormWaiters(storageFormKey);
-        scheduleRefresh(40);
+        scheduleRefresh(30);
         notifyDashboardRefresh();
       })
       .catch(function (err) {
@@ -730,35 +529,22 @@
       });
   }
 
-  /**
-   * โหลดข้อมูลราย บก./ภ.จว. ของทุกแบบฟอร์มพร้อมกันครั้งเดียว (สำหรับหน้า 6: Executive Dashboard)
-   */
   function ensureAllDivisionsLoaded(onLoadedCb) {
-    if (DD.allDivsLoaded) {
-      if (typeof onLoadedCb === 'function') onLoadedCb();
-      return;
-    }
-    if (typeof onLoadedCb === 'function') {
-      DD.allDivsWaiters.push(onLoadedCb);
-    }
+    if (DD.allDivsLoaded) { if (typeof onLoadedCb === 'function') onLoadedCb(); return; }
+    if (typeof onLoadedCb === 'function') DD.allDivsWaiters.push(onLoadedCb);
     if (DD.allDivsLoading) return;
     DD.allDivsLoading = true;
 
     const flushAll = function () {
       const cbs = DD.allDivsWaiters.slice();
       DD.allDivsWaiters = [];
-      cbs.forEach(function (fn) {
-        try { if (typeof fn === 'function') fn(); } catch (e) {}
-      });
+      cbs.forEach(function (fn) { try { if (typeof fn === 'function') fn(); } catch (e) {} });
     };
 
     if (!safeIsGas()) {
       DD.allDivsLoading = false;
       DD.allDivsLoaded = true;
-      Object.keys(EDITABLE_DIV_FORMS).forEach(function (fk) {
-        const sl = ensureDivCacheSlot(fk);
-        sl.loaded = true;
-      });
+      Object.keys(EDITABLE_DIV_FORMS).forEach(function (fk) { ensureDivCacheSlot(fk).loaded = true; });
       flushAll();
       return;
     }
@@ -770,14 +556,12 @@
         const byForm = (res && res.success && res.byForm) ? res.byForm : {};
         Object.keys(EDITABLE_DIV_FORMS).forEach(function (fk) {
           const sl = ensureDivCacheSlot(fk);
-          sl.loaded = true;
-          sl.loading = false;
+          sl.loaded = true; sl.loading = false;
           sl.bureaus = byForm[fk] || sl.bureaus || {};
         });
         Object.keys(byForm).forEach(function (fk) {
           const sl = ensureDivCacheSlot(fk);
-          sl.loaded = true;
-          sl.loading = false;
+          sl.loaded = true; sl.loading = false;
           sl.bureaus = byForm[fk] || {};
         });
         flushAll();
@@ -787,11 +571,6 @@
         console.warn('[BureauDrilldown] getDivisionSummariesForForm(ALL) error:', err);
         flushAll();
       });
-  }
-
-  function fetchDivisionSummariesIfNeeded(ctx) {
-    if (!ctx || !ctx.isEditableDivMode) return;
-    ensureDivisionsLoaded(ctx.storageFormKey);
   }
 
   function draftKey(storageFormKey, bureauName) {
@@ -807,9 +586,8 @@
       const k = keys[i];
       if (k.charAt(0) === '_') continue;
       const v = dataObj[k];
-      if (typeof v === 'number') {
-        if (!isNaN(v) && v !== 0) return true;
-      } else {
+      if (typeof v === 'number') { if (!isNaN(v) && v !== 0) return true; }
+      else {
         const s = String(v == null ? '' : v).trim();
         if (s !== '' && s !== '0') return true;
       }
@@ -817,9 +595,6 @@
     return false;
   }
 
-  /**
-   * สร้างหรือดึงร่างข้อมูลราย บก./ภ.จว. สำหรับ บช. ที่เลือก (รวม บก. มาตรฐาน + บก. ที่บันทึกเพิ่มเอง)
-   */
   function getOrBuildBureauDraft(ctx, bureauName) {
     const dk = draftKey(ctx.storageFormKey, bureauName);
     if (DD.drafts[dk]) return DD.drafts[dk];
@@ -827,34 +602,18 @@
     const slot = ensureDivCacheSlot(ctx.storageFormKey);
     const savedList = Array.isArray(slot.bureaus[bureauName]) ? slot.bureaus[bureauName] : [];
     const savedByName = {};
-    savedList.forEach(function (rec) {
-      savedByName[String(rec.divisionName || '').trim()] = rec;
-    });
+    savedList.forEach(function (rec) { savedByName[String(rec.divisionName || '').trim()] = rec; });
 
     const stdDivs = getDivisionsForBureau(bureauName);
     const cols = (ctx.schema && Array.isArray(ctx.schema.columns)) ? ctx.schema.columns : [];
 
-    const makeEmptyData = function () {
-      const obj = {};
-      cols.forEach(function (c) {
-        obj[c.key] = isAnyNumCol(c.type) ? 0 : '';
-      });
-      return obj;
-    };
-
     const hydrateData = function (rec) {
-      const dataObj = makeEmptyData();
-      if (rec && rec.data) {
-        cols.forEach(function (c) {
-          if (c.type === 'computed') return;
-          const val = rec.data[c.key];
-          if (isEditableNumCol(c.type)) {
-            dataObj[c.key] = parseCleanNum(val, c.type);
-          } else {
-            dataObj[c.key] = String(val != null ? val : '');
-          }
-        });
-      }
+      const dataObj = {};
+      cols.forEach(function (c) {
+        if (c.type === 'computed') { dataObj[c.key] = 0; return; }
+        const val = (rec && rec.data) ? rec.data[c.key] : undefined;
+        dataObj[c.key] = isEditableNumCol(c.type) ? parseCleanNum(val, c.type) : String(val != null ? val : '');
+      });
       applyComputedToDataObj(ctx.schema, dataObj);
       return dataObj;
     };
@@ -865,11 +624,10 @@
     stdDivs.forEach(function (divName) {
       seen[divName] = true;
       const rec = savedByName[divName] || null;
-      const isZero = Boolean(rec && (rec.isZeroReport || (rec.data && rec.data._zeroReport)));
       rows.push({
         divisionName: divName,
         data: hydrateData(rec),
-        isZeroReport: isZero,
+        isZeroReport: Boolean(rec && (rec.isZeroReport || (rec.data && rec.data._zeroReport))),
         isCustom: false,
         savedInDb: Boolean(rec),
         updatedAt: rec ? (rec.updatedAt || '') : '',
@@ -878,7 +636,6 @@
       });
     });
 
-    // ต่อท้าย บก./หน่วยย่อย ที่เจ้าหน้าที่เคยเพิ่มเอง (ไม่อยู่ในรายชื่อมาตรฐาน)
     savedList.forEach(function (rec) {
       const dn = String(rec.divisionName || '').trim();
       if (!dn || seen[dn]) return;
@@ -899,9 +656,6 @@
     return rows;
   }
 
-  /**
-   * ตรวจสอบว่า บช. นี้มีข้อมูลราย บก. (ทั้งที่บันทึกแล้วหรือกำลังพิมพ์ร่าง) หรือไม่
-   */
   function getBureauDivisionStats(ctx, bureauName) {
     const dk = draftKey(ctx.storageFormKey, bureauName);
     const stdCount = getDivisionsForBureau(bureauName).length;
@@ -918,24 +672,16 @@
   }
 
   /**
-   * API กลางสำหรับกราฟหน้า 5 (JS_05) และหน้า 6 (JS_06):
-   * คืนรายการข้อมูลสดระดับ บก./ภ.จว. ของแบบฟอร์มและกองบัญชาการที่ร้องขอ
+   * API กลางสำหรับกราฟหน้า 5 (JS_05) และหน้า 6 (JS_06)
    */
   function getLiveDivisionRows(formKey, bureauName, periodKeyOpt) {
     const schema = safeGetSchema(formKey);
     const stdDivs = getDivisionsForBureau(bureauName);
-    if (!schema || !bureauName) {
+    if (!schema || !bureauName || !EDITABLE_DIV_FORMS[formKey]) {
       return { loaded: true, loading: false, hasDivData: false, rows: [], stdDivisions: stdDivs };
     }
-    const pk = (schema.periodMode === 'SEMI_ANNUAL')
-      ? ((periodKeyOpt === '12M') ? '12M' : '6M')
-      : 'INIT';
+    const pk = (schema.periodMode === 'SEMI_ANNUAL') ? ((periodKeyOpt === '12M') ? '12M' : '6M') : 'INIT';
     const storageKey = (schema.periodMode === 'SEMI_ANNUAL') ? (formKey + '__' + pk) : formKey;
-
-    if (!EDITABLE_DIV_FORMS[formKey]) {
-      return { loaded: true, loading: false, hasDivData: false, rows: [], stdDivisions: stdDivs };
-    }
-
     const slot = ensureDivCacheSlot(storageKey);
     const dk = draftKey(storageKey, bureauName);
     const hasDraft = Boolean(DD.drafts[dk]);
@@ -957,132 +703,107 @@
       };
     });
 
-    const hasDivData = rows.some(function (r) { return r.hasData; });
     return {
       loaded: true,
       loading: false,
-      hasDivData: hasDivData,
+      hasDivData: rows.some(function (r) { return r.hasData; }),
       rows: rows,
       stdDivisions: stdDivs
     };
   }
 
   // ==========================================================================
-  // 5. โหมด Hybrid Roll-Up: รวมยอดจากแถว บก. ขึ้นแถว บช. -> อัปเดตกราฟ & KPI สด!
+  // 5. Hybrid Roll-Up: รวมยอดจากราย บก. ซิงก์เข้า STATE.summaryDraft และแถวแม่ 10 บช.
   // ==========================================================================
-  function syncBureauRollupToParentRow(ctx, bureauName, triggerEvents) {
-    const tbody = document.getElementById('summaryTableBody');
-    if (!tbody || !ctx.schema) return;
-
-    const parentTr = findParentBureauRow(tbody, bureauName);
-    if (!parentTr) return;
-
-    const colMap = inspectRowColumns(parentTr, ctx.schema);
-    const stats = getBureauDivisionStats(ctx, bureauName);
-    const cols = Array.isArray(ctx.schema.columns) ? ctx.schema.columns : [];
-
-    // ถ้ายังไม่มีข้อมูลราย บก. เลย -> ปลดล็อกให้กรอกยอดรวมตรงแถว บช. ได้อิสระ (Hybrid)
-    if (!stats.hasDivData) {
-      cols.forEach(function (col) {
-        if (col.type === 'computed') return;
-        const tdIdx = colMap.keyToTdIdx[col.key];
-        if (tdIdx == null) return;
-        const inp = parentTr.children[tdIdx] && parentTr.children[tdIdx].querySelector('input, select, textarea');
-        if (inp) {
-          inp.readOnly = false;
-          inp.classList.remove('crs-dd-rollup-locked');
-          if (inp.dataset.crsRollupTitleSaved !== undefined) {
-            inp.title = inp.dataset.crsRollupTitleSaved;
-          }
-        }
-      });
-      return;
-    }
-
-    // ถ้ามีข้อมูลราย บก. -> คำนวณรวมยอด (รวม manual_total และ computed) และล็อกช่องตัวเลขบนแถว บช.
+  function computeRolledUpBureauObj(ctx, bureauName) {
     const draftRows = getOrBuildBureauDraft(ctx, bureauName);
     const filledRows = draftRows.filter(function (r) { return rowHasDivContent(r.data, r.isZeroReport); });
-    const primaryKey = ctx.schema.primaryMetricKey || 'total';
+    const cols = (ctx.schema && Array.isArray(ctx.schema.columns)) ? ctx.schema.columns : [];
+    const primaryKey = (ctx.schema && ctx.schema.primaryMetricKey) || 'total';
 
-    // หา บก. ยอดสูงสุดสำหรับคอลัมน์ชนิด division (เช่น FORM_5: หน่วยที่มียอดการโพสต์มากที่สุด)
-    let bestTopDivName = '';
-    let bestTopDivVal = -1;
+    const out = {};
+    cols.forEach(function (c) { out[c.key] = isAnyNumCol(c.type) ? 0 : ''; });
+
+    let bestDivName = '';
+    let bestDivVal = -1;
+    let firstLink = '';
+    let allZero = filledRows.length > 0;
+
     filledRows.forEach(function (r) {
       applyComputedToDataObj(ctx.schema, r.data);
       const pv = Number(r.data[primaryKey] || 0) || 0;
       const dn = String(r.divisionName || '').trim();
-      if (dn && pv > bestTopDivVal) {
-        bestTopDivVal = pv;
-        bestTopDivName = dn;
-      }
+      if (dn && pv > bestDivVal) { bestDivVal = pv; bestDivName = dn; }
+
+      cols.forEach(function (c) {
+        if (isEditableNumCol(c.type)) {
+          const v = Number(r.data[c.key] || 0) || 0;
+          out[c.key] += v;
+          if (v !== 0) allZero = false;
+        } else if ((c.type === 'link' || c.key === 'fileLink') && !firstLink && String(r.data[c.key] || '').trim()) {
+          firstLink = String(r.data[c.key]).trim();
+        }
+      });
     });
 
-    const rolledTotals = {};
-    cols.forEach(function (col) {
-      if (col.type === 'computed') return;
-      const tdIdx = colMap.keyToTdIdx[col.key];
-      if (tdIdx == null) return;
-      const td = parentTr.children[tdIdx];
-      const inp = td && td.querySelector('input, select, textarea');
-      if (!inp) return;
+    cols.forEach(function (c) {
+      if (c.type === 'decimal') out[c.key] = Math.round((out[c.key] || 0) * 100) / 100;
+      else if (c.type === 'number' || c.type === 'manual_total') out[c.key] = Math.round(out[c.key] || 0);
+      else if (c.type === 'division') out[c.key] = bestDivVal > 0 ? bestDivName : '';
+      else if (c.type === 'link' || c.key === 'fileLink') out[c.key] = firstLink;
+      else if (c.key === 'note' && filledRows.length > 0) out[c.key] = 'รวมจาก ' + filledRows.length + ' บก./ภ.จว.';
+    });
 
-      if (isEditableNumCol(col.type)) {
-        let sum = 0;
-        filledRows.forEach(function (r) {
-          sum += Number(r.data[col.key] || 0) || 0;
+    applyComputedToDataObj(ctx.schema, out);
+    if (filledRows.length > 0 && allZero) out._zeroReport = true;
+    return { data: out, filledCount: filledRows.length, bestDivName: bestDivName, bestDivVal: bestDivVal };
+  }
+
+  function syncBureauRollupToStateAndTable(ctx, bureauName) {
+    const stats = getBureauDivisionStats(ctx, bureauName);
+    const st = safeState();
+    if (!st.summaryDraft) st.summaryDraft = {};
+
+    const tbody = document.getElementById('summaryTableBody');
+    const parentTr = findParentBureauRow(tbody, bureauName);
+    const cols = (ctx.schema && Array.isArray(ctx.schema.columns)) ? ctx.schema.columns : [];
+
+    if (!stats.hasDivData) {
+      if (parentTr) {
+        parentTr.querySelectorAll('.crs-dd-rollup-locked').forEach(function (inp) {
+          inp.readOnly = false;
+          inp.classList.remove('crs-dd-rollup-locked');
         });
-        const rounded = (col.type === 'decimal')
-          ? Math.round(sum * 100) / 100
-          : Math.round(sum);
-        rolledTotals[col.key] = rounded;
+      }
+      return;
+    }
 
-        if (inp.dataset.crsRollupTitleSaved === undefined) {
-          inp.dataset.crsRollupTitleSaved = inp.title || '';
-        }
-        inp.readOnly = true;
-        inp.classList.add('crs-dd-rollup-locked');
-        inp.title = 'รวมยอดอัตโนมัติจาก ' + filledRows.length + ' บก./ภ.จว. ด้านล่าง (คลิกแถวเพื่อแก้ไขราย บก.)';
+    const rolled = computeRolledUpBureauObj(ctx, bureauName);
+    st.summaryDraft[bureauName] = Object.assign({}, st.summaryDraft[bureauName] || {}, rolled.data);
 
-        if (String(inp.value) !== String(rounded)) {
-          inp.value = String(rounded);
-          if (triggerEvents) {
-            inp.dispatchEvent(new Event('input', { bubbles: true }));
-          }
+    // อัปเดตแถวในตารางภาพรวม 10 บช. ให้ตรงและล็อกช่องที่รวมจาก บก.
+    if (parentTr) {
+      const tds = Array.from(parentTr.children);
+      cols.forEach(function (col, idx) {
+        const td = tds[2 + idx];
+        if (!td) return;
+        if (col.type === 'computed') {
+          td.innerHTML = formatComputedBadgeHtml(rolled.data[col.key], col);
+          return;
         }
-      } else if (col.type === 'division') {
-        if (bestTopDivVal > 0 && bestTopDivName) {
-          if (inp.dataset.crsRollupTitleSaved === undefined) {
-            inp.dataset.crsRollupTitleSaved = inp.title || '';
-          }
+        const inp = td.querySelector('input, select, textarea');
+        if (!inp) return;
+        if (isEditableNumCol(col.type) || col.type === 'division') {
+          inp.value = String(rolled.data[col.key] != null ? rolled.data[col.key] : '');
           inp.readOnly = true;
           inp.classList.add('crs-dd-rollup-locked');
-          inp.title = 'เลือกอัตโนมัติจาก บก. ที่มียอดสูงสุด (' + bestTopDivName + ')';
-          if (String(inp.value) !== bestTopDivName) {
-            inp.value = bestTopDivName;
-            if (triggerEvents) {
-              inp.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-          }
+          inp.title = 'รวมยอดอัตโนมัติจาก ' + rolled.filledCount + ' บก./ภ.จว. (คลิกแท็บ ' + bureauName + ' เพื่อแก้ไข)';
         }
-      } else if (col.key === 'note') {
-        const summaryNote = 'รวมจาก ' + filledRows.length + ' บก./ภ.จว.';
-        if (triggerEvents && !String(inp.value || '').trim()) {
-          inp.value = summaryNote;
-          inp.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      }
-    });
-
-    // อัปเดตคอลัมน์ computed บนแถวแม่ด้วย (กรณีไม่ได้ triggerEvents เพื่อไม่ให้ค้างค่าเก่า)
-    if (!triggerEvents) {
-      applyComputedToDataObj(ctx.schema, rolledTotals);
-      cols.forEach(function (col) {
-        if (col.type !== 'computed') return;
-        const tdIdx = colMap.keyToTdIdx[col.key];
-        if (tdIdx == null) return;
-        const td = parentTr.children[tdIdx];
-        if (td) td.innerHTML = formatComputedBadgeHtml(rolledTotals[col.key], col);
       });
+    }
+
+    if (typeof renderSummaryTotalsFooter === 'function' && ctx.schema) {
+      try { renderSummaryTotalsFooter(ctx.schema); } catch (e) {}
     }
   }
 
@@ -1090,70 +811,277 @@
     if (!tbody) return null;
     const rows = Array.from(tbody.children);
     for (let i = 0; i < rows.length; i++) {
-      const tr = rows[i];
-      if (tr.getAttribute('data-crs-drilldown') === '1') continue;
-      if (extractBureauNameFromRow(tr) === bureauName) return tr;
+      if (extractBureauNameFromRow(rows[i]) === bureauName) return rows[i];
     }
     return null;
   }
 
   // ==========================================================================
-  // 6. เรนเดอร์แถวลูก บก./ภ.จว. สำหรับ "กลุ่มที่ 1: โหมดกรอกย่อยตรงคอลัมน์"
+  // 6. การจัดการแถบเลือกหน่วยแบบที่ 1 (#crsUnitNavBar) และหน้าจอกรอกราย บก. (#crsDivisionFocusCard)
   // ==========================================================================
-  function renderEditableDivisionRowsAfter(parentTr, ctx, bureauName) {
-    const colMap = inspectRowColumns(parentTr, ctx.schema);
-    const totalCols = colMap.totalCols;
+  function getActiveFocusBureau(formKeyOpt) {
+    const ctx = detectSummaryContext();
+    const fk = formKeyOpt || ctx.formKey;
+    return String(DD.focusBureauByForm[fk] || '').trim();
+  }
+
+  function setFocusBureau(bureauName, formKeyOpt, silentOpt) {
+    const ctx = detectSummaryContext();
+    const fk = formKeyOpt || ctx.formKey;
+    const cleanB = (bureauName && bureauName !== 'ALL') ? String(bureauName).trim() : '';
+
+    if (!cleanB) delete DD.focusBureauByForm[fk];
+    else DD.focusBureauByForm[fk] = cleanB;
+
+    if (cleanB && EDITABLE_DIV_FORMS[fk]) {
+      const schema = safeGetSchema(fk);
+      const pk = (schema && schema.periodMode === 'SEMI_ANNUAL') ? ctx.periodKey : 'INIT';
+      const storageKey = (schema && schema.periodMode === 'SEMI_ANNUAL') ? (fk + '__' + pk) : fk;
+      ensureDivisionsLoaded(storageKey, function () {
+        renderUnitModeUI();
+        notifyDashboardRefresh();
+      });
+    }
+
+    if (!silentOpt) {
+      renderUnitModeUI();
+      notifyDashboardRefresh();
+    }
+  }
+
+  /**
+   * วาดแถบเลือกหน่วยแบบที่ 1: [ 📊 ภาพรวม 10 บช. ] [ บช.น. (9/9) ] [ ภ.1 (4/9) ] ... [ ภ.9 ]
+   */
+  function renderUnifiedUnitNavBar(ctx) {
+    const dashSec = document.getElementById('summaryDashboardSection');
+    const mainCard = document.getElementById('summaryMainTableCard');
+    const anchorEl = dashSec || mainCard;
+    if (!anchorEl || !anchorEl.parentElement) return;
+
+    let bar = document.getElementById('crsUnitNavBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'crsUnitNavBar';
+      bar.className = 'no-print bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 shadow-xs space-y-2';
+      bar.setAttribute('data-crs-drilldown', '1');
+      bar.setAttribute('data-crs-tracker-ui', '1');
+      anchorEl.parentElement.insertBefore(bar, anchorEl);
+    }
+
+    if (!ctx.isEditableDivMode) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+
+    const activeB = getActiveFocusBureau(ctx.formKey);
+    const bureaus = getTargetBureaus(ctx.formKey);
+    let reportedBureausCount = 0;
+
+    const bureauBtnsHtml = bureaus.map(function (bName) {
+      const stats = getBureauDivisionStats(ctx, bName);
+      const isAct = (activeB === bName);
+      const hasDirect = (typeof hasBureauMeaningfulData === 'function' && ctx.schema)
+        ? hasBureauMeaningfulData(bName, ctx.schema)
+        : false;
+      if (stats.hasDivData || hasDirect) reportedBureausCount++;
+
+      let pillHtml = '';
+      if (stats.hasDivData) {
+        const isComplete = stats.filled >= stats.total && stats.total > 0;
+        const pCls = isAct
+          ? 'bg-white/20 text-white'
+          : (isComplete ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-navy-800');
+        pillHtml = `<span class="crs-unit-pill-cnt ${pCls}">${stats.filled}/${stats.total}${isComplete ? ' ✓' : ''}</span>`;
+      } else if (hasDirect) {
+        const pCls = isAct ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+        pillHtml = `<span class="crs-unit-pill-cnt ${pCls}">ยอดรวม ✓</span>`;
+      } else {
+        const pCls = isAct ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-400';
+        pillHtml = `<span class="crs-unit-pill-cnt ${pCls}">0/${stats.total}</span>`;
+      }
+
+      const dirtyDot = stats.hasDirty
+        ? '<span class="w-2 h-2 rounded-full bg-amber-400 inline-block" title="มีการแก้ไขราย บก. ยังไม่บันทึก"></span>'
+        : '';
+
+      return `
+        <button type="button" data-active="${isAct ? 'true' : 'false'}"
+          onclick="CRSBureauDrilldown.setFocusBureau('${escJs(bName)}')"
+          title="ดูกราฟ การ์ด KPI และกรอกข้อมูลราย บก./ภ.จว. ของ ${escHtml(bName)}"
+          class="crs-unit-tab-btn">
+          <span>${escHtml(bName)}</span>
+          ${pillHtml}
+          ${dirtyDot}
+        </button>`;
+    }).join('');
+
+    const overviewActive = !activeB;
+    const overviewBtnHtml = `
+      <button type="button" data-overview="true" data-active="${overviewActive ? 'true' : 'false'}"
+        onclick="CRSBureauDrilldown.setFocusBureau('')"
+        title="แสดงภาพรวมทั้ง ${bureaus.length} กองบัญชาการ"
+        class="crs-unit-tab-btn">
+        <span>📊 ภาพรวม ${bureaus.length} บช.</span>
+        <span class="crs-unit-pill-cnt ${overviewActive ? 'bg-white/20 text-amber-200' : 'bg-navy-50 text-navy-800'}">${reportedBureausCount}/${bureaus.length}</span>
+      </button>`;
+
+    const modeHint = activeB
+      ? `<span class="text-[11px] font-bold text-indigo-700">🔎 กำลังแสดงเฉพาะ <b>${escHtml(activeB)}</b> (กราฟ + KPI + ตารางราย บก. ซิงก์ตรงกัน)</span>`
+      : `<span class="text-[11px] text-slate-500">💡 กดชื่อ <b>บช.</b> ด้านซ้าย หรือคลิกแท่งกราฟ เพื่อเจาะดูและกรอกรายละเอียดระดับ <b>บก./ภ.จว.</b></span>`;
+
+    bar.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${overviewBtnHtml}
+          ${bureauBtnsHtml}
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+        ${modeHint}
+        ${activeB
+          ? `<button type="button" onclick="CRSBureauDrilldown.setFocusBureau('')"
+               class="text-[11px] font-bold text-navy-700 hover:underline">↩ กลับภาพรวม ${bureaus.length} บช.</button>`
+          : ''}
+      </div>
+    `;
+  }
+
+  /**
+   * สร้างหัวตาราง 2 ชั้นมาตรฐานเดียวกับ JS_04 สำหรับหน้าจอกรอกราย บก./ภ.จว.
+   */
+  function buildFocusDivisionTwoTierHeader(schema, bureauName) {
+    const cols = (schema && Array.isArray(schema.columns)) ? schema.columns : [];
+    const displayCols = cols.filter(function (c) { return c.type !== 'division'; });
+    const hasGroups = displayCols.some(function (c) { return c.group && String(c.group).trim() !== ''; });
+
+    const getW = function (c) {
+      if (c.type === 'link') return 'min-w-[210px]';
+      if (c.type === 'text') return 'min-w-[155px]';
+      if (c.type === 'manual_total' || c.type === 'computed') return 'min-w-[92px]';
+      return 'min-w-[78px]';
+    };
+    const getHi = function (c) {
+      if (c.type === 'manual_total') return 'th-manual-total';
+      if (c.type === 'computed') return 'bg-sky-800 text-sky-100';
+      return '';
+    };
+
+    if (!hasGroups) {
+      const ths = displayCols.map(function (c) {
+        const autoTag = c.type === 'computed' ? '<div class="text-[10px] font-normal opacity-80">(อัตโนมัติ)</div>' : '';
+        return `<th class="px-2.5 py-3 text-center ${getW(c)} ${getHi(c)}">${escHtml(c.label)}${autoTag}</th>`;
+      }).join('');
+      return {
+        displayCols: displayCols,
+        theadHtml: `<tr class="header-tier-1">
+          <th class="sticky-col-1 px-2.5 py-3 text-center">ลำดับ</th>
+          <th class="sticky-col-2 px-3 py-3 text-left">บก./ภ.จว. (${escHtml(bureauName)})</th>
+          ${ths}
+          <th class="px-2.5 py-3 text-center min-w-[125px]">สถานะ / 0️⃣</th>
+        </tr>`
+      };
+    }
+
+    let r1 =
+      `<th rowspan="2" class="sticky-col-1 px-2.5 py-2 text-center">ลำดับ</th>` +
+      `<th rowspan="2" class="sticky-col-2 px-3 py-2 text-left">บก./ภ.จว. (${escHtml(bureauName)})</th>`;
+    let r2 = '';
+
+    let i = 0;
+    while (i < displayCols.length) {
+      const grp = displayCols[i].group ? String(displayCols[i].group).trim() : '';
+      if (grp) {
+        let span = 1;
+        while (i + span < displayCols.length && String(displayCols[i + span].group || '').trim() === grp) span++;
+        r1 += `<th colspan="${span}" class="px-2 py-2 text-center">${escHtml(grp)}</th>`;
+        for (let k = 0; k < span; k++) {
+          const sc = displayCols[i + k];
+          const autoTag = sc.type === 'computed' ? '<div class="text-[10px] font-normal opacity-80">(อัตโนมัติ)</div>' : '';
+          r2 += `<th class="px-2 py-2 text-center ${getW(sc)} ${getHi(sc)}">${escHtml(sc.label)}${autoTag}</th>`;
+        }
+        i += span;
+      } else {
+        const sc = displayCols[i];
+        const autoTag = sc.type === 'computed' ? '<div class="text-[10px] font-normal opacity-80">(อัตโนมัติ)</div>' : '';
+        r1 += `<th rowspan="2" class="px-2 py-2 text-center ${getW(sc)} ${getHi(sc)}">${escHtml(sc.label)}${autoTag}</th>`;
+        i++;
+      }
+    }
+
+    r1 += '<th rowspan="2" class="px-2.5 py-2 text-center min-w-[125px]">สถานะ / 0️⃣</th>';
+    return {
+      displayCols: displayCols,
+      theadHtml: `<tr class="header-tier-1">${r1}</tr><tr class="header-tier-2">${r2}</tr>`
+    };
+  }
+
+  /**
+   * วาดการ์ดตารางกรอกรายละเอียดเฉพาะ บช. ที่เลือก (#crsDivisionFocusCard)
+   */
+  function renderFocusedBureauEditorCard(ctx, bureauName) {
+    const mainCard = document.getElementById('summaryMainTableCard');
+    if (!mainCard || !mainCard.parentElement) return;
+
+    let card = document.getElementById('crsDivisionFocusCard');
+    if (!card) {
+      card = document.createElement('div');
+      card.id = 'crsDivisionFocusCard';
+      card.className = 'bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden';
+      card.setAttribute('data-crs-drilldown', '1');
+      card.setAttribute('data-crs-tracker-ui', '1');
+      mainCard.insertAdjacentElement('afterend', card);
+    }
+
+    if (!ctx.isEditableDivMode || !bureauName) {
+      card.classList.add('hidden');
+      mainCard.classList.remove('crs-dd-focus-hidden');
+      return;
+    }
+
+    // โหมดเจาะ บช. เดี่ยว -> ซ่อนตารางภาพรวม 10 บช. แล้วโชว์ตารางราย บก. ของ บช. นี้แทนที่อย่างสะอาดตา
+    mainCard.classList.add('crs-dd-focus-hidden');
+    card.classList.remove('hidden');
+
     const dk = draftKey(ctx.storageFormKey, bureauName);
     const slot = ensureDivCacheSlot(ctx.storageFormKey);
     const isSaving = Boolean(DD.savingMap[dk]);
 
-    // หากกำลังโหลดข้อมูลจากชีตครั้งแรก ให้แสดงแถวโหลดสั้นๆ
     if (slot.loading && !slot.loaded && !DD.drafts[dk]) {
-      const loadTr = document.createElement('tr');
-      loadTr.className = 'crs-dd-action-row';
-      loadTr.setAttribute('data-crs-drilldown', '1');
-      loadTr.setAttribute('data-crs-tracker-ui', '1');
-      loadTr.setAttribute('data-crs-dd-parent', bureauName);
-      loadTr.innerHTML = `<td colspan="${totalCols}" class="text-center text-xs text-navy-800 font-bold py-3">⏳ กำลังโหลดข้อมูลราย บก./ภ.จว. ของ ${escHtml(bureauName)}...</td>`;
-      parentTr.insertAdjacentElement('afterend', loadTr);
+      card.innerHTML = `
+        <div class="px-4 py-3 bg-navy-900 text-white flex items-center justify-between">
+          <h3 class="text-sm sm:text-base font-bold">🏛️ ${escHtml(ctx.schema.short)} — รายละเอียดระดับ บก./ภ.จว. (${escHtml(bureauName)})</h3>
+        </div>
+        <div class="p-10 text-center text-xs font-bold text-navy-800">⏳ กำลังโหลดข้อมูลราย บก./ภ.จว. ของ ${escHtml(bureauName)} จาก Google Sheets...</div>`;
       return;
     }
 
     const draftRows = getOrBuildBureauDraft(ctx, bureauName);
-    const frag = document.createDocumentFragment();
-    let dirtyCount = 0;
-    let filledCount = 0;
+    const rolled = computeRolledUpBureauObj(ctx, bureauName);
+    const headerInfo = buildFocusDivisionTwoTierHeader(ctx.schema, bureauName);
+    const displayCols = headerInfo.displayCols;
+    const isForm5 = (ctx.formKey === 'FORM_5');
 
-    draftRows.forEach(function (rowObj, rIdx) {
+    let filledCount = 0;
+    let dirtyCount = 0;
+
+    const bodyRowsHtml = draftRows.map(function (rowObj, rIdx) {
       applyComputedToDataObj(ctx.schema, rowObj.data);
       const hasVal = rowHasDivContent(rowObj.data, rowObj.isZeroReport);
       if (hasVal) filledCount++;
       if (rowObj.dirty) dirtyCount++;
 
-      const isLast = (rIdx === draftRows.length - 1);
-      const branch = isLast ? '└─' : '├─';
-      const tr = document.createElement('tr');
-      tr.className = 'crs-dd-child-row' +
-        (rowObj.dirty ? ' crs-dd-child-dirty' : (!hasVal ? ' crs-dd-child-empty' : ''));
-      tr.setAttribute('data-crs-drilldown', '1');
-      tr.setAttribute('data-crs-tracker-ui', '1');
-      tr.setAttribute('data-crs-dd-parent', bureauName);
-      tr.setAttribute('data-crs-dd-idx', String(rIdx));
+      const isTopPostDiv = isForm5 && rolled.bestDivVal > 0 && rolled.bestDivName === rowObj.divisionName;
 
-      // สถานะป้ายสั้นของแต่ละ บก.
-      let statusPill = '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">⭕ ยังไม่ส่ง</span>';
+      let statusPill = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">⭕ ยังไม่ส่ง</span>';
       if (rowObj.dirty) {
-        statusPill = '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">⚡ รอบันทึก</span>';
+        statusPill = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">⚡ รอบันทึก</span>';
       } else if (rowObj.isZeroReport && hasVal) {
-        statusPill = '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200">0️⃣ ไม่มีเหตุ</span>';
+        statusPill = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">0️⃣ ไม่มีเหตุ</span>';
       } else if (hasVal) {
-        if (rowObj.changeType === 'NEW') {
-          statusPill = '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">🆕 ใหม่</span>';
-        } else if (rowObj.changeType === 'UPDATED') {
-          statusPill = '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">✏️ แก้ไข</span>';
-        } else {
-          statusPill = '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">✓ ส่งแล้ว</span>';
-        }
+        if (rowObj.changeType === 'NEW') statusPill = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">🆕 เพิ่มใหม่</span>';
+        else if (rowObj.changeType === 'UPDATED') statusPill = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">✏️ แก้ไขแล้ว</span>';
+        else statusPill = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ ส่งแล้ว</span>';
       }
 
       const timeSub = rowObj.updatedAt
@@ -1164,292 +1092,266 @@
         ? 'bg-sky-600 text-white border-sky-600'
         : 'bg-white hover:bg-sky-50 text-slate-500 border-slate-300';
 
-      const tdsHtml = [];
-
-      // td[0]: ลำดับย่อย (1, 2, ...)
-      tdsHtml.push(`<td class="sticky-col-1 text-center text-[10px] font-mono text-slate-400 select-none">${rIdx + 1}</td>`);
-
-      // td[1]: ชื่อ บก./ภ.จว. + ปุ่มลบ (เฉพาะหน่วยเพิ่มเอง)
       const nameWidget = rowObj.isCustom
-        ? `<input type="text" value="${escHtml(rowObj.divisionName)}"
-            placeholder="ระบุชื่อ บก./หน่วยย่อย..."
-            onchange="CRSBureauDrilldown.onDivNameChange('${escJs(bureauName)}',${rIdx},this.value)"
-            class="crs-dd-input !w-36 !py-0.5 font-bold text-navy-900" />`
-        : `<span class="font-bold text-slate-800 text-xs">${escHtml(rowObj.divisionName)}</span>`;
-
-      const inlineControlsInName = !colMap.hasTrailingStatusCol
-        ? `<div class="flex items-center gap-1 shrink-0 no-print">
-             ${statusPill}
-             <button type="button" onclick="CRSBureauDrilldown.toggleZeroReport('${escJs(bureauName)}',${rIdx})"
-               title="ติ๊ก/ยกเลิก 'ไม่มีเหตุ / รายงาน 0'"
-               class="px-1.5 py-0.5 rounded text-[9px] font-bold border transition ${zeroBtnCls}">0️⃣</button>
-             ${rowObj.isCustom
-               ? `<button type="button" onclick="CRSBureauDrilldown.removeCustomDivRow('${escJs(bureauName)}',${rIdx})"
-                   title="ลบหน่วยย่อยนี้"
-                   class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition">&times;</button>`
-               : ''}
-           </div>`
-        : (rowObj.isCustom
-          ? `<button type="button" onclick="CRSBureauDrilldown.removeCustomDivRow('${escJs(bureauName)}',${rIdx})"
+        ? `<div class="flex items-center gap-1">
+             <input type="text" value="${escHtml(rowObj.divisionName)}" placeholder="ระบุชื่อ บก./หน่วยย่อย..."
+               onchange="CRSBureauDrilldown.onDivNameChange('${escJs(bureauName)}',${rIdx},this.value)"
+               class="crs-dd-input !w-36 !py-1 font-bold text-navy-900" />
+             <button type="button" onclick="CRSBureauDrilldown.removeCustomDivRow('${escJs(bureauName)}',${rIdx})"
                title="ลบหน่วยย่อยนี้"
-               class="no-print px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition">&times;</button>`
-          : '');
+               class="no-print px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold">&times;</button>
+           </div>`
+        : `<div class="flex items-center gap-1.5">
+             <span class="font-bold text-navy-900">${escHtml(rowObj.divisionName)}</span>
+             ${isTopPostDiv ? '<span class="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-extrabold">🏆 โพสต์สูงสุด</span>' : ''}
+           </div>`;
 
-      tdsHtml.push(`
-        <td class="sticky-col-2 whitespace-nowrap">
-          <div class="flex items-center justify-between gap-1.5 pl-2.5">
-            <div class="flex items-center gap-1 min-w-0">
-              <span class="text-slate-400 font-mono text-xs select-none">${branch}</span>
-              ${nameWidget}
-            </div>
-            ${inlineControlsInName}
-          </div>
-        </td>
-      `);
-
-      // td[2..totalCols-1]: ช่องกรอก / ช่องคำนวณอัตโนมัติ / ช่องสถานะท้ายแถว ตรงคอลัมน์แม่ทุกช่อง
-      for (let c = 2; c < totalCols; c++) {
-        // คอลัมน์สุดท้ายของตาราง (สถานะ / อัปเดต)
-        if (colMap.hasTrailingStatusCol && c === totalCols - 1 && !colMap.colByTdIdx[c]) {
-          tdsHtml.push(`
-            <td class="text-center whitespace-nowrap">
-              <div class="inline-flex items-center gap-1">
-                ${statusPill}
-                <button type="button"
-                  onclick="CRSBureauDrilldown.toggleZeroReport('${escJs(bureauName)}',${rIdx})"
-                  title="ติ๊ก/ยกเลิก 'ไม่มีเหตุ / รายงาน 0' (นับว่า บก. นี้ส่งรายงานแล้วแม้ตัวเลขเป็น 0)"
-                  class="no-print px-1.5 py-0.5 rounded text-[9px] font-bold border transition ${zeroBtnCls}">0️⃣</button>
-              </div>
-              ${timeSub}
-            </td>
-          `);
-          continue;
+      const cellsHtml = displayCols.map(function (c) {
+        const k = c.key;
+        if (c.type === 'computed') {
+          const val = computeColValForRow(rowObj.data, c);
+          return `<td class="crs-dd-comp-cell px-2.5 py-2" data-dd-comp="${escHtml(bureauName)}|${rIdx}|${escHtml(k)}">${formatComputedBadgeHtml(val, c)}</td>`;
         }
-
-        const colDef = colMap.colByTdIdx[c];
-        if (!colDef) {
-          tdsHtml.push('<td class="text-center text-[10px] text-slate-300">—</td>');
-          continue;
-        }
-
-        const k = colDef.key;
-
-        // 1) คอลัมน์คำนวณอัตโนมัติ (computed เช่น total, resolved, increased, dutyTotal)
-        if (colDef.type === 'computed') {
-          const compVal = computeColValForRow(rowObj.data, colDef);
-          tdsHtml.push(`
-            <td class="crs-dd-comp-cell" data-dd-comp="${escHtml(bureauName)}|${rIdx}|${escHtml(k)}">
-              ${formatComputedBadgeHtml(compVal, colDef)}
-            </td>
-          `);
-          continue;
-        }
-
-        // 2) คอลัมน์ชนิด division (เช่น FORM_5: หน่วยที่มียอดการโพสต์มากที่สุด -> คำนวณอัตโนมัติขึ้นแถวแม่)
-        if (colDef.type === 'division') {
-          tdsHtml.push('<td class="text-center text-[10px] text-slate-400 select-none" title="ระบบจัดอันดับหน่วยโพสต์สูงสุดขึ้นแถว บช. อัตโนมัติ">อัตโนมัติ</td>');
-          continue;
-        }
-
-        // 3) คอลัมน์ตัวเลข (number, decimal, manual_total)
         const dirtyCls = rowObj.dirty ? ' crs-dd-input-dirty' : '';
-        if (isEditableNumCol(colDef.type)) {
-          const val = rowObj.data[k] != null ? rowObj.data[k] : 0;
-          const totalCls = (colDef.type === 'manual_total') ? ' crs-dd-input-total' : '';
-          tdsHtml.push(`
-            <td>
-              <input type="number" ${colDef.type === 'decimal' ? 'step="0.01"' : 'step="1"'} min="0"
-                value="${escHtml(val)}"
-                data-dd-bureau="${escHtml(bureauName)}"
-                data-dd-row="${rIdx}"
-                data-dd-col="${escHtml(k)}"
+        if (isEditableNumCol(c.type)) {
+          const v = rowObj.data[k] != null ? rowObj.data[k] : 0;
+          const totCls = (c.type === 'manual_total') ? ' crs-dd-input-total' : '';
+          return `
+            <td class="px-1.5 py-1.5">
+              <input type="number" ${c.type === 'decimal' ? 'step="0.01"' : 'step="1"'} min="0"
+                value="${escHtml(v)}"
+                data-dd-bureau="${escHtml(bureauName)}" data-dd-row="${rIdx}" data-dd-col="${escHtml(k)}"
                 oninput="CRSBureauDrilldown.onDivCellInput('${escJs(bureauName)}',${rIdx},'${escJs(k)}',this.value,this)"
                 onkeydown="CRSBureauDrilldown.onDivCellKeyDown(event,'${escJs(bureauName)}',${rIdx},'${escJs(k)}')"
                 onpaste="CRSBureauDrilldown.onDivCellPaste(event,'${escJs(bureauName)}',${rIdx},'${escJs(k)}')"
-                class="crs-dd-input crs-dd-input-num${totalCls}${dirtyCls}" />
-            </td>
-          `);
-          continue;
+                class="crs-dd-input crs-dd-input-num${totCls}${dirtyCls}" />
+            </td>`;
         }
-
-        // 4) คอลัมน์ข้อความ / ลิงก์
-        const strVal = rowObj.data[k] != null ? rowObj.data[k] : '';
-        tdsHtml.push(`
-          <td>
-            <input type="text"
-              value="${escHtml(strVal)}"
-              placeholder="${colDef.type === 'link' || colDef.key === 'fileLink' ? 'https://...' : ''}"
-              data-dd-bureau="${escHtml(bureauName)}"
-              data-dd-row="${rIdx}"
-              data-dd-col="${escHtml(k)}"
+        const sv = rowObj.data[k] != null ? rowObj.data[k] : '';
+        return `
+          <td class="px-1.5 py-1.5">
+            <input type="text" value="${escHtml(sv)}"
+              placeholder="${c.type === 'link' || c.key === 'fileLink' ? 'https://...' : (c.placeholder || '')}"
+              data-dd-bureau="${escHtml(bureauName)}" data-dd-row="${rIdx}" data-dd-col="${escHtml(k)}"
               oninput="CRSBureauDrilldown.onDivCellInput('${escJs(bureauName)}',${rIdx},'${escJs(k)}',this.value,this)"
               onkeydown="CRSBureauDrilldown.onDivCellKeyDown(event,'${escJs(bureauName)}',${rIdx},'${escJs(k)}')"
               onpaste="CRSBureauDrilldown.onDivCellPaste(event,'${escJs(bureauName)}',${rIdx},'${escJs(k)}')"
-              class="crs-dd-input min-w-[95px]${dirtyCls}" />
+              class="crs-dd-input min-w-[110px]${dirtyCls}" />
+          </td>`;
+      }).join('');
+
+      const rowBg = rowObj.dirty ? 'bg-amber-50/40' : (rowObj.isZeroReport ? 'bg-sky-50/30' : '');
+      return `
+        <tr class="${rowBg}" data-crs-dd-parent="${escHtml(bureauName)}" data-crs-dd-idx="${rIdx}">
+          <td class="sticky-col-1 px-2.5 py-2 text-center font-semibold text-slate-500">${rIdx + 1}</td>
+          <td class="sticky-col-2 px-3 py-2 whitespace-nowrap">${nameWidget}</td>
+          ${cellsHtml}
+          <td class="px-2 py-1.5 text-center whitespace-nowrap">
+            <div class="inline-flex items-center gap-1">
+              ${statusPill}
+              <button type="button" onclick="CRSBureauDrilldown.toggleZeroReport('${escJs(bureauName)}',${rIdx})"
+                title="ติ๊ก/ยกเลิก 'ไม่มีเหตุ / รายงาน 0' (นับว่า บก. นี้ส่งรายงานแล้วแม้ตัวเลขเป็น 0)"
+                class="no-print px-1.5 py-0.5 rounded text-[10px] font-bold border transition ${zeroBtnCls}">0️⃣</button>
+            </div>
+            ${timeSub}
           </td>
-        `);
+        </tr>`;
+    }).join('');
+
+    const footCellsHtml = displayCols.map(function (c) {
+      if (isAnyNumCol(c.type)) {
+        const val = rolled.data[c.key] || 0;
+        const inner = (c.type === 'computed' && Array.isArray(c.diffOf))
+          ? formatComputedBadgeHtml(val, c)
+          : fmtNumVal(val, c.type);
+        return `<td id="crs-dd-foot-${escHtml(c.key)}" class="px-2.5 py-3 text-right text-sm">${inner}</td>`;
       }
+      return '<td></td>';
+    }).join('');
 
-      tr.innerHTML = tdsHtml.join('');
-      frag.appendChild(tr);
-    });
-
-    // แถบปุ่มควบคุมท้ายกลุ่ม บก. ของ บช. นี้
-    const actionTr = document.createElement('tr');
-    actionTr.className = 'crs-dd-action-row no-print';
-    actionTr.setAttribute('data-crs-drilldown', '1');
-    actionTr.setAttribute('data-crs-tracker-ui', '1');
-    actionTr.setAttribute('data-crs-dd-parent', bureauName);
-
-    const isConfirmingClear = Boolean(DD.clearConfirmTimers[dk]);
+    const isConfirmClear = Boolean(DD.clearConfirmTimers[dk]);
     const clearBtnHtml = (filledCount > 0 || (slot.bureaus[bureauName] && slot.bureaus[bureauName].length > 0))
       ? `<button type="button" ${isSaving ? 'disabled' : ''}
-          onclick="CRSBureauDrilldown.clearBureauDivisions('${escJs(bureauName)}')"
-          class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition ${
-            isConfirmingClear
-              ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
-              : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200'
-          }">
-          ${isConfirmingClear ? '⚠️ กดอีกครั้งเพื่อยืนยันล้างราย บก.' : '🗑️ ล้างข้อมูลย่อย (กรอกรวม บช.)'}
-        </button>`
+           onclick="CRSBureauDrilldown.clearBureauDivisions('${escJs(bureauName)}')"
+           class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+             isConfirmClear ? 'bg-rose-600 text-white border-rose-600 animate-pulse' : 'bg-white/10 hover:bg-rose-500/80 text-rose-100 border-white/20'
+           }">
+           ${isConfirmClear ? '⚠️ กดซ้ำเพื่อยืนยันล้างราย บก.' : '🗑️ ล้างข้อมูลย่อย'}
+         </button>`
       : '';
 
-    const activeDrillB = getActiveChartDrillBureau(ctx.formKey);
-    const isChartFocused = (activeDrillB === bureauName);
-
-    actionTr.innerHTML = `
-      <td colspan="${totalCols}">
-        <div class="flex flex-wrap items-center justify-between gap-2 pl-2">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[11px] font-extrabold text-navy-900">🏛️ ${escHtml(bureauName)}:</span>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${filledCount >= draftRows.length && draftRows.length > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-navy-800'}">
-              ส่งแล้ว ${filledCount} / ${draftRows.length} บก.
-            </span>
-            ${isChartFocused
-              ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">📊 กราฟด้านบนกำลังแสดงราย บก. ของ ' + escHtml(bureauName) + '</span>'
-              : `<button type="button" onclick="CRSBureauDrilldown.focusChartOnBureau('${escJs(bureauName)}')"
-                   class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 transition">
-                   📊 ดูกราฟราย บก. ของ ${escHtml(bureauName)}
-                 </button>`}
-            ${dirtyCount > 0
-              ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-200 text-amber-950">แก้ไขค้าง ${dirtyCount} บก. (กดบันทึกด้านขวา)</span>`
-              : ''}
+    card.innerHTML = `
+      <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-amber-400 text-navy-900 text-[11px] font-extrabold">${escHtml(bureauName)}</span>
+            <h3 class="text-sm sm:text-base font-bold">${escHtml(ctx.schema.short)} — รายละเอียดระดับ บก./ภ.จว. (${draftRows.length} หน่วย)</h3>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="CRSBureauDrilldown.openPasteModal('${escJs(bureauName)}')"
-              class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 transition">
-              ⚡ วาง Excel ราย บก.
-            </button>
-            <button type="button" onclick="CRSBureauDrilldown.addCustomDivRow('${escJs(bureauName)}')"
-              class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white hover:bg-slate-100 text-navy-900 border border-slate-300 transition">
-              + เพิ่ม บก./หน่วยย่อย
-            </button>
-            <button type="button" onclick="CRSBureauDrilldown.copyDivisionReminder('${escJs(bureauName)}')"
-              class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition">
-              📋 ทวงงาน บก. (LINE)
-            </button>
-            ${clearBtnHtml}
-            <button type="button" ${isSaving ? 'disabled' : ''}
-              onclick="CRSBureauDrilldown.saveBureauDivisions('${escJs(bureauName)}')"
-              class="px-3.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-50">
-              ${isSaving ? '⏳ กำลังบันทึก...' : ('💾 บันทึก ' + escHtml(bureauName) + ' (ราย บก.)')}
-            </button>
-          </div>
+          <p class="text-[11px] text-blue-200 mt-0.5">
+            ส่งแล้ว <b class="text-emerald-300">${filledCount}/${draftRows.length} บก.</b>
+            ${dirtyCount > 0 ? ` &bull; <b class="text-amber-300">แก้ไขค้าง ${dirtyCount} บก. (กด Ctrl+S เพื่อบันทึกทันที)</b>` : ' &bull; พิมพ์แก้ตัวเลขหรือกด Ctrl+V วางจาก Excel ได้ทันที (ยอดรวม บช., KPI และกราฟขยับสด)'}
+          </p>
         </div>
-      </td>
-    `;
-    frag.appendChild(actionTr);
+        <div class="flex flex-wrap items-center gap-1.5 no-print">
+          <button type="button" onclick="CRSBureauDrilldown.openPasteModal('${escJs(bureauName)}')"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 shadow-2xs transition">
+            ⚡ วาง Excel ราย บก.
+          </button>
+          <button type="button" onclick="CRSBureauDrilldown.addCustomDivRow('${escJs(bureauName)}')"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/20 transition">
+            + เพิ่มหน่วยย่อย
+          </button>
+          <button type="button" onclick="CRSBureauDrilldown.copyDivisionReminder('${escJs(bureauName)}')"
+            class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 border border-emerald-400/40 transition">
+            📋 ทวง บก. (LINE)
+          </button>
+          ${clearBtnHtml}
+          <button type="button" ${isSaving ? 'disabled' : ''}
+            onclick="CRSBureauDrilldown.saveBureauDivisions('${escJs(bureauName)}')"
+            class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-white shadow-xs transition disabled:opacity-50">
+            ${isSaving ? '⏳ กำลังบันทึก...' : ('💾 บันทึก ' + escHtml(bureauName))}
+          </button>
+        </div>
+      </div>
 
-    parentTr.insertAdjacentElement('afterend', actionTr);
-    const tempNodes = Array.from(frag.childNodes);
-    tempNodes.forEach(function (node) {
-      if (node !== actionTr) {
-        parentTr.parentNode.insertBefore(node, actionTr);
-      }
+      <div class="overflow-x-auto custom-scroll">
+        <table class="summary-table text-xs">
+          <thead>${headerInfo.theadHtml}</thead>
+          <tbody id="crsDivisionFocusBody">${bodyRowsHtml}</tbody>
+          <tfoot>
+            <tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/40">
+              <td colspan="2" class="sticky-col-1 px-3 py-3 text-right">รวมทั้ง ${escHtml(bureauName)}</td>
+              ${footCellsHtml}
+              <td class="px-2 py-3 text-center text-xs text-emerald-700">ส่งแล้ว ${filledCount}/${draftRows.length} บก.</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    `;
+  }
+
+  /**
+   * อัปเดตตารางภาพรวม 10 บช. ในโหมด [📊 ภาพรวม 10 บช.]:
+   * ใส่ปุ่มลัด [ดู/แก้ 9 บก. →] ข้างชื่อ บช. และล็อกช่องของ บช. ที่รวมยอดมาจากราย บก. (Hybrid)
+   */
+  function decorateOverviewBureauRows(ctx) {
+    const tbody = document.getElementById('summaryTableBody');
+    if (!tbody || !ctx.isEditableDivMode) return;
+
+    const parentRows = Array.from(tbody.children).filter(function (tr) {
+      return tr.getAttribute('data-crs-drilldown') !== '1';
+    });
+
+    parentRows.forEach(function (tr) {
+      const bureauName = extractBureauNameFromRow(tr);
+      if (!bureauName) return;
+      const stdLen = getDivisionsForBureau(bureauName).length;
+      if (stdLen === 0) return;
+
+      tr.setAttribute('data-crs-dd-bureau', bureauName);
+      const nameTd = tr.children[1];
+      if (!nameTd) return;
+      nameTd.querySelectorAll('.crs-dd-ui').forEach(function (n) { n.remove(); });
+
+      const stats = getBureauDivisionStats(ctx, bureauName);
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'crs-dd-jump-pill crs-dd-ui no-print ' +
+        (stats.hasDivData
+          ? (stats.filled >= stats.total ? 'crs-dd-pill-done' : 'crs-dd-pill-partial')
+          : 'crs-dd-pill-direct');
+      pill.setAttribute('data-crs-tracker-ui', '1');
+      pill.textContent = stats.hasDivData
+        ? ((stats.hasDirty ? '⚡ ' : '') + stats.filled + '/' + stats.total + ' บก. →')
+        : ('แยก ' + stats.total + ' บก. →');
+      pill.title = 'คลิกเพื่อเปิดกรอกและดูกราฟราย บก./ภ.จว. ของ ' + bureauName;
+      pill.onclick = function (evt) {
+        evt.stopPropagation();
+        setFocusBureau(bureauName, ctx.formKey, false);
+      };
+
+      const js08Badge = nameTd.querySelector('.crs-row-badge-wrap');
+      if (js08Badge) nameTd.insertBefore(pill, js08Badge);
+      else nameTd.appendChild(pill);
+
+      syncBureauRollupToStateAndTable(ctx, bureauName);
     });
   }
 
-  // ==========================================================================
-  // 7. การควบคุมโฟกัสกราฟเจาะราย บก./ภ.จว. สำหรับหน้า 5 (Chart Drill-Down State)
-  // ==========================================================================
-  function getActiveChartDrillBureau(formKeyOpt) {
-    const ctx = detectSummaryContext();
-    const fk = formKeyOpt || ctx.formKey;
-    return String(DD.chartDrillBureauByForm[fk] || '').trim();
-  }
+  /**
+   * อัปเดตแถบลอย Sticky Save Bar ด้านล่าง + ปุ่มบันทึกด้านบน (#summarySaveBtn)
+   */
+  function syncSaveButtonAndStickyBar(ctx) {
+    const viewSummary = document.getElementById('view-SUMMARY');
+    const isSummaryVisible = Boolean(viewSummary && !viewSummary.classList.contains('hidden'));
+    const activeB = ctx.isEditableDivMode ? getActiveFocusBureau(ctx.formKey) : '';
 
-  function setActiveChartDrillBureau(bureauName, formKeyOpt, silentOpt) {
-    const ctx = detectSummaryContext();
-    const fk = formKeyOpt || ctx.formKey;
-    const cleanB = String(bureauName || '').trim();
-
-    if (!cleanB) {
-      delete DD.chartDrillBureauByForm[fk];
-    } else {
-      DD.chartDrillBureauByForm[fk] = cleanB;
-      // หากเป็นกลุ่มที่ 1 และยังไม่โหลดข้อมูลราย บก. ของฟอร์มนี้ ให้โหลดทันที
-      if (EDITABLE_DIV_FORMS[fk]) {
-        const schema = safeGetSchema(fk);
-        const pk = (schema && schema.periodMode === 'SEMI_ANNUAL') ? ctx.periodKey : 'INIT';
-        const storageKey = (schema && schema.periodMode === 'SEMI_ANNUAL') ? (fk + '__' + pk) : fk;
-        ensureDivisionsLoaded(storageKey, function () {
-          notifyDashboardRefresh();
-        });
+    // อัปเดตข้อความปุ่ม #summarySaveBtn ด้านบนให้ตรงกับหน่วยที่กำลังเปิดอยู่
+    const topSaveBtn = document.getElementById('summarySaveBtn');
+    if (topSaveBtn && ctx.isEditableDivMode && !topSaveBtn.disabled) {
+      if (activeB) {
+        topSaveBtn.textContent = '💾 บันทึก ' + activeB + ' (ราย บก.)';
+      } else {
+        const targets = getTargetBureaus(ctx.formKey);
+        topSaveBtn.textContent = '💾 บันทึกทับยอด (' + targets.length + ' หน่วย)';
       }
     }
 
-    if (!silentOpt) {
-      notifyDashboardRefresh();
-      scheduleRefresh(30);
-    }
-  }
-
-  function focusChartOnBureau(bureauName) {
-    const ctx = detectSummaryContext();
-    setActiveChartDrillBureau(bureauName, ctx.formKey, false);
-    const dash = document.getElementById('summaryDashboardSection');
-    if (dash && !dash.classList.contains('hidden') && dash.scrollIntoView) {
-      dash.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }
-
-  // ==========================================================================
-  // 8. วงจรหลักตกแต่งตาราง 10 บช. (#summaryTableBody) + ปุ่มกาง/พับทั้งหมด
-  // ==========================================================================
-  function ensureTableHeaderExpandButtons(ctx) {
-    const card = document.getElementById('summaryMainTableCard');
-    if (!card) return;
-    const badge = document.getElementById('summaryChangedBadge');
-    const holder = badge ? badge.parentElement : null;
-    if (!holder) return;
-
-    let wrap = document.getElementById('crsDrilldownHeaderCtrls');
-    if (!wrap) {
-      wrap = document.createElement('div');
-      wrap.id = 'crsDrilldownHeaderCtrls';
-      wrap.className = 'crs-dd-header-ctrls inline-flex items-center gap-1';
-      wrap.setAttribute('data-crs-tracker-ui', '1');
-      holder.insertBefore(wrap, holder.firstChild);
+    // สร้าง/อัปเดต Sticky Save Bar มุมล่างกลางจอเมื่อมีข้อมูลที่แก้ไขค้างอยู่
+    let bar = document.getElementById('crsStickySaveBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'crsStickySaveBar';
+      bar.className = 'hidden no-print';
+      bar.setAttribute('data-crs-drilldown', '1');
+      bar.setAttribute('data-crs-tracker-ui', '1');
+      document.body.appendChild(bar);
     }
 
-    const expObj = DD.expandedMap[ctx.storageFormKey] || {};
-    const anyExpanded = Object.keys(expObj).some(function (k) { return expObj[k]; });
+    if (!isSummaryVisible || !ctx.isEditableDivMode) {
+      bar.classList.add('hidden');
+      return;
+    }
 
-    wrap.innerHTML = `
-      <button type="button" onclick="CRSBureauDrilldown.toggleExpandAll(${!anyExpanded})"
-        title="${anyExpanded ? 'พับรายละเอียด บก./ภ.จว. ของทุก บช. กลับเป็นภาพรวม' : 'กางรายละเอียด บก./ภ.จว. ของทุก บช. พร้อมกัน'}"
-        class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-amber-200 border border-white/15 text-[11px] font-bold transition">
-        ${anyExpanded ? '▲ พับทุก บช.' : '▼ กางดูราย บก. ทุก บช.'}
-      </button>
+    const dirtyBureaus = getDirtyDivisionBureaus(ctx.formKey);
+    const hasMainDirty = Boolean(!activeB && typeof hasUnsavedSummaryChanges === 'function' && hasUnsavedSummaryChanges() && dirtyBureaus.length === 0);
+
+    if (dirtyBureaus.length === 0 && !hasMainDirty) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    const labelText = dirtyBureaus.length > 0
+      ? ('⚡ แก้ไขราย บก. ค้างไว้: ' + dirtyBureaus.join(', '))
+      : '⚡ มีการแก้ไขยอดรวมในตาราง 10 บช. (ยังไม่บันทึก)';
+
+    bar.innerHTML = `
+      <div class="bg-navy-900/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-amber-400/50 flex flex-wrap items-center gap-3 text-xs backdrop-blur-md">
+        <span class="font-bold text-amber-300">${escHtml(labelText)}</span>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="CRSBureauDrilldown.discardCurrentPending()"
+            class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold transition">
+            ↩ ยกเลิก
+          </button>
+          <button type="button" onclick="CRSBureauDrilldown.saveActiveOrAll()"
+            class="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold shadow-xs transition">
+            💾 บันทึกทันที (Ctrl+S)
+          </button>
+        </div>
+      </div>
     `;
   }
 
-  function decorateBureauTable() {
+  /**
+   * วงจรหลักอัปเดต UI ทั้งหมดของ Layout แบบที่ 1
+   */
+  function renderUnitModeUI() {
     if (DD.isRendering) return;
     const viewSummary = document.getElementById('view-SUMMARY');
-    const mainCard = document.getElementById('summaryMainTableCard');
-    const tbody = document.getElementById('summaryTableBody');
-    if (!viewSummary || viewSummary.classList.contains('hidden') || !tbody || (mainCard && mainCard.classList.contains('hidden'))) {
+    if (!viewSummary || viewSummary.classList.contains('hidden')) {
+      const sticky = document.getElementById('crsStickySaveBar');
+      if (sticky) sticky.classList.add('hidden');
       return;
     }
 
@@ -1460,92 +1362,30 @@
       DD.currentStorageKey = ctx.storageFormKey;
 
       if (ctx.isEditableDivMode) {
-        fetchDivisionSummariesIfNeeded(ctx);
+        ensureDivisionsLoaded(ctx.storageFormKey);
       }
 
-      ensureTableHeaderExpandButtons(ctx);
+      const activeB = ctx.isEditableDivMode ? getActiveFocusBureau(ctx.formKey) : '';
+      renderUnifiedUnitNavBar(ctx);
 
-      // ล้างแถวลูกเก่าออกก่อนเรนเดอร์ใหม่ให้ตรงสถานะล่าสุด
-      Array.from(tbody.querySelectorAll('tr[data-crs-drilldown="1"]')).forEach(function (n) { n.remove(); });
-
-      const parentRows = Array.from(tbody.children).filter(function (tr) {
-        return tr.getAttribute('data-crs-drilldown') !== '1';
-      });
-      if (!parentRows.length) return;
-
-      const expObj = DD.expandedMap[ctx.storageFormKey] || {};
-
-      parentRows.forEach(function (tr) {
-        const bureauName = extractBureauNameFromRow(tr);
-        if (!bureauName) return;
-
-        const hasDivisions = getDivisionsForBureau(bureauName).length > 0;
-        if (!hasDivisions) return;
-
-        tr.setAttribute('data-crs-dd-bureau', bureauName);
-        const isExp = Boolean(expObj[bureauName]);
-
-        const nameTd = tr.children[1];
-        if (!nameTd) return;
-        nameTd.querySelectorAll('.crs-dd-ui').forEach(function (n) { n.remove(); });
-
-        // ปุ่มลูกศร ▶ / ▼
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'crs-dd-toggle-btn crs-dd-ui no-print';
-        btn.setAttribute('data-expanded', isExp ? 'true' : 'false');
-        btn.setAttribute('data-crs-tracker-ui', '1');
-        btn.title = isExp
-          ? ('คลิกเพื่อพับรายละเอียด บก./ภ.จว. ของ ' + bureauName)
-          : ('คลิกเพื่อกางดูรายละเอียด บก./ภ.จว. และดูกราฟราย บก. ของ ' + bureauName);
-        btn.textContent = isExp ? '▼' : '▶';
-        btn.onclick = function (evt) {
-          evt.stopPropagation();
-          toggleBureauExpand(bureauName);
-        };
-        nameTd.insertBefore(btn, nameTd.firstChild);
-
-        // ป้ายแสดงจำนวน บก. ที่ส่งแล้ว
-        const pill = document.createElement('span');
-        pill.className = 'crs-dd-count-pill crs-dd-ui no-print';
-        pill.setAttribute('data-crs-tracker-ui', '1');
-        pill.onclick = function (evt) {
-          evt.stopPropagation();
-          toggleBureauExpand(bureauName);
-        };
-
-        const stats = getBureauDivisionStats(ctx, bureauName);
-        if (stats.hasDivData) {
-          pill.classList.add(stats.filled >= stats.total ? 'crs-dd-pill-done' : 'crs-dd-pill-partial');
-          pill.textContent = (stats.hasDirty ? '⚡ ' : '') + stats.filled + '/' + stats.total + ' บก.';
-          pill.title = 'รวมยอดอัตโนมัติจาก ' + stats.filled + ' บก./ภ.จว. — คลิกเพื่อกางดู/แก้ไขและดูกราฟราย บก.';
-        } else {
-          pill.classList.add('crs-dd-pill-direct');
-          pill.textContent = 'คลี่ดู ' + stats.total + ' บก.';
-          pill.title = 'คลิกเพื่อคลี่กรอกราย บก./ภ.จว. ของ ' + bureauName;
+      if (ctx.isEditableDivMode && activeB) {
+        renderFocusedBureauEditorCard(ctx, activeB);
+      } else {
+        renderFocusedBureauEditorCard(ctx, '');
+        if (ctx.isEditableDivMode) {
+          decorateOverviewBureauRows(ctx);
         }
-        syncBureauRollupToParentRow(ctx, bureauName, false);
+      }
 
-        const js08Badge = nameTd.querySelector('.crs-row-badge-wrap');
-        if (js08Badge) nameTd.insertBefore(pill, js08Badge);
-        else nameTd.appendChild(pill);
+      // อัปเดตข้อความคำอธิบายหัวตารางหลักให้ตรงกับแบบที่ 1
+      const subEl = document.getElementById('summaryTableSub');
+      if (subEl && ctx.isEditableDivMode) {
+        subEl.innerHTML = 'เลือกชื่อ <b>บช.</b> บนแถบด้านบน หรือกดปุ่ม <b>แยก บก. →</b> ข้างชื่อหน่วยเพื่อกรอกรายละเอียดราย บก./ภ.จว. &bull; ช่องสีฟ้า = รวมยอดอัตโนมัติ &bull; ช่องสีเหลือง = มีการแก้ไขยังไม่บันทึก';
+      }
 
-        if (!nameTd.dataset.crsDdClickBound) {
-          nameTd.dataset.crsDdClickBound = '1';
-          nameTd.style.cursor = 'pointer';
-          nameTd.addEventListener('click', function (evt) {
-            if (evt.target && evt.target.closest('input, select, textarea, a, button, .crs-dd-count-pill')) return;
-            const b = extractBureauNameFromRow(tr);
-            if (b) toggleBureauExpand(b);
-          });
-        }
-
-        if (isExp) {
-          renderEditableDivisionRowsAfter(tr, ctx, bureauName);
-        }
-      });
+      syncSaveButtonAndStickyBar(ctx);
     } catch (err) {
-      console.warn('[BureauDrilldown] decorateBureauTable warning:', err);
+      console.warn('[BureauDrilldown] renderUnitModeUI warning:', err);
     } finally {
       DD.isRendering = false;
     }
@@ -1553,231 +1393,65 @@
 
   function scheduleRefresh(delayMs) {
     clearTimeout(DD.debounceTimer);
-    DD.debounceTimer = setTimeout(decorateBureauTable, delayMs || 90);
+    DD.debounceTimer = setTimeout(renderUnitModeUI, delayMs || 70);
   }
 
   // ==========================================================================
-  // 9. การโต้ตอบของผู้ใช้: กาง/พับ (+ สั่งกราฟเจาะราย บก.), พิมพ์แก้, Ctrl+V, บันทึก, ทวง LINE
+  // 7. Unsaved Guard API & การบันทึก / ยกเลิก / ส่งออก CSV ราย บก.
   // ==========================================================================
-  function toggleBureauExpand(bureauName) {
+  function getDirtyDivisionBureaus(formKeyOpt) {
     const ctx = detectSummaryContext();
-    if (!DD.expandedMap[ctx.storageFormKey]) DD.expandedMap[ctx.storageFormKey] = {};
-    const next = !Boolean(DD.expandedMap[ctx.storageFormKey][bureauName]);
-    DD.expandedMap[ctx.storageFormKey][bureauName] = next;
+    const fk = formKeyOpt || ctx.formKey;
+    if (!EDITABLE_DIV_FORMS[fk]) return [];
+    const schema = safeGetSchema(fk);
+    const pk = (schema && schema.periodMode === 'SEMI_ANNUAL') ? ctx.periodKey : 'INIT';
+    const storageKey = (schema && schema.periodMode === 'SEMI_ANNUAL') ? (fk + '__' + pk) : fk;
+    const bureaus = getTargetBureaus(fk);
 
-    if (next) {
-      // เมื่อกดกาง บช. -> โฟกัสกราฟด้านบนเจาะลงเป็นราย บก. ของ บช. นั้นทันที!
-      setActiveChartDrillBureau(bureauName, ctx.formKey, true);
-      if (ctx.isEditableDivMode) {
-        ensureDivisionsLoaded(ctx.storageFormKey, function () {
-          decorateBureauTable();
-          notifyDashboardRefresh();
-        });
-      }
-    } else if (getActiveChartDrillBureau(ctx.formKey) === bureauName) {
-      // เมื่อพับ บช. ที่กราฟกำลังเจาะอยู่ -> หา บช. อื่นที่ยังกางอยู่ หรือกลับภาพรวม 10 บช.
-      const stillOpen = Object.keys(DD.expandedMap[ctx.storageFormKey]).find(function (k) {
-        return DD.expandedMap[ctx.storageFormKey][k];
-      });
-      setActiveChartDrillBureau(stillOpen || '', ctx.formKey, true);
-    }
-
-    decorateBureauTable();
-    notifyDashboardRefresh();
-  }
-
-  function toggleExpandAll(shouldExpand) {
-    const ctx = detectSummaryContext();
-    const tbody = document.getElementById('summaryTableBody');
-    if (!tbody) return;
-
-    DD.expandedMap[ctx.storageFormKey] = {};
-    if (shouldExpand) {
-      Array.from(tbody.children).forEach(function (tr) {
-        if (tr.getAttribute('data-crs-drilldown') === '1') return;
-        const b = extractBureauNameFromRow(tr);
-        if (b && getDivisionsForBureau(b).length > 0) {
-          DD.expandedMap[ctx.storageFormKey][b] = true;
-        }
-      });
-    } else {
-      setActiveChartDrillBureau('', ctx.formKey, true);
-      notifyDashboardRefresh();
-    }
-    decorateBureauTable();
-  }
-
-  function onDivCellInput(bureauName, rowIdx, colKey, rawVal, inputEl) {
-    const ctx = detectSummaryContext();
-    const rows = getOrBuildBureauDraft(ctx, bureauName);
-    const rowObj = rows[rowIdx];
-    if (!rowObj || !ctx.schema) return;
-
-    const colDef = (ctx.schema.columns || []).find(function (c) { return c.key === colKey; });
-    if (colDef && isEditableNumCol(colDef.type)) {
-      rowObj.data[colKey] = parseCleanNum(rawVal, colDef.type);
-      if (rowObj.data[colKey] > 0) rowObj.isZeroReport = false;
-    } else {
-      rowObj.data[colKey] = String(rawVal == null ? '' : rawVal);
-    }
-
-    // อัปเดตคอลัมน์ computed (เช่น total, resolved, increased, dutyTotal) ภายในแถว บก. สดทันที
-    applyComputedToDataObj(ctx.schema, rowObj.data);
-    (ctx.schema.columns || []).forEach(function (c) {
-      if (c.type !== 'computed') return;
-      const compSelector = 'td[data-dd-comp="' + CSS.escape(bureauName + '|' + rowIdx + '|' + c.key) + '"]';
-      const compTd = document.querySelector(compSelector);
-      if (compTd) compTd.innerHTML = formatComputedBadgeHtml(rowObj.data[c.key], c);
+    return bureaus.filter(function (b) {
+      const rows = DD.drafts[draftKey(storageKey, b)];
+      return Array.isArray(rows) && rows.some(function (r) { return r.dirty; });
     });
-
-    rowObj.dirty = true;
-    if (inputEl) {
-      inputEl.classList.add('crs-dd-input-dirty');
-      const tr = inputEl.closest('tr');
-      if (tr) tr.classList.add('crs-dd-child-dirty');
-    }
-
-    // รวมยอดขึ้นแถว บช. + กราฟราย บก. + KPI สดทันทีโดยไม่เสียโฟกัสเคอร์เซอร์
-    syncBureauRollupToParentRow(ctx, bureauName, true);
-    notifyDashboardRefresh();
   }
 
-  function onDivNameChange(bureauName, rowIdx, newName) {
+  function hasUnsavedDivisionChanges(formKeyOpt) {
+    return getDirtyDivisionBureaus(formKeyOpt).length > 0;
+  }
+
+  function discardAllDirtyDivisions(formKeyOpt) {
     const ctx = detectSummaryContext();
-    const rows = getOrBuildBureauDraft(ctx, bureauName);
-    if (!rows[rowIdx]) return;
-    rows[rowIdx].divisionName = String(newName || '').trim();
-    rows[rowIdx].dirty = true;
-    notifyDashboardRefresh();
-  }
+    const fk = formKeyOpt || ctx.formKey;
+    const schema = safeGetSchema(fk);
+    const pk = (schema && schema.periodMode === 'SEMI_ANNUAL') ? ctx.periodKey : 'INIT';
+    const storageKey = (schema && schema.periodMode === 'SEMI_ANNUAL') ? (fk + '__' + pk) : fk;
 
-  function onDivCellKeyDown(evt, bureauName, rowIdx, colKey) {
-    if (!evt) return;
-    if (evt.key === 'Enter' || evt.key === 'ArrowDown' || evt.key === 'ArrowUp') {
-      evt.preventDefault();
-      const delta = (evt.key === 'ArrowUp') ? -1 : 1;
-      const nextIdx = rowIdx + delta;
-      const sel = `input[data-dd-bureau="${CSS.escape(bureauName)}"][data-dd-row="${nextIdx}"][data-dd-col="${CSS.escape(colKey)}"]`;
-      const target = document.querySelector(sel);
-      if (target) {
-        target.focus();
-        if (typeof target.select === 'function') target.select();
-      }
-    }
-  }
-
-  /**
-   * รองรับการวาง Ctrl+V จาก Excel ลงช่องตาราง บก. โดยตรง (ข้ามคอลัมน์ computed อัตโนมัติ)
-   */
-  function onDivCellPaste(evt, bureauName, startRowIdx, startColKey) {
-    try {
-      const text = (evt.clipboardData || window.clipboardData).getData('text');
-      if (!text || (text.indexOf('\t') === -1 && text.indexOf('\n') === -1)) return;
-
-      evt.preventDefault();
-      const ctx = detectSummaryContext();
-      if (!ctx.schema) return;
-
-      const editableCols = (ctx.schema.columns || []).filter(function (c) {
-        return c.type !== 'computed' && c.type !== 'division';
-      });
-      const startColIdx = editableCols.findIndex(function (c) { return c.key === startColKey; });
-      if (startColIdx === -1) return;
-
-      const rows = getOrBuildBureauDraft(ctx, bureauName);
-      const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(function (l) { return l.trim() !== ''; });
-
-      let pastedCells = 0;
-      lines.forEach(function (line, rOff) {
-        const targetRowIdx = startRowIdx + rOff;
-        if (targetRowIdx >= rows.length) return;
-        const cells = line.split('\t');
-        cells.forEach(function (rawCell, cOff) {
-          const targetCol = editableCols[startColIdx + cOff];
-          if (!targetCol) return;
-          const cleanStr = toArabicDigits(String(rawCell || '').trim());
-          if (isEditableNumCol(targetCol.type)) {
-            const m = cleanStr.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
-            const num = m ? Number(m[0]) : 0;
-            rows[targetRowIdx].data[targetCol.key] = (targetCol.type === 'decimal') ? Math.round(num * 100) / 100 : Math.round(num);
-          } else {
-            rows[targetRowIdx].data[targetCol.key] = cleanStr;
-          }
-          rows[targetRowIdx].dirty = true;
-          pastedCells++;
-        });
-        applyComputedToDataObj(ctx.schema, rows[targetRowIdx].data);
-      });
-
-      if (pastedCells > 0) {
-        syncBureauRollupToParentRow(ctx, bureauName, true);
-        decorateBureauTable();
-        notifyDashboardRefresh();
-        safeToast('วางข้อมูลจาก Excel ลงตารางราย บก. ของ ' + bureauName + ' เรียบร้อย (' + lines.length + ' แถว)', 'success');
-      }
-    } catch (err) {
-      console.warn('[BureauDrilldown] paste error:', err);
-    }
-  }
-
-  function toggleZeroReport(bureauName, rowIdx) {
-    const ctx = detectSummaryContext();
-    const rows = getOrBuildBureauDraft(ctx, bureauName);
-    const rowObj = rows[rowIdx];
-    if (!rowObj) return;
-
-    rowObj.isZeroReport = !rowObj.isZeroReport;
-    rowObj.dirty = true;
-    syncBureauRollupToParentRow(ctx, bureauName, true);
-    decorateBureauTable();
-    notifyDashboardRefresh();
-  }
-
-  function addCustomDivRow(bureauName) {
-    const ctx = detectSummaryContext();
-    const rows = getOrBuildBureauDraft(ctx, bureauName);
-    const cols = (ctx.schema && Array.isArray(ctx.schema.columns)) ? ctx.schema.columns : [];
-    const emptyData = {};
-    cols.forEach(function (c) {
-      emptyData[c.key] = isAnyNumCol(c.type) ? 0 : '';
+    Object.keys(DD.drafts).forEach(function (k) {
+      if (k.indexOf(storageKey + '||') === 0) delete DD.drafts[k];
     });
-
-    rows.push({
-      divisionName: '',
-      data: emptyData,
-      isZeroReport: false,
-      isCustom: true,
-      savedInDb: false,
-      updatedAt: '',
-      changeType: 'NEW',
-      dirty: true
-    });
-    decorateBureauTable();
-
-    setTimeout(function () {
-      const newTr = document.querySelector(`tr[data-crs-dd-parent="${CSS.escape(bureauName)}"][data-crs-dd-idx="${rows.length - 1}"]`);
-      const nameInp = newTr && newTr.querySelector('td:nth-child(2) input');
-      if (nameInp) nameInp.focus();
-    }, 40);
-  }
-
-  function removeCustomDivRow(bureauName, rowIdx) {
-    const ctx = detectSummaryContext();
-    const rows = getOrBuildBureauDraft(ctx, bureauName);
-    if (!rows[rowIdx]) return;
-    rows.splice(rowIdx, 1);
-    syncBureauRollupToParentRow(ctx, bureauName, true);
-    decorateBureauTable();
+    if (typeof initSummaryDraft === 'function') initSummaryDraft();
+    renderUnitModeUI();
     notifyDashboardRefresh();
   }
 
-  /**
-   * บันทึกข้อมูลราย บก./ภ.จว. ของ บช. ที่เลือก ลงชีต 00_Division_Summary + ซิงก์ขึ้น 00_Bureau_Summary
-   */
-  function saveBureauDivisions(bureauName, clearIfEmptyOpt) {
+  function discardCurrentPending() {
+    const ctx = detectSummaryContext();
+    if (hasUnsavedDivisionChanges(ctx.formKey)) {
+      discardAllDirtyDivisions(ctx.formKey);
+      safeToast('ยกเลิกการแก้ไขราย บก. ที่ยังไม่บันทึกแล้ว', 'info');
+    } else if (typeof discardUnsavedSummaryChanges === 'function') {
+      discardUnsavedSummaryChanges();
+      if (typeof renderSummaryView === 'function') renderSummaryView();
+      safeToast('ยกเลิกการแก้ไขที่ยังไม่บันทึกแล้ว', 'info');
+    }
+  }
+
+  function saveBureauDivisions(bureauName, clearIfEmptyOpt, onDoneCb) {
     const ctx = detectSummaryContext();
     const dk = draftKey(ctx.storageFormKey, bureauName);
-    if (DD.savingMap[dk]) return;
+    if (DD.savingMap[dk]) {
+      if (typeof onDoneCb === 'function') onDoneCb(false);
+      return;
+    }
 
     const rows = getOrBuildBureauDraft(ctx, bureauName);
     const reportPeriodEl = document.getElementById('summaryReportPeriod');
@@ -1798,7 +1472,7 @@
       });
 
     DD.savingMap[dk] = true;
-    decorateBureauTable();
+    renderUnitModeUI();
 
     const finishLocal = function (res) {
       delete DD.savingMap[dk];
@@ -1807,7 +1481,6 @@
       slot.bureaus[bureauName] = Array.isArray(res.divisionRows) ? res.divisionRows : payloadRows;
       delete DD.drafts[dk];
 
-      // อัปเดต STATE.bureauSummaries ให้ตรงกับที่ซิงก์บน Google Sheets
       const st = safeState();
       if (res.bureauSummariesForForm) {
         if (!st.bureauSummaries) st.bureauSummaries = {};
@@ -1822,53 +1495,30 @@
         };
       }
 
-      // รีซิงก์ STATE.summaryDraft ของแถวแม่ให้เป็นค่าที่บันทึกแล้ว (ไม่ให้ Unsaved Guard เตือนหลอก)
-      if (typeof initSummaryDraft === 'function') {
-        try { initSummaryDraft(); } catch (e) {}
-      }
-      if (typeof renderSummaryView === 'function') {
-        try { renderSummaryView(); } catch (e) {}
-      }
+      if (typeof initSummaryDraft === 'function') { try { initSummaryDraft(); } catch (e) {} }
+      if (typeof renderSummaryView === 'function') { try { renderSummaryView(); } catch (e) {} }
 
-      decorateBureauTable();
+      renderUnitModeUI();
       notifyDashboardRefresh();
-
       if (window.CRSRowStatusTracker && typeof window.CRSRowStatusTracker.refresh === 'function') {
         setTimeout(function () { window.CRSRowStatusTracker.refresh(); }, 100);
       }
       safeToast(res.message || ('บันทึกราย บก./ภ.จว. ของ ' + bureauName + ' เรียบร้อยแล้ว'), 'success');
+      if (typeof onDoneCb === 'function') onDoneCb(true);
     };
 
     if (!safeIsGas()) {
       setTimeout(function () {
-        // คำนวณยอดสรุปในโหมดทดสอบ
-        const cols = (ctx.schema && Array.isArray(ctx.schema.columns)) ? ctx.schema.columns : [];
-        const rolled = {};
-        cols.forEach(function (c) { rolled[c.key] = isAnyNumCol(c.type) ? 0 : ''; });
-        let bestDiv = '', bestVal = -1;
-        const pKey = (ctx.schema && ctx.schema.primaryMetricKey) || 'total';
-
-        payloadRows.forEach(function (r) {
-          cols.forEach(function (c) {
-            if (isEditableNumCol(c.type)) rolled[c.key] += (Number(r.data[c.key] || 0) || 0);
-          });
-          const pv = Number(r.data[pKey] || 0) || 0;
-          if (pv > bestVal) { bestVal = pv; bestDiv = r.divisionName; }
-        });
-        cols.forEach(function (c) {
-          if (c.type === 'division') rolled[c.key] = bestVal > 0 ? bestDiv : '';
-        });
-        applyComputedToDataObj(ctx.schema, rolled);
-
+        const rolled = computeRolledUpBureauObj(ctx, bureauName);
         finishLocal({
           success: true,
-          bureauSummaryData: rolled,
+          bureauSummaryData: rolled.data,
           divisionRows: payloadRows.map(function (r) {
             return Object.assign({}, r, { updatedAt: 'โหมดทดสอบ', changeType: 'UPDATED' });
           }),
           message: 'บันทึกราย บก./ภ.จว. ของ ' + bureauName + ' (' + payloadRows.length + ' หน่วย) เรียบร้อยแล้ว (โหมดทดสอบ)'
         });
-      }, 200);
+      }, 180);
       return;
     }
 
@@ -1885,20 +1535,277 @@
           finishLocal(res);
         } else {
           delete DD.savingMap[dk];
-          decorateBureauTable();
+          renderUnitModeUI();
           safeToast('บันทึกไม่สำเร็จ: ' + (res && res.message ? res.message : ''), 'error');
+          if (typeof onDoneCb === 'function') onDoneCb(false);
         }
       })
       .catch(function (err) {
         delete DD.savingMap[dk];
-        decorateBureauTable();
+        renderUnitModeUI();
         safeToast('เกิดข้อผิดพลาดในการบันทึก: ' + (err && err.message ? err.message : String(err)), 'error');
+        if (typeof onDoneCb === 'function') onDoneCb(false);
       });
   }
 
   /**
-   * ล้างข้อมูลย่อยราย บก. ของ บช. นี้แบบยืนยัน 2 คลิก (ไม่ใช้ confirm()) เพื่อกลับไปกรอกยอดรวม บช. อิสระ
+   * บันทึก บช. ทั้งหมดที่มีการแก้ไขราย บก. ค้างอยู่ทีละ บช. จนครบ (ใช้กับ Unsaved Guard & Ctrl+S)
    */
+  function saveAllDirtyDivisions(formKeyOpt, onCompleteCb) {
+    const ctx = detectSummaryContext();
+    const fk = formKeyOpt || ctx.formKey;
+    const dirtyList = getDirtyDivisionBureaus(fk);
+    const activeB = getActiveFocusBureau(fk);
+
+    if (dirtyList.length === 0) {
+      if (activeB) {
+        saveBureauDivisions(activeB, false, onCompleteCb);
+      } else if (typeof onCompleteCb === 'function') {
+        onCompleteCb(true);
+      }
+      return;
+    }
+
+    let idx = 0;
+    const step = function () {
+      if (idx >= dirtyList.length) {
+        if (typeof onCompleteCb === 'function') onCompleteCb(true);
+        return;
+      }
+      const bName = dirtyList[idx++];
+      saveBureauDivisions(bName, false, function (ok) {
+        if (!ok) {
+          if (typeof onCompleteCb === 'function') onCompleteCb(false);
+          return;
+        }
+        step();
+      });
+    };
+    step();
+  }
+
+  function saveActiveOrAll() {
+    const ctx = detectSummaryContext();
+    if (!ctx.isEditableDivMode) {
+      if (typeof saveSummaryBatch === 'function') saveSummaryBatch();
+      return;
+    }
+    const dirtyList = getDirtyDivisionBureaus(ctx.formKey);
+    const activeB = getActiveFocusBureau(ctx.formKey);
+    if (dirtyList.length > 0 || activeB) {
+      saveAllDirtyDivisions(ctx.formKey);
+    } else if (typeof saveSummaryBatch === 'function') {
+      saveSummaryBatch();
+    }
+  }
+
+  /**
+   * ส่งออกไฟล์ CSV เฉพาะราย บก./ภ.จว. ของกองบัญชาการที่กำลังเปิดอยู่ (UTF-8 BOM)
+   */
+  function exportFocusedBureauCSV() {
+    const ctx = detectSummaryContext();
+    const activeB = getActiveFocusBureau(ctx.formKey);
+    if (!ctx.isEditableDivMode || !activeB || !ctx.schema) return false;
+
+    const cols = (ctx.schema.columns || []).filter(function (c) { return c.type !== 'division'; });
+    const rows = getOrBuildBureauDraft(ctx, activeB);
+    const rolled = computeRolledUpBureauObj(ctx, activeB);
+    const reportPeriod = (document.getElementById('summaryReportPeriod') || {}).value || '-';
+    const csvCell = function (v) { return '"' + String(v != null ? v : '').replace(/"/g, '""') + '"'; };
+
+    const headers = ['ลำดับ', 'บช./ภ.', 'บก./ภ.จว.', 'รอบรายงาน'].concat(cols.map(function (c) { return c.label; })).concat(['สถานะ']);
+    const lines = [headers.map(csvCell).join(',')];
+
+    rows.forEach(function (r, idx) {
+      applyComputedToDataObj(ctx.schema, r.data);
+      const hasVal = rowHasDivContent(r.data, r.isZeroReport);
+      const stTxt = r.isZeroReport ? 'ไม่มีเหตุ (0)' : (hasVal ? 'ส่งแล้ว' : 'ยังไม่ส่ง');
+      const vals = cols.map(function (c) {
+        if (isAnyNumCol(c.type)) return Number(r.data[c.key] || 0) || 0;
+        return csvCell(r.data[c.key] || '');
+      });
+      lines.push([idx + 1, csvCell(activeB), csvCell(r.divisionName), csvCell(reportPeriod)].concat(vals).concat([csvCell(stTxt)]).join(','));
+    });
+
+    const totVals = cols.map(function (c) {
+      return isAnyNumCol(c.type) ? (Number(rolled.data[c.key] || 0) || 0) : '';
+    });
+    lines.push(['', csvCell('รวมทั้ง ' + activeB), csvCell(rolled.filledCount + '/' + rows.length + ' บก.'), ''].concat(totVals).concat(['']).join(','));
+
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'สรุปรายบก_' + ctx.formKey + '_' + activeB + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    safeToast('ส่งออกไฟล์ CSV ราย บก./ภ.จว. ของ ' + activeB + ' เรียบร้อยแล้ว', 'success');
+    return true;
+  }
+
+  // ==========================================================================
+  // 8. การโต้ตอบในตารางกรอกราย บก. (พิมพ์สด, คีย์ลัด Excel, วาง Ctrl+V, ล้าง, ทวง LINE)
+  // ==========================================================================
+  function onDivCellInput(bureauName, rowIdx, colKey, rawVal, inputEl) {
+    const ctx = detectSummaryContext();
+    const rows = getOrBuildBureauDraft(ctx, bureauName);
+    const rowObj = rows[rowIdx];
+    if (!rowObj || !ctx.schema) return;
+
+    const colDef = (ctx.schema.columns || []).find(function (c) { return c.key === colKey; });
+    if (colDef && isEditableNumCol(colDef.type)) {
+      rowObj.data[colKey] = parseCleanNum(rawVal, colDef.type);
+      if (rowObj.data[colKey] > 0) rowObj.isZeroReport = false;
+    } else {
+      rowObj.data[colKey] = String(rawVal == null ? '' : rawVal);
+    }
+
+    applyComputedToDataObj(ctx.schema, rowObj.data);
+    (ctx.schema.columns || []).forEach(function (c) {
+      if (c.type !== 'computed') return;
+      const compTd = document.querySelector('td[data-dd-comp="' + CSS.escape(bureauName + '|' + rowIdx + '|' + c.key) + '"]');
+      if (compTd) compTd.innerHTML = formatComputedBadgeHtml(rowObj.data[c.key], c);
+    });
+
+    rowObj.dirty = true;
+    if (inputEl) inputEl.classList.add('crs-dd-input-dirty');
+
+    // อัปเดตแถวรวมท้ายตารางของ บช. นี้แบบสด (ไม่ re-render input เพื่อไม่เสียโฟกัส)
+    const rolled = computeRolledUpBureauObj(ctx, bureauName);
+    (ctx.schema.columns || []).forEach(function (c) {
+      if (!isAnyNumCol(c.type)) return;
+      const footTd = document.getElementById('crs-dd-foot-' + c.key);
+      if (footTd) {
+        const v = rolled.data[c.key] || 0;
+        footTd.innerHTML = (c.type === 'computed' && Array.isArray(c.diffOf))
+          ? formatComputedBadgeHtml(v, c)
+          : fmtNumVal(v, c.type);
+      }
+    });
+
+    syncBureauRollupToStateAndTable(ctx, bureauName);
+    syncSaveButtonAndStickyBar(ctx);
+    notifyDashboardRefresh();
+  }
+
+  function onDivNameChange(bureauName, rowIdx, newName) {
+    const ctx = detectSummaryContext();
+    const rows = getOrBuildBureauDraft(ctx, bureauName);
+    if (!rows[rowIdx]) return;
+    rows[rowIdx].divisionName = String(newName || '').trim();
+    rows[rowIdx].dirty = true;
+    syncSaveButtonAndStickyBar(ctx);
+    notifyDashboardRefresh();
+  }
+
+  function onDivCellKeyDown(evt, bureauName, rowIdx, colKey) {
+    if (!evt) return;
+    if (evt.key === 'Enter' || evt.key === 'ArrowDown' || evt.key === 'ArrowUp') {
+      evt.preventDefault();
+      const nextIdx = rowIdx + ((evt.key === 'ArrowUp') ? -1 : 1);
+      const target = document.querySelector(`input[data-dd-bureau="${CSS.escape(bureauName)}"][data-dd-row="${nextIdx}"][data-dd-col="${CSS.escape(colKey)}"]`);
+      if (target) {
+        target.focus();
+        if (typeof target.select === 'function') target.select();
+      }
+    }
+  }
+
+  function onDivCellPaste(evt, bureauName, startRowIdx, startColKey) {
+    try {
+      const text = (evt.clipboardData || window.clipboardData).getData('text');
+      if (!text || (text.indexOf('\t') === -1 && text.indexOf('\n') === -1)) return;
+      evt.preventDefault();
+      const ctx = detectSummaryContext();
+      if (!ctx.schema) return;
+
+      const editableCols = (ctx.schema.columns || []).filter(function (c) { return c.type !== 'computed' && c.type !== 'division'; });
+      const startColIdx = editableCols.findIndex(function (c) { return c.key === startColKey; });
+      if (startColIdx === -1) return;
+
+      const rows = getOrBuildBureauDraft(ctx, bureauName);
+      const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(function (l) { return l.trim() !== ''; });
+
+      let pasted = 0;
+      lines.forEach(function (line, rOff) {
+        const targetRowIdx = startRowIdx + rOff;
+        if (targetRowIdx >= rows.length) return;
+        line.split('\t').forEach(function (rawCell, cOff) {
+          const col = editableCols[startColIdx + cOff];
+          if (!col) return;
+          const cleanStr = toArabicDigits(String(rawCell || '').trim());
+          if (isEditableNumCol(col.type)) {
+            const m = cleanStr.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+            const num = m ? Number(m[0]) : 0;
+            rows[targetRowIdx].data[col.key] = (col.type === 'decimal') ? Math.round(num * 100) / 100 : Math.round(num);
+          } else {
+            rows[targetRowIdx].data[col.key] = cleanStr;
+          }
+          rows[targetRowIdx].dirty = true;
+          pasted++;
+        });
+        applyComputedToDataObj(ctx.schema, rows[targetRowIdx].data);
+      });
+
+      if (pasted > 0) {
+        syncBureauRollupToStateAndTable(ctx, bureauName);
+        renderUnitModeUI();
+        notifyDashboardRefresh();
+        safeToast('วางข้อมูลจาก Excel ลงตารางราย บก. ของ ' + bureauName + ' เรียบร้อย (' + lines.length + ' แถว)', 'success');
+      }
+    } catch (err) {
+      console.warn('[BureauDrilldown] paste error:', err);
+    }
+  }
+
+  function toggleZeroReport(bureauName, rowIdx) {
+    const ctx = detectSummaryContext();
+    const rows = getOrBuildBureauDraft(ctx, bureauName);
+    if (!rows[rowIdx]) return;
+    rows[rowIdx].isZeroReport = !rows[rowIdx].isZeroReport;
+    rows[rowIdx].dirty = true;
+    syncBureauRollupToStateAndTable(ctx, bureauName);
+    renderUnitModeUI();
+    notifyDashboardRefresh();
+  }
+
+  function addCustomDivRow(bureauName) {
+    const ctx = detectSummaryContext();
+    const rows = getOrBuildBureauDraft(ctx, bureauName);
+    const emptyData = {};
+    (ctx.schema.columns || []).forEach(function (c) { emptyData[c.key] = isAnyNumCol(c.type) ? 0 : ''; });
+
+    rows.push({
+      divisionName: '',
+      data: emptyData,
+      isZeroReport: false,
+      isCustom: true,
+      savedInDb: false,
+      updatedAt: '',
+      changeType: 'NEW',
+      dirty: true
+    });
+    renderUnitModeUI();
+
+    setTimeout(function () {
+      const newTr = document.querySelector(`#crsDivisionFocusBody tr[data-crs-dd-idx="${rows.length - 1}"]`);
+      const nameInp = newTr && newTr.querySelector('td:nth-child(2) input');
+      if (nameInp) nameInp.focus();
+    }, 40);
+  }
+
+  function removeCustomDivRow(bureauName, rowIdx) {
+    const ctx = detectSummaryContext();
+    const rows = getOrBuildBureauDraft(ctx, bureauName);
+    if (!rows[rowIdx]) return;
+    rows.splice(rowIdx, 1);
+    syncBureauRollupToStateAndTable(ctx, bureauName);
+    renderUnitModeUI();
+    notifyDashboardRefresh();
+  }
+
   function clearBureauDivisions(bureauName) {
     const ctx = detectSummaryContext();
     const dk = draftKey(ctx.storageFormKey, bureauName);
@@ -1906,9 +1813,9 @@
     if (!DD.clearConfirmTimers[dk]) {
       DD.clearConfirmTimers[dk] = setTimeout(function () {
         delete DD.clearConfirmTimers[dk];
-        decorateBureauTable();
+        renderUnitModeUI();
       }, 4500);
-      decorateBureauTable();
+      renderUnitModeUI();
       return;
     }
 
@@ -1916,19 +1823,15 @@
     delete DD.clearConfirmTimers[dk];
 
     const rows = getOrBuildBureauDraft(ctx, bureauName);
-    const cols = (ctx.schema && Array.isArray(ctx.schema.columns)) ? ctx.schema.columns : [];
-    rows.forEach(function (r) {
-      r.isZeroReport = false;
-      cols.forEach(function (c) {
+    (ctx.schema.columns || []).forEach(function (c) {
+      rows.forEach(function (r) {
+        r.isZeroReport = false;
         r.data[c.key] = isAnyNumCol(c.type) ? 0 : '';
       });
     });
     saveBureauDivisions(bureauName, false);
   }
 
-  /**
-   * คัดลอกข้อความทวงงานราย บก./ภ.จว. เฉพาะ บช. นั้นส่งกลุ่ม LINE
-   */
   function copyDivisionReminder(bureauName) {
     const ctx = detectSummaryContext();
     const rows = getOrBuildBureauDraft(ctx, bureauName);
@@ -1960,34 +1863,13 @@
       lines.push('🎉 ส่งครบทุก บก./ภ.จว. ในสังกัด ' + bureauName + ' เรียบร้อยแล้ว ขอบคุณครับ');
     }
 
-    copyTextSafe(lines.join('\n'), 'คัดลอกข้อความทวงงานราย บก. ของ ' + bureauName + ' ส่ง LINE แล้ว!');
-  }
-
-  function copyTextSafe(text, toastMsg) {
-    try {
-      if (typeof copyTextToClipboard === 'function') {
-        copyTextToClipboard(text, toastMsg);
-        return;
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          safeToast(toastMsg, 'success');
-        });
-        return;
-      }
-    } catch (e) {}
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.left = '-9999px';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); safeToast(toastMsg, 'success'); } catch (e) {}
-    ta.remove();
+    if (typeof copyTextToClipboard === 'function') {
+      copyTextToClipboard(lines.join('\n'), 'คัดลอกข้อความทวงงานราย บก. ของ ' + bureauName + ' ส่ง LINE แล้ว!');
+    }
   }
 
   // ==========================================================================
-  // 10. Modal วาง Smart Paste ราย บก./ภ.จว. (จับคู่ชื่อ บก. อัตโนมัติ + โหมดอัปเดต/บวกสะสม)
+  // 9. Modal วาง Smart Paste ราย บก./ภ.จว. (อัปเดต / บวกสะสม)
   // ==========================================================================
   function ensurePasteModalMounted() {
     if (DD.pasteModalMounted && document.getElementById('crsDivPasteModal')) return;
@@ -2002,7 +1884,7 @@
           <div class="bg-navy-900 text-white px-5 py-3.5 flex items-center justify-between gap-2 shrink-0">
             <div>
               <h3 id="crsDivPasteTitle" class="text-sm sm:text-base font-extrabold">⚡ วางตารางจาก Excel ลงราย บก./ภ.จว.</h3>
-              <p id="crsDivPasteSub" class="text-[11px] text-blue-200 mt-0.5">รองรับเลขไทย (๐–๙), ตัดคอลัมน์ลำดับ/แถวรวม และจับคู่ชื่อ บก./ภ.จว. ให้อัตโนมัติ</p>
+              <p class="text-[11px] text-blue-200 mt-0.5">รองรับเลขไทย (๐–๙), ตัดคอลัมน์ลำดับ/แถวรวม และจับคู่ชื่อ บก./ภ.จว. ให้อัตโนมัติ</p>
             </div>
             <button type="button" onclick="CRSBureauDrilldown.closePasteModal()" class="p-1 rounded-lg hover:bg-white/15 text-xl leading-none">&times;</button>
           </div>
@@ -2020,7 +1902,7 @@
               </button>
             </div>
             <textarea id="crsDivPasteTextarea" rows="8" oninput="CRSBureauDrilldown.previewPasteText()"
-              placeholder="คลิกที่นี่แล้วกด Ctrl+V เพื่อวางตารางราย บก./ภ.จว. จาก Excel (คอลัมน์แรกคือชื่อ บก./ภ.จว. ตามด้วยตัวเลขแต่ละคอลัมน์)..."
+              placeholder="คลิกที่นี่แล้วกด Ctrl+V เพื่อวางตารางราย บก./ภ.จว. จาก Excel..."
               class="w-full p-3 rounded-xl border-2 border-dashed border-navy-600/40 bg-white font-mono text-xs outline-none focus:border-navy-700"></textarea>
             <div id="crsDivPastePreview" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 font-semibold">
               วางข้อมูลด้านบนเพื่อดูตัวอย่างการจับคู่ บก./ภ.จว.
@@ -2055,7 +1937,7 @@
       : [];
     const hintEl = document.getElementById('crsDivPasteColsHint');
     if (hintEl) {
-      hintEl.innerHTML = 'ลำดับคอลัมน์ที่รองรับ (ช่องคำนวณอัตโนมัติระบบบวกให้เอง): <b>บก./ภ.จว.</b> &rarr; ' +
+      hintEl.innerHTML = 'ลำดับคอลัมน์ (ช่องคำนวณอัตโนมัติระบบบวกให้เอง): <b>บก./ภ.จว.</b> &rarr; ' +
         editableCols.map(function (c) { return '<span class="px-1.5 py-0.5 rounded bg-white border border-blue-200">' + escHtml(c.label) + '</span>'; }).join(' ');
     }
 
@@ -2074,10 +1956,7 @@
 
   function closePasteModal() {
     const modal = document.getElementById('crsDivPasteModal');
-    if (modal) {
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
+    if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
   }
 
   function setPasteMode(mode) {
@@ -2113,15 +1992,10 @@
 
       const firstLow = cells[0].toLowerCase();
       if (/^(ลำดับ|ที่|บก\.|ภ\.จว\.|หน่วยงาน|รวม|รวมทั้งสิ้น|total)/.test(firstLow) && cells.length >= 2) {
-        const secondIsNum = /^-?\d/.test(cells[1].replace(/,/g, ''));
-        if (!secondIsNum || /^(รวม|รวมทั้งสิ้น|total)/.test(firstLow)) return;
+        if (!/^-?\d/.test(cells[1].replace(/,/g, '')) || /^(รวม|รวมทั้งสิ้น|total)/.test(firstLow)) return;
       }
 
-      let nameColIdx = 0;
-      if (/^\d{1,2}\.?$/.test(cells[0]) && cells.length >= 2) {
-        nameColIdx = 1;
-      }
-
+      let nameColIdx = (/^\d{1,2}\.?$/.test(cells[0]) && cells.length >= 2) ? 1 : 0;
       const rawDivName = cells[nameColIdx] || '';
       if (!rawDivName || /^(รวม|รวมทั้งสิ้น|ยอดรวม)/.test(rawDivName)) return;
 
@@ -2130,8 +2004,7 @@
       for (let i = 0; i < draftRows.length; i++) {
         const nk = normDivKey(draftRows[i].divisionName);
         if (nk && (nk === normIn || nk.indexOf(normIn) !== -1 || normIn.indexOf(nk) !== -1)) {
-          matchedIdx = i;
-          break;
+          matchedIdx = i; break;
         }
       }
 
@@ -2169,14 +2042,11 @@
     if (btn) btn.disabled = parsed.length === 0;
     if (!prevEl) return;
 
-    if (!parsed.length) {
-      prevEl.textContent = 'วางข้อมูลด้านบนเพื่อดูตัวอย่างการจับคู่ บก./ภ.จว.';
-      return;
-    }
+    if (!parsed.length) { prevEl.textContent = 'วางข้อมูลด้านบนเพื่อดูตัวอย่างการจับคู่ บก./ภ.จว.'; return; }
 
     const matchedCnt = parsed.filter(function (p) { return p.matchedIdx >= 0; }).length;
     const newCnt = parsed.length - matchedCnt;
-    prevEl.innerHTML = `✅ อ่านพบ <b>${parsed.length} แถว</b> (จับคู่ตรงกับ บก./ภ.จว. เดิม <b>${matchedCnt}</b> หน่วย${newCnt > 0 ? `, เพิ่มเป็นหน่วยย่อยใหม่ <b>${newCnt}</b> หน่วย` : ''}): ` +
+    prevEl.innerHTML = `✅ อ่านพบ <b>${parsed.length} แถว</b> (จับคู่ตรงกับ บก. เดิม <b>${matchedCnt}</b>${newCnt > 0 ? `, เพิ่มใหม่ <b>${newCnt}</b>` : ''}): ` +
       parsed.slice(0, 6).map(function (p) {
         return `<span class="inline-block px-1.5 py-0.5 rounded m-0.5 text-[10px] ${p.matchedIdx >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}">${escHtml(p.matchedName)}</span>`;
       }).join('') + (parsed.length > 6 ? ' ...' : '');
@@ -2197,16 +2067,7 @@
       if (!targetRow) {
         const emptyData = {};
         cols.forEach(function (c) { emptyData[c.key] = isAnyNumCol(c.type) ? 0 : ''; });
-        targetRow = {
-          divisionName: item.rawDivName,
-          data: emptyData,
-          isZeroReport: false,
-          isCustom: true,
-          savedInDb: false,
-          updatedAt: '',
-          changeType: 'NEW',
-          dirty: true
-        };
+        targetRow = { divisionName: item.rawDivName, data: emptyData, isZeroReport: false, isCustom: true, savedInDb: false, updatedAt: '', changeType: 'NEW', dirty: true };
         rows.push(targetRow);
       }
 
@@ -2225,18 +2086,15 @@
     });
 
     closePasteModal();
-    if (!DD.expandedMap[ctx.storageFormKey]) DD.expandedMap[ctx.storageFormKey] = {};
-    DD.expandedMap[ctx.storageFormKey][bureauName] = true;
-    setActiveChartDrillBureau(bureauName, ctx.formKey, true);
-
-    syncBureauRollupToParentRow(ctx, bureauName, true);
-    decorateBureauTable();
+    DD.focusBureauByForm[ctx.formKey] = bureauName;
+    syncBureauRollupToStateAndTable(ctx, bureauName);
+    renderUnitModeUI();
     notifyDashboardRefresh();
-    safeToast('นำเข้าข้อมูล ' + parsed.length + ' บก./ภ.จว. เข้า ' + bureauName + ' แล้ว กด "💾 บันทึก ' + bureauName + '" เพื่อบันทึกลงชีต', 'success');
+    safeToast('นำเข้าข้อมูล ' + parsed.length + ' บก./ภ.จว. เข้า ' + bureauName + ' แล้ว กด Ctrl+S หรือปุ่มบันทึกเพื่อยืนยัน', 'success');
   }
 
   // ==========================================================================
-  // 11. ติดตั้ง MutationObserver และเริ่มต้นระบบอัตโนมัติ
+  // 10. ติดตั้ง MutationObserver, คีย์ลัด Ctrl+S และ Public API
   // ==========================================================================
   function initBureauDrilldown() {
     if (DD.initialized) return;
@@ -2245,6 +2103,7 @@
 
     const tbody = document.getElementById('summaryTableBody');
     const viewSummary = document.getElementById('view-SUMMARY');
+    const formTabs = document.getElementById('summaryFormTabs');
 
     const observer = new MutationObserver(function (mutations) {
       if (DD.isRendering) return;
@@ -2258,31 +2117,55 @@
         shouldRun = true;
         break;
       }
-      if (shouldRun) scheduleRefresh(90);
+      if (shouldRun) scheduleRefresh(70);
     });
 
-    if (tbody) {
-      observer.observe(tbody, { childList: true });
-    }
-    if (viewSummary) {
-      observer.observe(viewSummary, { attributes: true, attributeFilter: ['class'] });
-    }
+    if (tbody) observer.observe(tbody, { childList: true });
+    if (formTabs) observer.observe(formTabs, { childList: true });
+    if (viewSummary) observer.observe(viewSummary, { attributes: true, attributeFilter: ['class'] });
 
-    scheduleRefresh(250);
+    // คีย์ลัด Ctrl+S / Cmd+S สำหรับบันทึกหน้า 5 ทันที
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 's') {
+        const vs = document.getElementById('view-SUMMARY');
+        if (vs && !vs.classList.contains('hidden')) {
+          e.preventDefault();
+          saveActiveOrAll();
+        }
+      }
+    });
+
+    scheduleRefresh(220);
   }
 
-  // เปิด Public API ให้ปุ่ม onclick และโมดูลกราฟ (JS_05, JS_06) เรียกใช้ได้ครบถ้วน
   window.CRSBureauDrilldown = {
     isEditableDivForm: function (formKey) { return Boolean(EDITABLE_DIV_FORMS[formKey]); },
-    refresh: function () { scheduleRefresh(40); },
-    toggleBureau: toggleBureauExpand,
-    toggleExpandAll: toggleExpandAll,
-    getActiveChartDrillBureau: getActiveChartDrillBureau,
-    setActiveChartDrillBureau: setActiveChartDrillBureau,
-    focusChartOnBureau: focusChartOnBureau,
+    refresh: function () { scheduleRefresh(30); },
+    // แถบเลือกหน่วยแบบที่ 1 (ใช้ร่วมกับ JS_04 และ JS_05)
+    getActiveFocusBureau: getActiveFocusBureau,
+    setFocusBureau: setFocusBureau,
+    getActiveChartDrillBureau: getActiveFocusBureau,
+    setActiveChartDrillBureau: function (b, fk, silent) {
+      setFocusBureau(b, fk, true);
+      if (!silent) { renderUnitModeUI(); notifyDashboardRefresh(); }
+      else { scheduleRefresh(20); }
+    },
+    toggleBureau: function (b) { setFocusBureau(b); },
+    focusChartOnBureau: function (b) { setFocusBureau(b); },
+    // ข้อมูลสดและการโหลดแคช
     getLiveDivisionRows: getLiveDivisionRows,
     ensureDivisionsLoaded: ensureDivisionsLoaded,
     ensureAllDivisionsLoaded: ensureAllDivisionsLoaded,
+    // Unsaved Guard & Save/Export
+    hasUnsavedDivisionChanges: hasUnsavedDivisionChanges,
+    getDirtyDivisionBureaus: getDirtyDivisionBureaus,
+    saveAllDirtyDivisions: saveAllDirtyDivisions,
+    discardAllDirtyDivisions: discardAllDirtyDivisions,
+    discardCurrentPending: discardCurrentPending,
+    saveActiveOrAll: saveActiveOrAll,
+    saveBureauDivisions: saveBureauDivisions,
+    exportFocusedBureauCSV: exportFocusedBureauCSV,
+    // การโต้ตอบในตารางราย บก.
     onDivCellInput: onDivCellInput,
     onDivNameChange: onDivNameChange,
     onDivCellKeyDown: onDivCellKeyDown,
@@ -2290,9 +2173,9 @@
     toggleZeroReport: toggleZeroReport,
     addCustomDivRow: addCustomDivRow,
     removeCustomDivRow: removeCustomDivRow,
-    saveBureauDivisions: saveBureauDivisions,
     clearBureauDivisions: clearBureauDivisions,
     copyDivisionReminder: copyDivisionReminder,
+    // Smart Paste Modal
     openPasteModal: openPasteModal,
     closePasteModal: closePasteModal,
     setPasteMode: setPasteMode,
