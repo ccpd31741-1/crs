@@ -1,1514 +1,1570 @@
 /**
-   * ==========================================================================
-   * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
-   * ไฟล์ฝั่งหน้าเว็บที่ 5: JS_04_Summary_Engine.html
-   * เรียกใช้ต่อจาก JS_03_Files_Upload.html ผ่าน <?!= include('JS_04_Summary_Engine'); ?>
-   * หน้าที่:
-   *   1. จัดการลำดับและหมวดหมู่ครบทั้ง 27 แบบฟอร์ม (4 หมวด + ปักหมุด ⭐ + ค้นหาฟอร์มด่วน Quick Jump)
-   *   2. สลับรอบ 6 เดือน / 12 เดือน สำหรับเอกสารโครงการฯ โดยไม่เขียนทับกัน และรองรับหน่วยเป้าหมายเฉพาะฟอร์ม
-   *   3. คำนวณช่องอัตโนมัติ (sumOf / diffOf), รองรับทศนิยม (decimal), สถานะไม่มีเหตุ (0) และ N/A
-   *   4. ระบบตรวจจับข้อมูลที่ยังไม่บันทึก (Unsaved Guard) แจ้งเตือนเฉพาะเมื่อผู้ใช้ลงมือแก้ไขจริงเท่านั้น
-   *   5. วาดตารางสรุประดับหน่วย (หัวตาราง 2 ชั้น), กด Enter/↑↓ เลื่อนแถวเหมือน Excel, วาง Ctrl+V, ดึงลิงก์ LINE
-   *   6. บันทึกทับยอด (saveSummaryBatch) และส่งออกไฟล์ CSV (exportSummaryCSV) เชื่อมกับ JS_Project_Forms.html
-   * ==========================================================================
-   */
+ * ============================================================================
+ * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
+ * ไฟล์ฝั่งหน้าเว็บที่ 5: JS_04_Summary_Engine.js (ฉบับอัปเกรด v3 — Layout แบบที่ 1)
+ * หน้าที่:
+ *   1. แกนหลักหน้า 5 (สรุปตัวเลข & กราฟ) ครบทั้ง 27 แบบฟอร์ม จัดกลุ่ม 4 หมวด + ปักหมุด + ค้นหาด่วน
+ *   2. วาดตารางสรุปหัว 2 ชั้น (Sticky 2 คอลัมน์ซ้าย) พร้อมคำนวณช่อง computed (sumOf / diffOf),
+ *      เติมผลรวมแนะนำ (manual_total), ปุ่ม 0️⃣ ไม่มีเหตุ, ปุ่ม ⚪ N/A, ดึงลิงก์จาก LINE และวาง Ctrl+V
+ *   3. เชื่อมระบบ Unsaved Guard ครบทุกชั้นข้อมูล:
+ *      - ดักจับการแก้ไขค้างทั้งตารางหลัก 10 บช., ตารางราย บก. (JS_10_Bureau_Drilldown),
+ *        ฟอร์มเฉพาะทาง (1.2 / 1-1 / 1-2) และเอกสารโครงการฯ (JS_Project_Forms)
+ *      - รองรับการกด "💾 บันทึกก่อนแล้วเปลี่ยนหน้า" หรือ "ไม่บันทึกและเปลี่ยนหน้า" อย่างสมบูรณ์
+ *   4. ปรับปุ่มบันทึกด้านบน (#summarySaveBtn) และปุ่มส่งออก CSV (exportSummaryCSV) ให้ฉลาดตามแบบที่ 1:
+ *      - เมื่อเปิดแท็บเฉพาะ บช. (เช่น บช.น.) -> บันทึกราย บก. ของ บช.น. และส่งออก CSV เฉพาะ บก.น.1–9 ทันที
+ *      - เมื่อเปิดแท็บ [📊 ภาพรวม 10 บช.] -> บันทึกภาพรวม 10 บช. และส่งออก CSV ภาพรวมทุกหน่วย
+ *   5. รองรับ jumpToSummaryForm() เพื่อกระโดดจากหน้าอื่นเข้าฟอร์ม+หน่วยที่ต้องการได้ในคลิกเดียว
+ *      และหน้าต่างดูประวัติค่าเดิมย้อนหลัง (Revision History Modal)
+ * ============================================================================
+ */
 
-  // ตัวหน่วงเวลาสำหรับอัปเดตกราฟตอนผู้ใช้กำลังพิมพ์ตัวเลขเร็วๆ
-  let summaryChartDebounceTimer = null;
+// สถานะภายในของเครื่องยนต์หน้าสรุปตัวเลข
+const SUMMARY_ENGINE_STATE = {
+  dashboardDebounceTimer: null,
+  pendingGuardAction: null,
+  quickJumpMatches: [],
+  quickJumpActiveIdx: 0,
+  moreMenuBound: false
+};
 
-  // ==========================================================================
-  // 1. ตัวช่วยดึง Schema, ลำดับแบบฟอร์ม, ตรวจประเภทฟอร์ม และการคำนวณยอด
-  // ==========================================================================
-
-  /**
-   * คืนรายการรหัสแบบฟอร์มทั้งหมดตามลำดับมาตรฐาน 27 เรื่อง (+ ฟอร์มใหม่ในอนาคตถ้ามี)
-   */
-  function getOrderedSummaryFormKeys() {
-    const fallbackSchemas = (typeof DEFAULT_FORM_SCHEMAS !== 'undefined') ? DEFAULT_FORM_SCHEMAS : {};
-    const schemas = (typeof STATE !== 'undefined' && STATE.formSchemas) ? STATE.formSchemas : fallbackSchemas;
-    const baseKeys = (typeof ORDERED_ALL_FORM_KEYS !== 'undefined') ? ORDERED_ALL_FORM_KEYS : Object.keys(fallbackSchemas);
-    const ordered = baseKeys.filter(k => k !== 'OTHER' && schemas[k]);
-    const dynamicNew = Object.keys(schemas).filter(k => !baseKeys.includes(k));
-    const result = ordered.concat(dynamicNew);
-    if (schemas.OTHER) result.push('OTHER');
-    return result.length ? result : baseKeys.slice();
+// ==========================================================================
+// 1. ตัวช่วยดึง Schema, คีย์จัดเก็บ และการคำนวณคอลัมน์มาตรฐาน
+// ==========================================================================
+function getActiveSummaryFormDef() {
+  const fk = (STATE && STATE.summaryFormKey) ? STATE.summaryFormKey : 'FORM_1_1';
+  if (typeof getFormSchemaByKey === 'function') {
+    return getFormSchemaByKey(fk) || getFormSchemaByKey('FORM_1_1');
   }
+  return (STATE && STATE.formSchemas && STATE.formSchemas[fk]) ? STATE.formSchemas[fk] : { key: fk, short: fk, title: fk, columns: [] };
+}
 
-  /**
-   * ดึงโครงสร้าง Schema ของแบบฟอร์มที่กำลังเปิดดูอยู่ในหน้า 5
-   */
-  function getActiveSummaryFormDef() {
-    const key = (typeof STATE !== 'undefined' && STATE.summaryFormKey) ? STATE.summaryFormKey : 'FORM_1_1';
-    return getFormSchemaByKey(key) || {
-      key: 'FORM_1_1',
-      docNo: 'แบบฟอร์ม 1.1',
-      group: 'WEEKLY',
-      periodMode: 'WEEKLY',
-      targetScope: 'BUREAUS_10',
-      detailMode: 'BUREAU_SUMMARY',
-      short: '1.1',
-      title: '',
-      unit: '',
-      columns: []
-    };
+function getActiveSummaryStorageKey(formDefOpt) {
+  const formDef = formDefOpt || getActiveSummaryFormDef();
+  if (!formDef) return 'FORM_1_1';
+  if (formDef.periodMode === 'SEMI_ANNUAL') {
+    const pk = (STATE && STATE.summarySemiPeriod === '12M') ? '12M' : '6M';
+    return `${formDef.key}__${pk}`;
   }
+  return formDef.key;
+}
 
-  /**
-   * ตรวจว่าแบบฟอร์มนี้ใช้เครื่องยนต์กรอกรายละเอียดโครงการกลาง (JS_Project_Forms.html) หรือไม่
-   */
-  function isProjectDetailFormDef(formDef) {
-    if (!formDef) return false;
-    return ['TABLE_LIST', 'DUAL_TABLE', 'FIXED_ROWS', 'FIXED_DOC10'].includes(formDef.detailMode);
+function isNumericSummaryCol(colType) {
+  return colType === 'number' || colType === 'decimal' || colType === 'manual_total' || colType === 'computed';
+}
+
+function parseSummaryInputNumber(rawVal, colType) {
+  const normalized = (typeof normalizeThaiDigitsJS === 'function')
+    ? normalizeThaiDigitsJS(String(rawVal != null ? rawVal : ''))
+    : String(rawVal != null ? rawVal : '');
+  const cleaned = normalized.replace(/,/g, '').trim();
+  const num = Number(cleaned);
+  if (isNaN(num)) return 0;
+  return (colType === 'decimal') ? (Math.round(num * 100) / 100) : Math.round(num);
+}
+
+function formatSummaryNum(val, colType) {
+  const num = Number(val || 0) || 0;
+  if (colType === 'decimal') {
+    return num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+  return num.toLocaleString();
+}
 
-  /**
-   * ตรวจว่าแบบฟอร์มนี้เป็นแบบฟอร์มรายละเอียดชุดเดิม (1.2, เอกสาร 1-1, เอกสาร 1-2) หรือไม่
-   */
-  function isLegacyInlineFormDef(formDef) {
-    if (!formDef) return false;
-    return formDef.key === 'FORM_1_2' || formDef.key === 'FORM_TAMBON' || formDef.key === 'FORM_WORKGROUP';
-  }
-
-  /**
-   * คืนคีย์จัดเก็บใน STATE.bureauSummaries (หากเป็นแบบฟอร์มรอบ 6/12 เดือน จะต่อท้าย __6M หรือ __12M)
-   */
-  function getActiveSummaryStorageKey(formDefOpt) {
-    const formDef = formDefOpt || getActiveSummaryFormDef();
-    return getStorageFormKey(formDef.key, STATE.summarySemiPeriod);
-  }
-
-  /**
-   * ตรวจสอบว่าคอลัมน์เป็นชนิดตัวเลขหรือไม่ (รวม decimal, manual_total และ computed)
-   */
-  function isNumericSummaryCol(colType) {
-    return colType === 'number' || colType === 'decimal' || colType === 'computed' || colType === 'manual_total';
-  }
-
-  /**
-   * แปลงค่าตัวเลขอย่างปลอดภัย (ตัดเครื่องหมายลูกน้ำออกก่อนแปลง เพื่อเทียบค่าเดิมได้แม่นยำ)
-   */
-  function parseCleanSummaryNum(val) {
-    const n = Number(String(val != null ? val : '0').replace(/,/g, '').trim());
-    return isNaN(n) ? 0 : n;
-  }
-
-  function formatSummaryNum(val, colType) {
-    const num = Number(val || 0) || 0;
-    if (colType === 'decimal') {
-      return num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function computeSummaryColumnValue(dataObj, colDef) {
+  const d = dataObj || {};
+  if (d._isNA) return 0;
+  if (!colDef) return 0;
+  if (colDef.type === 'computed') {
+    if (Array.isArray(colDef.diffOf) && colDef.diffOf.length >= 2) {
+      const a = Number(d[colDef.diffOf[0]] || 0) || 0;
+      const b = Number(d[colDef.diffOf[1]] || 0) || 0;
+      return Math.round((a - b) * 100) / 100;
     }
-    return num.toLocaleString();
+    if (Array.isArray(colDef.sumOf)) {
+      const s = colDef.sumOf.reduce((acc, k) => acc + (Number(d[k] || 0) || 0), 0);
+      return Math.round(s * 100) / 100;
+    }
+  }
+  return Number(d[colDef.key] || 0) || 0;
+}
+
+function applyComputedColumnsToObj(formDef, dataObj) {
+  if (!formDef || !Array.isArray(formDef.columns) || !dataObj) return dataObj;
+  formDef.columns.forEach(c => {
+    if (c.type === 'computed') {
+      dataObj[c.key] = computeSummaryColumnValue(dataObj, c);
+    }
+  });
+  return dataObj;
+}
+
+function getSummaryColumnTotal(colKey) {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return 0;
+  const colDef = (formDef.columns || []).find(c => c.key === colKey);
+  const targets = getTargetUnitsForFormJS(formDef.key);
+
+  let sum = 0;
+  targets.forEach(u => {
+    const d = (STATE.summaryDraft && STATE.summaryDraft[u]) ? STATE.summaryDraft[u] : {};
+    if (d._isNA) return;
+    sum += colDef ? computeSummaryColumnValue(d, colDef) : (Number(d[colKey] || 0) || 0);
+  });
+  return Math.round(sum * 100) / 100;
+}
+
+function getSummaryPrimaryValueForBureau(unitName, formDefOpt) {
+  const formDef = formDefOpt || getActiveSummaryFormDef();
+  if (!formDef) return 0;
+  const fk = formDef.key;
+
+  // สำหรับฟอร์มรายบุคคล/รายสถานีชุดเดิม ใช้ยอดสดจากลิสต์หากมีข้อมูลอยู่
+  if (fk === 'FORM_1_2' && typeof getLiveForm12ActiveRows === 'function') {
+    const liveCnt = getLiveForm12ActiveRows(unitName).length;
+    if (liveCnt > 0) return liveCnt;
+  }
+  if (fk === 'FORM_TAMBON' && typeof getTambonBureauMetrics === 'function') {
+    const liveCnt = getTambonBureauMetrics(unitName).stationCount;
+    if (liveCnt > 0) return liveCnt;
+  }
+  if (fk === 'FORM_WORKGROUP' && typeof getWorkgroupBureauMetrics === 'function') {
+    const liveCnt = getWorkgroupBureauMetrics(unitName).stationCount;
+    if (liveCnt > 0) return liveCnt;
   }
 
-  /**
-   * คำนวณค่าคอลัมน์อัตโนมัติ (รองรับทั้งผลต่าง diffOf เช่น ใหม่ - เดิม และผลรวม sumOf)
-   */
-  function computeSummaryColumnValue(dataObj, colDef) {
-    const d = dataObj || {};
-    if (!colDef) return 0;
-    if (colDef.type === 'computed') {
-      if (Array.isArray(colDef.diffOf) && colDef.diffOf.length >= 2) {
-        const valA = parseCleanSummaryNum(d[colDef.diffOf[0]]);
-        const valB = parseCleanSummaryNum(d[colDef.diffOf[1]]);
-        return valA - valB;
-      }
-      if (Array.isArray(colDef.sumOf)) {
-        return sumKeys(d, colDef.sumOf);
-      }
+  const d = (STATE.summaryDraft && STATE.summaryDraft[unitName]) ? STATE.summaryDraft[unitName] : {};
+  if (d._isNA) return 0;
+  const pKey = formDef.primaryMetricKey || 'total';
+  const colDef = (formDef.columns || []).find(c => c.key === pKey);
+  return colDef ? computeSummaryColumnValue(d, colDef) : (Number(d[pKey] || 0) || 0);
+}
+
+function hasBureauMeaningfulData(unitName, formDefOpt) {
+  const formDef = formDefOpt || getActiveSummaryFormDef();
+  if (!formDef) return false;
+  const fk = formDef.key;
+
+  if (fk === 'FORM_1_2' && typeof getLiveForm12ActiveRows === 'function' && getLiveForm12ActiveRows(unitName).length > 0) return true;
+  if (fk === 'FORM_TAMBON' && typeof getLiveTambonActiveRows === 'function' && getLiveTambonActiveRows(unitName).length > 0) return true;
+  if (fk === 'FORM_WORKGROUP' && typeof getLiveWorkgroupActiveRows === 'function' && getLiveWorkgroupActiveRows(unitName).length > 0) return true;
+
+  const d = (STATE.summaryDraft && STATE.summaryDraft[unitName]) ? STATE.summaryDraft[unitName] : {};
+  if (d._isNA || d._zeroReport) return true;
+  return (formDef.columns || []).some(c => {
+    if (isNumericSummaryCol(c.type)) {
+      return (computeSummaryColumnValue(d, c) || 0) !== 0;
     }
-    return parseCleanSummaryNum(d[colDef.key]);
-  }
+    return String(d[c.key] != null ? d[c.key] : '').trim() !== '';
+  });
+}
 
-  function formatComputedCellHtml(val, colDef) {
-    const num = Number(val || 0) || 0;
-    if (colDef && Array.isArray(colDef.diffOf)) {
-      const sign = num > 0 ? '+' : '';
-      const colorCls = num > 0 ? 'text-emerald-700' : (num < 0 ? 'text-rose-700' : 'text-slate-500');
-      return '<span class="' + colorCls + '">' + sign + num.toLocaleString() + '</span>';
-    }
-    return '<span class="text-navy-900">' + num.toLocaleString() + '</span>';
-  }
+function countZeroReportBureaus() {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return 0;
+  return getTargetUnitsForFormJS(formDef.key).filter(u => Boolean((STATE.summaryDraft && STATE.summaryDraft[u] || {})._zeroReport)).length;
+}
 
-  /**
-   * รวมค่าตัวเลขทุกหน่วยงานเป้าหมายของแบบฟอร์มที่กำลังเปิดอยู่
-   */
-  function getSummaryColumnTotal(colKey) {
-    const formDef = getActiveSummaryFormDef();
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    const colDef = (formDef.columns || []).find(c => c.key === colKey);
-    return targetUnits.reduce((sum, uName) => {
-      const d = (STATE.summaryDraft && STATE.summaryDraft[uName]) ? STATE.summaryDraft[uName] : {};
-      if (d._isNA) return sum;
-      if (colDef && colDef.type === 'computed') {
-        return sum + computeSummaryColumnValue(d, colDef);
-      }
-      return sum + parseCleanSummaryNum(d[colKey]);
-    }, 0);
-  }
+function countNABureaus() {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return 0;
+  return getTargetUnitsForFormJS(formDef.key).filter(u => Boolean((STATE.summaryDraft && STATE.summaryDraft[u] || {})._isNA)).length;
+}
 
-  /**
-   * ดึงตัวเลขตัวชี้วัดหลัก (Primary Metric) ของแต่ละหน่วยงาน เพื่อใช้สร้าง KPI และกราฟ
-   */
-  function getSummaryPrimaryValueForBureau(unitName, formDef) {
-    if (formDef && formDef.key === 'FORM_1_2' && typeof getLiveForm12ActiveRows === 'function') {
-      return getLiveForm12ActiveRows(unitName).length;
-    }
-    if (formDef && formDef.key === 'FORM_TAMBON' && typeof getLiveTambonActiveRows === 'function') {
-      return getLiveTambonActiveRows(unitName).length;
-    }
-    if (formDef && formDef.key === 'FORM_WORKGROUP' && typeof getLiveWorkgroupActiveRows === 'function') {
-      return getLiveWorkgroupActiveRows(unitName).length;
-    }
+function isDetailOnlyFormDef(formDef) {
+  if (!formDef) return false;
+  if (formDef.key === 'FORM_1_2' || formDef.key === 'FORM_TAMBON' || formDef.key === 'FORM_WORKGROUP') return true;
+  if (typeof isProjectDetailFormDef === 'function' && isProjectDetailFormDef(formDef)) return true;
+  return false;
+}
 
-    const d = (typeof STATE !== 'undefined' && STATE.summaryDraft && STATE.summaryDraft[unitName])
-      ? STATE.summaryDraft[unitName]
-      : {};
-    if (d._isNA) return 0;
-
-    const metricKey = formDef.primaryMetricKey || 'total';
-    const metricCol = (formDef.columns || []).find(c => c.key === metricKey);
-    if (metricCol && metricCol.type === 'computed') {
-      return computeSummaryColumnValue(d, metricCol);
-    }
-    if (d[metricKey] !== undefined && d[metricKey] !== '') {
-      return parseCleanSummaryNum(d[metricKey]);
-    }
-    const firstNumCol = (formDef.columns || []).find(c => isNumericSummaryCol(c.type));
-    if (firstNumCol && firstNumCol.type === 'computed') {
-      return computeSummaryColumnValue(d, firstNumCol);
-    }
-    return firstNumCol ? parseCleanSummaryNum(d[firstNumCol.key]) : 0;
-  }
-
-  /**
-   * ตรวจว่าหน่วยงานนี้มีการรายงานข้อมูลแล้วหรือไม่ (นับรวม Zero Report และ N/A)
-   */
-  function hasBureauMeaningfulData(unitName, formDef) {
-    if (formDef && formDef.key === 'FORM_1_2' && typeof getLiveForm12ActiveRows === 'function') {
-      return getLiveForm12ActiveRows(unitName).length > 0;
-    }
-    if (formDef && formDef.key === 'FORM_TAMBON' && typeof getLiveTambonActiveRows === 'function') {
-      return getLiveTambonActiveRows(unitName).length > 0;
-    }
-    if (formDef && formDef.key === 'FORM_WORKGROUP' && typeof getLiveWorkgroupActiveRows === 'function') {
-      return getLiveWorkgroupActiveRows(unitName).length > 0;
-    }
-    const d = (typeof STATE !== 'undefined' && STATE.summaryDraft && STATE.summaryDraft[unitName])
-      ? STATE.summaryDraft[unitName]
-      : {};
-    if (Boolean(d._zeroReport) || Boolean(d._isNA)) return true;
-    return (formDef.columns || []).some(c => {
-      const val = (c.type === 'computed') ? computeSummaryColumnValue(d, c) : d[c.key];
-      if (isNumericSummaryCol(c.type)) return parseCleanSummaryNum(val) !== 0;
-      return String(val != null ? val : '').trim() !== '';
-    });
-  }
-
-  function countZeroReportBureaus() {
-    const formDef = getActiveSummaryFormDef();
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    return targetUnits.filter(u => Boolean((STATE.summaryDraft && STATE.summaryDraft[u]) ? STATE.summaryDraft[u]._zeroReport : false)).length;
-  }
-
-  function countNABureaus() {
-    const formDef = getActiveSummaryFormDef();
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    return targetUnits.filter(u => Boolean((STATE.summaryDraft && STATE.summaryDraft[u]) ? STATE.summaryDraft[u]._isNA : false)).length;
-  }
-
-  // ==========================================================================
-  // 2. ระบบหมวดหมู่ 4 กลุ่ม + ปักหมุด ⭐ + ค้นหาฟอร์มด่วน (Quick Jump) + รอบ 6/12 ด.
-  // ==========================================================================
-
-  function getFormsInSummaryGroup(groupKey) {
-    const allKeys = getOrderedSummaryFormKeys();
-    if (groupKey === 'PINNED') {
-      return allKeys.filter(k => isFormPinned(k));
-    }
-    return allKeys.filter(k => {
-      const def = getFormSchemaByKey(k);
-      return def && (def.group || 'OTHER') === groupKey;
-    });
-  }
-
-  function renderSummaryGroupTabs() {
-    const box = document.getElementById('summaryGroupTabs');
-    if (!box) return;
-
-    const pinnedCount = getFormsInSummaryGroup('PINNED').length;
-    const groups = [
-      { key: 'PINNED', label: `⭐ ปักหมุด (${pinnedCount})` },
-      { key: 'WEEKLY', label: `✅ งานประจำ (${getFormsInSummaryGroup('WEEKLY').length})` },
-      { key: 'PROJECT_SETUP', label: `🗂️ ตั้งต้น/อบรม (${getFormsInSummaryGroup('PROJECT_SETUP').length})` },
-      { key: 'PROJECT_REPORT', label: `📅 รอบ 6/12 เดือน (${getFormsInSummaryGroup('PROJECT_REPORT').length})` },
-      { key: 'OTHER', label: '📎 อื่นๆ / MOU' }
-    ];
-
-    const curGroup = STATE.summaryGroupKey || 'WEEKLY';
-
-    box.innerHTML = groups.map(g => {
-      const active = (g.key === curGroup);
-      const isPinTab = (g.key === 'PINNED');
-      const cls = active
-        ? (isPinTab ? 'bg-amber-400 text-navy-900 border-amber-500 shadow-xs' : 'bg-navy-900 text-white border-navy-900 shadow-xs')
-        : (isPinTab ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200');
-      return `<button type="button" onclick="switchSummaryGroup('${escapeJs(g.key)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${cls}">${escapeHtml(g.label)}</button>`;
-    }).join('');
-  }
-
-  function switchSummaryGroup(groupKey) {
-    const targetForms = getFormsInSummaryGroup(groupKey);
-    if (groupKey === 'PINNED' && targetForms.length === 0) {
-      STATE.summaryGroupKey = 'PINNED';
-      renderSummaryGroupTabs();
-      setElHtml(
-        'summaryFormTabs',
-        '<span class="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">ยังไม่ได้ปักหมุดแบบฟอร์ม คลิกปุ่ม <b>☆ ปักหมุดฟอร์มนี้</b> ด้านบนเพื่อเพิ่มแบบฟอร์มที่ใช้บ่อยได้เลย</span>'
-      );
-      return;
-    }
-
-    const doSwitchGroup = () => {
-      STATE.summaryGroupKey = groupKey;
-      if (targetForms.length > 0 && !targetForms.includes(STATE.summaryFormKey)) {
-        STATE.summaryFormKey = targetForms[0];
-        initSummaryDraft();
-      }
-      renderSummaryView();
-    };
-
-    if (targetForms.length > 0 && !targetForms.includes(STATE.summaryFormKey) && typeof guardUnsavedChanges === 'function') {
-      const curDef = getActiveSummaryFormDef();
-      guardUnsavedChanges(
-        doSwitchGroup,
-        `คุณมีการแก้ไขข้อมูลใน "${curDef.short}" ที่ยังไม่ได้กดบันทึก ต้องการบันทึกก่อนเปลี่ยนหมวดหรือไม่?`
-      );
+// ==========================================================================
+// 2. จัดการ Draft, Baseline และ Unsaved Guard ครบทุกชั้นข้อมูล (10 บช. + ราย บก. + โครงการฯ)
+// ==========================================================================
+function buildCleanUnitRecord(formDef, rawData) {
+  const src = (rawData && typeof rawData === 'object') ? rawData : {};
+  const out = {};
+  (formDef.columns || []).forEach(c => {
+    if (c.type === 'computed') {
+      out[c.key] = 0;
+    } else if (isNumericSummaryCol(c.type)) {
+      out[c.key] = parseSummaryInputNumber(src[c.key], c.type);
     } else {
-      doSwitchGroup();
+      out[c.key] = String(src[c.key] != null ? src[c.key] : '');
     }
-  }
+  });
+  if (src._zeroReport) out._zeroReport = true;
+  if (src._isNA) out._isNA = true;
+  applyComputedColumnsToObj(formDef, out);
+  return out;
+}
 
-  function togglePinCurrentSummaryForm() {
-    if (!STATE.summaryFormKey) return;
-    togglePinForm(STATE.summaryFormKey);
-  }
+function initSummaryDraft() {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
 
-  function updateSummaryPinButtonUI() {
-    const btn = document.getElementById('summaryPinCurrentBtn');
-    if (!btn) return;
-    const pinned = isFormPinned(STATE.summaryFormKey);
-    btn.textContent = pinned ? '★ ปักหมุดแล้ว (คลิกเพื่อถอด)' : '☆ ปักหมุดฟอร์มนี้';
-    btn.className = pinned
-      ? 'no-print px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 border border-amber-500 shadow-xs transition'
-      : 'no-print px-2.5 py-1 rounded-xl text-xs font-bold bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 shadow-xs transition';
-  }
+  const storageKey = getActiveSummaryStorageKey(formDef);
+  const savedMap = (STATE.bureauSummaries && STATE.bureauSummaries[storageKey]) ? STATE.bureauSummaries[storageKey] : {};
+  const targets = getTargetUnitsForFormJS(formDef.key);
 
-  /**
-   * ค้นหาแบบฟอร์มด่วน (Quick Jump) ในหน้า 5
-   */
-  function getQuickJumpMatches(queryStr) {
-    const q = normalizeThaiDigitsJS(String(queryStr || '').trim()).toLowerCase();
-    const keys = getOrderedSummaryFormKeys();
-    if (!q) return keys.slice(0, 12);
+  STATE.summaryDraft = {};
+  STATE.summaryBaseline = {};
 
-    return keys.filter(k => {
-      const def = getFormSchemaByKey(k);
-      const tObj = getTopicObjByKey(k);
-      const clue = (typeof FORM_REFERENCE_CLUES !== 'undefined' && FORM_REFERENCE_CLUES[k]) ? FORM_REFERENCE_CLUES[k] : {};
-      const hay = normalizeThaiDigitsJS([
-        k,
-        def ? def.docNo : '',
-        def ? def.short : '',
-        def ? def.title : '',
-        tObj ? tObj.label : '',
-        clue.hint || '',
-        Array.isArray(clue.keywords) ? clue.keywords.join(' ') : ''
-      ].join(' ')).toLowerCase();
-      return hay.includes(q);
-    });
-  }
-
-  function onSummaryQuickJumpInput(val) {
-    const dd = document.getElementById('summaryQuickJumpDropdown');
-    if (!dd) return;
-    const q = String(val || '').trim();
-    if (!q) {
-      dd.classList.add('hidden');
-      dd.innerHTML = '';
-      return;
-    }
-
-    const matches = getQuickJumpMatches(q);
-    if (!matches.length) {
-      dd.innerHTML = '<div class="p-3 text-center text-xs text-slate-400">ไม่พบแบบฟอร์มที่ตรงกับคำค้นหา</div>';
-      dd.classList.remove('hidden');
-      return;
-    }
-
-    const gLabel = { WEEKLY: 'งานประจำ', PROJECT_SETUP: 'ตั้งต้น/อบรม', PROJECT_REPORT: 'รอบ 6/12 ด.', OTHER: 'อื่นๆ' };
-    dd.innerHTML = matches.slice(0, 14).map(k => {
-      const def = getFormSchemaByKey(k);
-      if (!def) return '';
-      const star = isFormPinned(k) ? '<span class="text-amber-500 mr-1">★</span>' : '';
-      return `
-        <button type="button" onclick="selectSummaryFromQuickJump('${escapeJs(k)}')"
-          class="w-full text-left px-3 py-2 hover:bg-blue-50 transition flex items-start justify-between gap-2 text-xs">
-          <div class="min-w-0">
-            <div class="font-bold text-navy-900 truncate">${star}${escapeHtml(def.short)}</div>
-            <div class="text-[10px] text-slate-500 truncate">${escapeHtml(def.title)}</div>
-          </div>
-          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
-            ${escapeHtml(gLabel[def.group] || '')}
-          </span>
-        </button>
-      `;
-    }).join('');
-    dd.classList.remove('hidden');
-  }
-
-  function onSummaryQuickJumpKeyDown(evt) {
-    if (!evt) return;
-    const dd = document.getElementById('summaryQuickJumpDropdown');
-    if (evt.key === 'Escape') {
-      if (dd) dd.classList.add('hidden');
-      return;
-    }
-    if (evt.key === 'Enter') {
-      evt.preventDefault();
-      const q = getElVal('summaryQuickJumpInput', '').trim();
-      if (!q) return;
-      const matches = getQuickJumpMatches(q);
-      if (matches.length > 0) {
-        selectSummaryFromQuickJump(matches[0]);
-      }
-    }
-  }
-
-  function selectSummaryFromQuickJump(formKey) {
-    const dd = document.getElementById('summaryQuickJumpDropdown');
-    if (dd) dd.classList.add('hidden');
-    setElVal('summaryQuickJumpInput', '');
-
-    const def = getFormSchemaByKey(formKey);
-    if (!def) return;
-    STATE.summaryGroupKey = def.group || 'WEEKLY';
-    switchSummaryForm(formKey);
-  }
-
-  // ปิด Quick Jump Dropdown เมื่อคลิกพื้นที่อื่นบนหน้าจอ
-  document.addEventListener('click', (e) => {
-    const inp = document.getElementById('summaryQuickJumpInput');
-    const dd = document.getElementById('summaryQuickJumpDropdown');
-    if (!dd || dd.classList.contains('hidden')) return;
-    if (inp && (inp.contains(e.target) || dd.contains(e.target))) return;
-    dd.classList.add('hidden');
+  let latestPeriod = '';
+  targets.forEach(uName => {
+    const rec = savedMap[uName];
+    if (rec && rec.reportPeriod && !latestPeriod) latestPeriod = String(rec.reportPeriod).trim();
+    const clean = buildCleanUnitRecord(formDef, rec ? rec.data : {});
+    STATE.summaryDraft[uName] = Object.assign({}, clean);
+    STATE.summaryBaseline[uName] = Object.assign({}, clean);
   });
 
-  /**
-   * สลับรอบ 6 เดือน / รอบ 12 เดือน สำหรับเอกสารโครงการฯ (9 แบบฟอร์ม)
-   */
-  function switchSummarySemiAnnualPeriod(periodKey) {
-    const pk = (String(periodKey || '').toUpperCase() === '12M') ? '12M' : '6M';
-    if (STATE.summarySemiPeriod === pk) return;
+  // กำหนดข้อความรอบการรายงานเริ่มต้นในช่อง #summaryReportPeriod
+  const periodInp = document.getElementById('summaryReportPeriod');
+  if (periodInp) {
+    if (formDef.periodMode === 'SEMI_ANNUAL') {
+      periodInp.value = getPeriodLabelThaiJS(STATE.summarySemiPeriod);
+    } else if (latestPeriod) {
+      periodInp.value = latestPeriod;
+    } else if (STATE.rounds && STATE.selectedRoundId) {
+      const rObj = STATE.rounds.find(r => r.roundId === STATE.selectedRoundId);
+      if (rObj && rObj.roundName) periodInp.value = rObj.roundName;
+    }
+  }
+}
 
-    const doSwitchPeriod = () => {
-      STATE.summarySemiPeriod = pk;
-      setElVal('summaryReportPeriod', getPeriodLabelThaiJS(pk));
-      initSummaryDraft();
-      renderSummaryView();
-    };
+function isSummaryUnitChanged(unitName, formDefOpt) {
+  const formDef = formDefOpt || getActiveSummaryFormDef();
+  if (!formDef) return false;
+  const cur = (STATE.summaryDraft && STATE.summaryDraft[unitName]) ? STATE.summaryDraft[unitName] : {};
+  const base = (STATE.summaryBaseline && STATE.summaryBaseline[unitName]) ? STATE.summaryBaseline[unitName] : {};
 
-    if (typeof guardUnsavedChanges === 'function') {
-      guardUnsavedChanges(
-        doSwitchPeriod,
-        `คุณมีการแก้ไขข้อมูลในรอบ ${STATE.summarySemiPeriod === '12M' ? '12 เดือน' : '6 เดือน'} ที่ยังไม่ได้บันทึก ต้องการบันทึกก่อนสลับรอบหรือไม่?`
-      );
-    } else {
-      doSwitchPeriod();
+  if (Boolean(cur._zeroReport) !== Boolean(base._zeroReport)) return true;
+  if (Boolean(cur._isNA) !== Boolean(base._isNA)) return true;
+
+  return (formDef.columns || []).some(c => {
+    if (c.type === 'computed') return false;
+    if (isNumericSummaryCol(c.type)) {
+      return (Number(cur[c.key] || 0) || 0) !== (Number(base[c.key] || 0) || 0);
+    }
+    return String(cur[c.key] || '').trim() !== String(base[c.key] || '').trim();
+  });
+}
+
+function countChangedSummaryBureaus() {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef || isDetailOnlyFormDef(formDef)) return 0;
+  const targets = getTargetUnitsForFormJS(formDef.key);
+  return targets.filter(u => isSummaryUnitChanged(u, formDef)).length;
+}
+
+/**
+ * ตรวจสอบว่ามีการแก้ไขค้างอยู่ที่ยังไม่บันทึกในหน้า 5 หรือไม่
+ * ครอบคลุมทั้งตาราง 10 บช., ตารางราย บก. (JS_10), ฟอร์มเฉพาะทาง (1.2/1-1/1-2) และโครงการฯ
+ */
+function hasUnsavedSummaryChanges() {
+  const formDef = getActiveSummaryFormDef();
+  const fk = formDef ? formDef.key : '';
+
+  // 1) ตารางราย บก./ภ.จว. ใน Layout แบบที่ 1 (JS_10_Bureau_Drilldown)
+  if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.hasUnsavedDivisionChanges === 'function') {
+    if (window.CRSBureauDrilldown.hasUnsavedDivisionChanges(fk)) return true;
+  }
+
+  // 2) ฟอร์มเฉพาะทางเดิม (1.2, เอกสาร 1-1, เอกสาร 1-2)
+  if (fk === 'FORM_1_2' && typeof hasUnsavedForm12Changes === 'function' && hasUnsavedForm12Changes()) return true;
+  if (fk === 'FORM_TAMBON' && typeof hasUnsavedTambonChanges === 'function' && hasUnsavedTambonChanges()) return true;
+  if (fk === 'FORM_WORKGROUP' && typeof hasUnsavedWorkgroupChanges === 'function' && hasUnsavedWorkgroupChanges()) return true;
+
+  // 3) ฟอร์มโครงการฯ รายละเอียด (JS_Project_Forms)
+  if (typeof isProjectDetailFormDef === 'function' && formDef && isProjectDetailFormDef(formDef)) {
+    if (typeof hasUnsavedProjectDraftChanges === 'function' && hasUnsavedProjectDraftChanges(fk)) return true;
+  }
+
+  // 4) ตารางหลัก 10 บช.
+  return countChangedSummaryBureaus() > 0;
+}
+
+function discardUnsavedSummaryChanges() {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
+  const fk = formDef.key;
+
+  // ล้าง Draft ราย บก. ใน JS_10
+  if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.discardAllDirtyDivisions === 'function') {
+    window.CRSBureauDrilldown.discardAllDirtyDivisions(fk);
+  }
+
+  // ล้าง Draft ฟอร์มเฉพาะทางเดิมและโครงการฯ (ถ้ามี)
+  if (fk === 'FORM_1_2' && typeof discardUnsavedForm12Changes === 'function') discardUnsavedForm12Changes();
+  if (fk === 'FORM_TAMBON' && typeof discardUnsavedTambonChanges === 'function') discardUnsavedTambonChanges();
+  if (fk === 'FORM_WORKGROUP' && typeof discardUnsavedWorkgroupChanges === 'function') discardUnsavedWorkgroupChanges();
+  if (typeof discardUnsavedProjectDraftChanges === 'function') discardUnsavedProjectDraftChanges(fk);
+
+  // คืนค่าตารางหลักจาก Baseline
+  const targets = getTargetUnitsForFormJS(fk);
+  STATE.summaryDraft = {};
+  targets.forEach(u => {
+    STATE.summaryDraft[u] = Object.assign({}, (STATE.summaryBaseline && STATE.summaryBaseline[u]) ? STATE.summaryBaseline[u] : {});
+  });
+  updateSummaryChangedBadge();
+}
+
+/**
+ * ตัวป้องกันข้อมูลหายก่อนเปลี่ยนหน้า/เปลี่ยนแบบฟอร์ม/เปลี่ยนรอบ 6-12 เดือน
+ */
+function guardUnsavedChanges(proceedFn, customMessage) {
+  if (!hasUnsavedSummaryChanges()) {
+    if (typeof proceedFn === 'function') proceedFn();
+    return;
+  }
+
+  const formDef = getActiveSummaryFormDef();
+  const fk = formDef ? formDef.key : '';
+  let detailMsg = customMessage || 'คุณมีการแก้ไขข้อมูลที่ยังไม่ได้กดบันทึก ต้องการดำเนินการอย่างไร?';
+
+  if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.getDirtyDivisionBureaus === 'function') {
+    const dirtyBureaus = window.CRSBureauDrilldown.getDirtyDivisionBureaus(fk);
+    if (dirtyBureaus.length > 0 && !customMessage) {
+      detailMsg = `คุณแก้ไขข้อมูลราย บก./ภ.จว. ของ ${dirtyBureaus.join(', ')} ค้างไว้ (ยังไม่บันทึก) ต้องการบันทึกก่อนเปลี่ยนหน้าหรือไม่?`;
     }
   }
 
-  // ==========================================================================
-  // 3. ระบบตรวจจับข้อมูลที่ยังไม่บันทึก (Unsaved Guard), สลับแบบฟอร์ม และ Draft
-  // ==========================================================================
+  SUMMARY_ENGINE_STATE.pendingGuardAction = proceedFn;
+  setElText('unsavedConfirmMessage', detailMsg);
 
-  /**
-   * ทำเครื่องหมายว่าผู้ใช้ได้ลงมือแก้ไขข้อมูลในตารางสรุปหลักแล้ว
-   */
-  function markSummaryDraftDirty() {
-    STATE.summaryDraftDirty = true;
+  const modal = document.getElementById('unsavedConfirmModal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  } else if (typeof proceedFn === 'function') {
+    proceedFn();
+  }
+}
+
+function closeUnsavedConfirmModal() {
+  SUMMARY_ENGINE_STATE.pendingGuardAction = null;
+  const modal = document.getElementById('unsavedConfirmModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
+
+function confirmUnsavedAction(action) {
+  const proceed = SUMMARY_ENGINE_STATE.pendingGuardAction;
+  closeUnsavedConfirmModal();
+
+  if (action === 'DISCARD') {
+    discardUnsavedSummaryChanges();
+    if (typeof proceed === 'function') proceed();
+    return;
   }
 
-  function isBureauRowDirty(unitName, formDef) {
-    const storageKey = getActiveSummaryStorageKey(formDef);
-    // หากผู้ใช้ยังไม่เคยพิมพ์แก้ไขในตาราง หรือยังไม่ได้โหลดข้อมูลเดิมของฟอร์มนี้ ให้ถือว่าไม่มีการแก้ไขค้างอยู่
-    if (!STATE.summaryDraftDirty || STATE.summaryDraftLoadedKey !== storageKey) {
-      return false;
-    }
-
-    const savedForForm = (STATE.bureauSummaries && STATE.bureauSummaries[storageKey]) ? STATE.bureauSummaries[storageKey] : {};
-    const savedObj = savedForForm[unitName];
-    const savedData = (savedObj && savedObj.data) ? savedObj.data : {};
-    const draftRow = (STATE.summaryDraft && STATE.summaryDraft[unitName]) ? STATE.summaryDraft[unitName] : {};
-
-    if (Boolean(draftRow._zeroReport) !== Boolean(savedData._zeroReport)) return true;
-    if (Boolean(draftRow._isNA) !== Boolean(savedData._isNA)) return true;
-
-    const cols = formDef.columns || [];
-    for (let i = 0; i < cols.length; i++) {
-      const c = cols[i];
-      if (c.type === 'computed') continue;
-      if (isNumericSummaryCol(c.type)) {
-        const curVal = parseCleanSummaryNum(draftRow[c.key]);
-        const oldVal = parseCleanSummaryNum(savedData[c.key]);
-        if (savedObj && curVal !== oldVal) return true;
-        if (!savedObj && curVal !== 0) return true;
-      } else {
-        const curStr = String(draftRow[c.key] || '').trim();
-        const oldStr = String(savedData[c.key] || '').trim();
-        if (curStr !== oldStr) return true;
-      }
-    }
-    return false;
-  }
-
-  function hasUnsavedSummaryChanges() {
-    if (typeof STATE === 'undefined' || !Array.isArray(STATE.bureaus)) return false;
+  if (action === 'SAVE') {
     const formDef = getActiveSummaryFormDef();
+    const fk = formDef ? formDef.key : '';
 
-    if (formDef.key === 'FORM_1_2') {
-      if (typeof ensureForm12InlineState === 'function') ensureForm12InlineState();
-      return STATE.bureaus.some(b => Boolean(STATE.f12InlineDirty && STATE.f12InlineDirty[b]));
-    }
-    if (formDef.key === 'FORM_TAMBON') {
-      if (typeof ensureTambonInlineState === 'function') ensureTambonInlineState();
-      return STATE.bureaus.some(b => Boolean(STATE.tambonInlineDirty && STATE.tambonInlineDirty[b]));
-    }
-    if (formDef.key === 'FORM_WORKGROUP') {
-      if (typeof ensureWorkgroupInlineState === 'function') ensureWorkgroupInlineState();
-      return STATE.bureaus.some(b => Boolean(STATE.workgroupInlineDirty && STATE.workgroupInlineDirty[b]));
-    }
-    if (isProjectDetailFormDef(formDef)) {
-      if (typeof hasUnsavedProjectFormChanges === 'function') {
-        return hasUnsavedProjectFormChanges(formDef.key);
-      }
-      return false;
-    }
-
-    const storageKey = getActiveSummaryStorageKey(formDef);
-    if (!STATE.summaryDraftDirty || STATE.summaryDraftLoadedKey !== storageKey) {
-      return false;
-    }
-
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    return targetUnits.some(u => isBureauRowDirty(u, formDef));
-  }
-
-  function discardUnsavedSummaryChanges() {
-    const formDef = getActiveSummaryFormDef();
-    if (formDef.key === 'FORM_1_2') {
-      STATE.f12InlineDrafts = {};
-      STATE.f12InlineDirty = {};
-    } else if (formDef.key === 'FORM_TAMBON') {
-      STATE.tambonInlineDrafts = {};
-      STATE.tambonInlineDirty = {};
-    } else if (formDef.key === 'FORM_WORKGROUP') {
-      STATE.workgroupInlineDrafts = {};
-      STATE.workgroupInlineDirty = {};
-    } else if (isProjectDetailFormDef(formDef)) {
-      if (typeof discardUnsavedProjectFormChanges === 'function') {
-        discardUnsavedProjectFormChanges(formDef.key);
-      }
-    } else {
-      initSummaryDraft();
-    }
-  }
-
-  function updateSummaryChangedBadge() {
-    const formDef = getActiveSummaryFormDef();
-    const badge = document.getElementById('summaryChangedBadge');
-    if (!badge) return;
-    if (isLegacyInlineFormDef(formDef) || isProjectDetailFormDef(formDef)) {
-      badge.classList.add('hidden');
-      return;
-    }
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    const dirtyCount = targetUnits.filter(u => isBureauRowDirty(u, formDef)).length;
-    if (dirtyCount > 0) {
-      badge.textContent = `มีการแก้ไข ${dirtyCount} หน่วย (ยังไม่บันทึก)`;
-      badge.classList.remove('hidden');
-    } else {
-      badge.classList.add('hidden');
-    }
-  }
-
-  function switchSummaryForm(formKey) {
-    const validKeys = getOrderedSummaryFormKeys();
-    if (!validKeys.includes(formKey)) return;
-    if (STATE.summaryFormKey === formKey) {
-      renderSummaryView();
-      return;
-    }
-
-    const doSwitch = () => {
-      const nextDef = getFormSchemaByKey(formKey);
-      STATE.summaryFormKey = formKey;
-      if (STATE.summaryGroupKey !== 'PINNED' && nextDef && nextDef.group) {
-        STATE.summaryGroupKey = nextDef.group;
-      }
-      initSummaryDraft();
-      renderSummaryView();
-    };
-
-    if (typeof guardUnsavedChanges === 'function') {
-      const curDef = getActiveSummaryFormDef();
-      guardUnsavedChanges(
-        doSwitch,
-        `คุณมีการแก้ไขข้อมูลใน "${curDef.short}" ที่ยังไม่ได้กดบันทึก ต้องการบันทึกก่อนสลับแบบฟอร์มหรือไม่?`
-      );
-    } else {
-      doSwitch();
-    }
-  }
-
-  /**
-   * เตรียม Draft ข้อมูลระดับหน่วยจาก STATE.bureauSummaries ของแบบฟอร์มและรอบที่เปิดอยู่
-   * พร้อมรีเซ็ตสถานะ summaryDraftDirty = false เพื่อให้แสดงข้อมูลเดิมก่อนเสมอ
-   */
-  function initSummaryDraft() {
-    if (typeof STATE === 'undefined') return;
-    const formDef = getActiveSummaryFormDef();
-    const storageKey = getActiveSummaryStorageKey(formDef);
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    const savedForForm = (STATE.bureauSummaries && STATE.bureauSummaries[storageKey])
-      ? STATE.bureauSummaries[storageKey]
-      : {};
-    const draft = {};
-    let latestPeriod = '';
-
-    targetUnits.forEach(uName => {
-      const savedObj = savedForForm[uName];
-      if (savedObj && savedObj.reportPeriod && !latestPeriod) {
-        latestPeriod = savedObj.reportPeriod;
-      }
-      draft[uName] = {
-        _zeroReport: Boolean(savedObj && savedObj.data && savedObj.data._zeroReport),
-        _isNA: Boolean(savedObj && savedObj.data && savedObj.data._isNA)
-      };
-
-      (formDef.columns || []).forEach(c => {
-        if (c.type === 'computed') return;
-        const rawSaved = (savedObj && savedObj.data && savedObj.data[c.key] !== undefined)
-          ? savedObj.data[c.key]
-          : null;
-
-        if (isNumericSummaryCol(c.type)) {
-          if (rawSaved !== null && rawSaved !== '') {
-            draft[uName][c.key] = parseCleanSummaryNum(rawSaved);
-          } else if (c.type === 'manual_total' && Array.isArray(c.suggestSumOf) && savedObj && savedObj.data) {
-            draft[uName][c.key] = sumKeys(savedObj.data, c.suggestSumOf);
-          } else {
-            draft[uName][c.key] = 0;
-          }
-        } else {
-          draft[uName][c.key] = rawSaved !== null ? String(rawSaved) : '';
-        }
+    // กรณีมีการแก้ไขราย บก. ค้างอยู่ใน JS_10 -> สั่งบันทึกทุก บช. ที่ค้างให้ครบก่อนเปลี่ยนหน้า
+    if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.hasUnsavedDivisionChanges === 'function' && window.CRSBureauDrilldown.hasUnsavedDivisionChanges(fk)) {
+      window.CRSBureauDrilldown.saveAllDirtyDivisions(fk, (ok) => {
+        if (ok && typeof proceed === 'function') proceed();
       });
+      return;
+    }
+
+    // กรณีฟอร์มเฉพาะทางเดิมหรือโครงการฯ -> เรียกปุ่มบันทึกของฟอร์มนั้น (หรือบันทึกหลัก)
+    if (fk === 'FORM_1_2' && typeof saveForm12InlineBatch === 'function') {
+      saveForm12InlineBatch((ok) => { if (ok !== false && typeof proceed === 'function') proceed(); });
+      return;
+    }
+    if (fk === 'FORM_TAMBON' && typeof saveTambonInlineBatch === 'function') {
+      saveTambonInlineBatch((ok) => { if (ok !== false && typeof proceed === 'function') proceed(); });
+      return;
+    }
+    if (fk === 'FORM_WORKGROUP' && typeof saveWorkgroupInlineBatch === 'function') {
+      saveWorkgroupInlineBatch((ok) => { if (ok !== false && typeof proceed === 'function') proceed(); });
+      return;
+    }
+    if (typeof isProjectDetailFormDef === 'function' && formDef && isProjectDetailFormDef(formDef) && typeof saveCurrentProjectUnitDetail === 'function') {
+      saveCurrentProjectUnitDetail((ok) => { if (ok !== false && typeof proceed === 'function') proceed(); });
+      return;
+    }
+
+    // ตารางหลัก 10 บช.
+    saveSummaryBatch((ok) => {
+      if (ok && typeof proceed === 'function') proceed();
     });
-
-    STATE.summaryDraft = draft;
-    STATE.summaryDraftLoadedKey = storageKey;
-    STATE.summaryDraftDirty = false;
-
-    // อัปเดตช่องรอบรายงานให้สอดคล้องกับโหมดของแบบฟอร์ม (รอบ 6/12 เดือน หรือ วงรอบพฤหัสบดี)
-    const periodInput = document.getElementById('summaryReportPeriod');
-    if (periodInput) {
-      if (formDef.periodMode === 'SEMI_ANNUAL') {
-        periodInput.value = getPeriodLabelThaiJS(STATE.summarySemiPeriod);
-      } else if (formDef.periodMode === 'PROJECT_INIT') {
-        periodInput.value = latestPeriod || 'ประจำปีงบประมาณ พ.ศ. 2570';
-      } else if (!String(periodInput.value || '').trim() || periodInput.value.includes('รอบ 6 เดือน') || periodInput.value.includes('รอบ 12 เดือน')) {
-        const curR = (STATE.rounds || []).find(r => r.roundId === STATE.selectedRoundId);
-        periodInput.value = latestPeriod || (curR ? curR.roundName : '');
-      }
-    }
   }
+}
 
-  // ==========================================================================
-  // 4. การสลับเปิด/ปิดโซนการ์ด KPI และกราฟ (เชื่อมกับ JS_05_Summary_Dashboard.html)
-  // ==========================================================================
-  function toggleSummaryDashboard() {
-    STATE.showSummaryDashboard = !STATE.showSummaryDashboard;
-    renderSummaryDashboardSection();
+// เตือนก่อนปิดแท็บเบราว์เซอร์หากมีการแก้ไขค้างอยู่
+window.addEventListener('beforeunload', (e) => {
+  if (STATE && STATE.activeTab === 'SUMMARY' && hasUnsavedSummaryChanges()) {
+    e.preventDefault();
+    e.returnValue = '';
   }
+});
 
-  function renderSummaryDashboardSection() {
-    const dashSec = document.getElementById('summaryDashboardSection');
-    const toggleBtn = document.getElementById('toggleDashboardBtn');
-    if (dashSec) dashSec.classList.toggle('hidden', !STATE.showSummaryDashboard);
-    if (toggleBtn) {
-      toggleBtn.textContent = STATE.showSummaryDashboard
-        ? '📊 ซ่อนกราฟ/การ์ดสรุป'
-        : '📊 แสดงกราฟ/การ์ดสรุป';
+// ==========================================================================
+// 3. การสลับหมวดหมู่, แบบฟอร์ม, รอบ 6–12 เดือน และการกระโดดมาจากหน้าอื่น
+// ==========================================================================
+function switchSummaryGroup(groupKey) {
+  const doSwitch = () => {
+    STATE.summaryGroupKey = groupKey || 'WEEKLY';
+    const keysInGroup = getSummaryFormKeysForGroup(STATE.summaryGroupKey);
+    if (keysInGroup.length > 0 && !keysInGroup.includes(STATE.summaryFormKey)) {
+      STATE.summaryFormKey = keysInGroup[0];
     }
-    if (STATE.showSummaryDashboard) {
-      if (typeof renderSummaryKpiCards === 'function') renderSummaryKpiCards();
-      if (typeof renderSummaryCharts === 'function') renderSummaryCharts();
-    }
-  }
-
-  function scheduleSummaryDashboardUpdate() {
-    if (!STATE.showSummaryDashboard) return;
-    if (typeof renderSummaryKpiCards === 'function') renderSummaryKpiCards();
-    if (summaryChartDebounceTimer) clearTimeout(summaryChartDebounceTimer);
-    summaryChartDebounceTimer = setTimeout(() => {
-      if (typeof renderSummaryCharts === 'function') renderSummaryCharts();
-    }, 180);
-  }
-
-  // ==========================================================================
-  // 5. การวาดหน้าสรุป (แถบหมวดหมู่ 2 ชั้น + แถบสลับรอบ 6/12 เดือน + ตาราง 2 ชั้น)
-  // ==========================================================================
-  function renderSummaryView() {
-    if (!document.getElementById('view-SUMMARY')) return;
-
-    const formDef = getActiveSummaryFormDef();
-    const fk = formDef.key;
-    const storageKey = getActiveSummaryStorageKey(formDef);
-
-    // ตรวจสอบว่าข้อมูล Draft โหลดตรงกับแบบฟอร์ม/รอบปัจจุบันแล้วหรือยัง (หากยัง ให้โหลดข้อมูลเดิมทันที)
-    if (STATE.summaryDraftLoadedKey !== storageKey) {
-      initSummaryDraft();
-    }
-
-    const savedForForm = (STATE.bureauSummaries && STATE.bureauSummaries[storageKey]) ? STATE.bureauSummaries[storageKey] : {};
-    const targetUnits = getTargetUnitsForFormJS(fk);
-
-    const hasLinkCol = (formDef.columns || []).some(c => c.type === 'link');
-    const hasManualTotal = (formDef.columns || []).some(c => c.type === 'manual_total' && Array.isArray(c.suggestSumOf));
-    const isForm12 = (fk === 'FORM_1_2');
-    const isTambon = (fk === 'FORM_TAMBON');
-    const isWorkgroup = (fk === 'FORM_WORKGROUP');
-    const isProjectDetail = isProjectDetailFormDef(formDef);
-    const isInlineWorkspace = isForm12 || isTambon || isWorkgroup || isProjectDetail;
-
-    // 1) ปุ่มปักหมุดฟอร์มปัจจุบัน + แถบหมวดหมู่ 4 กลุ่ม + แถบเลือกแบบฟอร์มในหมวด
-    updateSummaryPinButtonUI();
-    renderSummaryGroupTabs();
-
-    const groupForms = getFormsInSummaryGroup(STATE.summaryGroupKey || formDef.group || 'WEEKLY');
-    if (groupForms.length === 0 && STATE.summaryGroupKey === 'PINNED') {
-      setElHtml(
-        'summaryFormTabs',
-        '<span class="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">ยังไม่ได้ปักหมุดแบบฟอร์ม คลิกปุ่ม <b>☆ ปักหมุดฟอร์มนี้</b> ด้านบนเพื่อเพิ่มได้เลย</span>'
-      );
-    } else {
-      const displayKeys = groupForms.includes(fk) ? groupForms : (groupForms.length ? groupForms : [fk]);
-      setElHtml('summaryFormTabs', displayKeys.map(key => {
-        const fItem = getFormSchemaByKey(key);
-        if (!fItem) return '';
-        const active = (key === fk);
-        const starHtml = isFormPinned(key) ? '<span class="text-amber-400 mr-1">★</span>' : '';
-        const cls = active
-          ? 'bg-navy-700 text-white border-navy-700 shadow-xs'
-          : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300';
-        return `<button type="button" onclick="switchSummaryForm('${escapeJs(key)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${cls}">${starHtml}${escapeHtml(fItem.short)}</button>`;
-      }).join(''));
-    }
-
-    // 2) แถบสลับรอบ 6 เดือน / รอบ 12 เดือน (แสดงเฉพาะเอกสารรอบ 6/12 เดือนทั้ง 9 ฟอร์ม)
-    const semiBar = document.getElementById('summarySemiAnnualBar');
-    if (semiBar) {
-      const showSemi = (formDef.periodMode === 'SEMI_ANNUAL');
-      semiBar.classList.toggle('hidden', !showSemi);
-      if (showSemi) {
-        const is6M = (STATE.summarySemiPeriod !== '12M');
-        const b6 = document.getElementById('semiPeriodBtn-6M');
-        const b12 = document.getElementById('semiPeriodBtn-12M');
-        if (b6) {
-          b6.textContent = (is6M ? '☑ ' : '☐ ') + 'รอบ 6 เดือน (1 ต.ค.69 – 31 มี.ค.70)';
-          b6.className = is6M
-            ? 'px-3 py-1.5 rounded-xl font-bold border transition bg-navy-700 text-white border-navy-700 shadow-xs'
-            : 'px-3 py-1.5 rounded-xl font-bold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
-        }
-        if (b12) {
-          b12.textContent = (!is6M ? '☑ ' : '☐ ') + 'รอบ 12 เดือน (1 ต.ค.69 – 30 ก.ย.70)';
-          b12.className = !is6M
-            ? 'px-3 py-1.5 rounded-xl font-bold border transition bg-indigo-700 text-white border-indigo-700 shadow-xs'
-            : 'px-3 py-1.5 rounded-xl font-bold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
-        }
-      }
-    }
-
-    // 3) ควบคุมการแสดง/ซ่อนตารางสรุปหลัก และปุ่มบันทึกด้านบน
-    const mainTableCard = document.getElementById('summaryMainTableCard');
-    if (mainTableCard) mainTableCard.classList.toggle('hidden', isInlineWorkspace);
-
-    const f12Bar = document.getElementById('summaryForm12ToolBar');
-    if (f12Bar) f12Bar.classList.add('hidden');
-
-    const linkBar = document.getElementById('summaryLinkToolBar');
-    if (linkBar) linkBar.classList.toggle('hidden', isInlineWorkspace || !hasLinkCol);
-
-    const autoSumBtn = document.getElementById('summaryAutoSumAllBtn');
-    if (autoSumBtn) autoSumBtn.classList.toggle('hidden', isInlineWorkspace || !hasManualTotal);
-
-    const saveBtn = document.getElementById('summarySaveBtn');
-    if (saveBtn) {
-      if (isForm12) {
-        if (typeof ensureForm12InlineState === 'function') ensureForm12InlineState();
-        const curB = STATE.f12InlineBureau || STATE.bureaus[0];
-        saveBtn.textContent = (curB === 'ALL') ? '💾 บันทึกบัญชีรายชื่อ (ทั้งหมด)' : `💾 บันทึกบัญชีรายชื่อ (${curB})`;
-      } else if (isTambon) {
-        if (typeof ensureTambonInlineState === 'function') ensureTambonInlineState();
-        const curTB = STATE.tambonInlineBureau || STATE.bureaus[0];
-        saveBtn.textContent = (curTB === 'ALL') ? '💾 บันทึกเอกสาร 1-1 (ทั้งหมด)' : `💾 บันทึกเอกสาร 1-1 (${curTB})`;
-      } else if (isWorkgroup) {
-        if (typeof ensureWorkgroupInlineState === 'function') ensureWorkgroupInlineState();
-        const curWG = STATE.workgroupInlineBureau || STATE.bureaus[0];
-        saveBtn.textContent = (curWG === 'ALL') ? '💾 บันทึกเอกสาร 1-2 (ทั้งหมด)' : `💾 บันทึกเอกสาร 1-2 (${curWG})`;
-      } else if (isProjectDetail) {
-        const curUnit = (STATE.projectActiveUnit && STATE.projectActiveUnit[fk]) || targetUnits[0] || 'บช.น.';
-        saveBtn.textContent = `💾 บันทึก${formDef.docNo || formDef.short} (${curUnit})`;
-      } else {
-        saveBtn.textContent = `💾 บันทึกทับยอด (${targetUnits.length} หน่วย)`;
-      }
-    }
-
-    // 4) หากเป็นฟอร์มกรอกรายละเอียด (ชุดเดิม หรือ โครงการใหม่ 15 ฟอร์ม) ส่งต่อให้โมดูลเฉพาะทางวาด
-    if (isForm12) {
-      if (typeof ensureForm12InlineState === 'function') ensureForm12InlineState();
-      if (STATE.f12InlineBureau !== 'ALL' && typeof ensureForm12InlineDraftForBureau === 'function') {
-        ensureForm12InlineDraftForBureau(STATE.f12InlineBureau);
-      }
-      renderSummaryDashboardSection();
-      if (typeof renderSummaryExtraPanel === 'function') renderSummaryExtraPanel(formDef);
-      return;
-    }
-
-    if (isTambon) {
-      if (typeof ensureTambonInlineState === 'function') ensureTambonInlineState();
-      if (STATE.tambonInlineBureau !== 'ALL' && typeof ensureTambonInlineDraftForBureau === 'function') {
-        ensureTambonInlineDraftForBureau(STATE.tambonInlineBureau);
-      }
-      renderSummaryDashboardSection();
-      if (typeof renderSummaryExtraPanel === 'function') renderSummaryExtraPanel(formDef);
-      return;
-    }
-
-    if (isWorkgroup) {
-      if (typeof ensureWorkgroupInlineState === 'function') ensureWorkgroupInlineState();
-      if (STATE.workgroupInlineBureau !== 'ALL' && typeof ensureWorkgroupInlineDraftForBureau === 'function') {
-        ensureWorkgroupInlineDraftForBureau(STATE.workgroupInlineBureau);
-      }
-      renderSummaryDashboardSection();
-      if (typeof renderSummaryExtraPanel === 'function') renderSummaryExtraPanel(formDef);
-      return;
-    }
-
-    if (isProjectDetail) {
-      renderSummaryDashboardSection();
-      if (typeof renderSummaryExtraPanel === 'function') renderSummaryExtraPanel(formDef);
-      return;
-    }
-
-    // 5) ตารางสรุปหลัก (BUREAU_SUMMARY: งานประจำ 6 ฟอร์ม + ใบสมัคร 4-1, 9-1 + OTHER)
-    setElText('summaryTableTitle', formDef.title);
-    renderSummaryTwoTierHeader(formDef);
-
-    const editableCols = (formDef.columns || []).filter(c => c.type !== 'computed');
-    const isDraftDirty = Boolean(STATE.summaryDraftDirty);
-
-    setElHtml('summaryTableBody', targetUnits.map((bName, bIdx) => {
-      const d = STATE.summaryDraft[bName] || {};
-      const savedObj = savedForForm[bName];
-      const savedData = (savedObj && savedObj.data) ? savedObj.data : {};
-      const isZeroReport = Boolean(d._zeroReport);
-      const isNA = Boolean(d._isNA);
-      const divOptions = (STATE.bureauDivisions && STATE.bureauDivisions[bName]) ? STATE.bureauDivisions[bName] : [];
-
-      const cells = (formDef.columns || []).map(c => {
-        if (c.type === 'computed') {
-          const val = computeSummaryColumnValue(d, c);
-          const bgCls = Array.isArray(c.diffOf) ? 'bg-emerald-50/50' : 'bg-sky-50/75';
-          return `<td class="px-2.5 py-2 text-right font-extrabold align-middle ${bgCls}" id="sum-comp-${bIdx}-${c.key}">${formatComputedCellHtml(val, c)}</td>`;
-        }
-
-        const eColIdx = editableCols.findIndex(ec => ec.key === c.key);
-
-        if (isNumericSummaryCol(c.type)) {
-          const curVal = parseCleanSummaryNum(d[c.key]);
-          const oldVal = parseCleanSummaryNum(savedData[c.key]);
-          const diff = curVal - oldVal;
-          const isDiff = isDraftDirty && ((savedObj && diff !== 0) || (!savedObj && curVal !== 0));
-
-          const inputCls = (c.type === 'manual_total') ? 'summary-input-total' : 'summary-input';
-          const diffSign = diff > 0 ? '+' + formatSummaryNum(diff, c.type) : formatSummaryNum(diff, c.type);
-          const diffColor = diff > 0 ? 'text-emerald-600' : 'text-rose-600';
-          const diffHtml = isDiff
-            ? `<div class="text-[10px] text-right mt-0.5 font-bold ${diffColor}">เดิม ${formatSummaryNum(oldVal, c.type)} (${diffSign})</div>`
-            : '';
-
-          let suggestBtnHtml = '';
-          if (c.type === 'manual_total' && Array.isArray(c.suggestSumOf) && c.suggestSumOf.length > 0) {
-            const subSum = sumKeys(d, c.suggestSumOf);
-            if (subSum > 0 && subSum !== curVal) {
-              suggestBtnHtml =
-                `<button type="button" onclick="applySuggestedTotalForBureau(${bIdx}, '${escapeJs(bName)}', '${c.key}', ${subSum})" ` +
-                `class="suggest-sum-btn" title="เติมผลรวมจากช่องย่อย (${subSum.toLocaleString()})">∑ รวมย่อย ${subSum.toLocaleString()}</button>`;
-            }
-          }
-
-          return `
-            <td class="px-1.5 py-1.5 align-top ${c.type === 'manual_total' ? 'bg-blue-50/35' : ''}">
-              <input type="number" step="${c.type === 'decimal' ? '0.01' : 'any'}" value="${curVal}"
-                data-bidx="${bIdx}" data-cidx="${eColIdx}" data-bname="${escapeHtml(bName)}" data-ckey="${c.key}"
-                oninput="onSummaryCellInput(${bIdx}, '${escapeJs(bName)}', '${c.key}', this.value, '${c.type}')"
-                onkeydown="onSummaryCellKeyDown(event, ${bIdx}, ${eColIdx})"
-                onpaste="onSummaryCellPaste(event, ${bIdx}, ${eColIdx})"
-                class="${inputCls}${isDiff ? ' changed' : ''}" />
-              ${diffHtml}
-              ${suggestBtnHtml}
-            </td>`;
-        }
-
-        if (c.type === 'division') {
-          const curVal = String(d[c.key] || '');
-          const oldVal = String(savedData[c.key] || '');
-          const isDiff = isDraftDirty && (curVal.trim() !== oldVal.trim());
-          const listId = 'dl-topdiv-' + bIdx;
-          const optsHtml = divOptions.map(dv => `<option value="${escapeHtml(dv)}"></option>`).join('');
-
-          return `
-            <td class="px-1.5 py-1.5 align-top bg-amber-50/30">
-              <input type="text" list="${listId}" value="${escapeHtml(curVal)}"
-                data-bidx="${bIdx}" data-cidx="${eColIdx}"
-                placeholder="${escapeHtml(c.placeholder || 'เลือกหรือพิมพ์ บก./ภ.จว.')}"
-                oninput="onSummaryCellInput(${bIdx}, '${escapeJs(bName)}', '${c.key}', this.value, 'division')"
-                onkeydown="onSummaryCellKeyDown(event, ${bIdx}, ${eColIdx})"
-                onpaste="onSummaryCellPaste(event, ${bIdx}, ${eColIdx})"
-                class="summary-division-input${isDiff ? ' changed' : ''}" />
-              <datalist id="${listId}">${optsHtml}</datalist>
-            </td>`;
-        }
-
-        if (c.type === 'link') {
-          const curVal = String(d[c.key] || '').trim();
-          const oldVal = String(savedData[c.key] || '').trim();
-          const isDiff = isDraftDirty && (curVal !== oldVal);
-
-          const lineFiles = getMatchingLineFilesForBureau(bName, fk);
-          const hasValidUrl = /^https?:\/\//i.test(curVal);
-          const openLinkBtn = hasValidUrl
-            ? `<a href="${escapeHtml(curVal)}" target="_blank" rel="noopener noreferrer" title="เปิดไฟล์เอกสาร" class="px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 no-print">🔗 เปิด</a>`
-            : '';
-          const lineBtnHtml = lineFiles.length > 0
-            ? `<div class="flex flex-wrap items-center gap-1 no-print"><button type="button" onclick="pullLineLinkForBureau('${escapeJs(bName)}','${c.key}')" class="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-navy-800 border border-blue-200 text-[10px] font-bold transition">⚡ ดึงไฟล์ LINE (${lineFiles.length})</button></div>`
-            : '<div class="text-[10px] text-slate-400">ยังไม่มีไฟล์ใน LINE (วางลิงก์เองได้)</div>';
-
-          return `
-            <td class="px-1.5 py-1.5 align-top space-y-1">
-              <div class="flex items-center gap-1">
-                <input type="url" value="${escapeHtml(curVal)}" placeholder="วางลิงก์ไฟล์ Drive / URL..."
-                  data-bidx="${bIdx}" data-cidx="${eColIdx}"
-                  oninput="onSummaryCellInput(${bIdx}, '${escapeJs(bName)}', '${c.key}', this.value, 'link')"
-                  onkeydown="onSummaryCellKeyDown(event, ${bIdx}, ${eColIdx})"
-                  onpaste="onSummaryCellPaste(event, ${bIdx}, ${eColIdx})"
-                  class="summary-text-input${isDiff ? ' changed' : ''}" />
-                ${openLinkBtn}
-              </div>
-              ${lineBtnHtml}
-            </td>`;
-        }
-
-        const curStr = String(d[c.key] || '');
-        const oldStr = String(savedData[c.key] || '');
-        const isDiff = isDraftDirty && (curStr.trim() !== oldStr.trim());
-
-        return `
-          <td class="px-1.5 py-1.5 align-top">
-            <input type="text" value="${escapeHtml(curStr)}" placeholder="${escapeHtml(c.placeholder || 'ระบุข้อความ...')}"
-              data-bidx="${bIdx}" data-cidx="${eColIdx}"
-              oninput="onSummaryCellInput(${bIdx}, '${escapeJs(bName)}', '${c.key}', this.value, 'text')"
-              onkeydown="onSummaryCellKeyDown(event, ${bIdx}, ${eColIdx})"
-              onpaste="onSummaryCellPaste(event, ${bIdx}, ${eColIdx})"
-              class="summary-text-input${isDiff ? ' changed' : ''}" />
-          </td>`;
-      }).join('');
-
-      const updatedDateStr = savedObj ? String(savedObj.updatedAt || '-').split(' ')[0] : '';
-      const zeroBtnHtml = isZeroReport
-        ? `<button type="button" onclick="toggleZeroReportForBureau('${escapeJs(bName)}')"
-            class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 transition whitespace-nowrap no-print">
-            ✓ ไม่มีเหตุ (0)
-          </button><span class="hidden print:inline text-[10px] font-bold text-emerald-800">ไม่มีเหตุ (0)</span>`
-        : `<button type="button" onclick="toggleZeroReportForBureau('${escapeJs(bName)}')"
-            class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 border border-slate-200 hover:border-emerald-300 transition whitespace-nowrap no-print">
-            ○ ไม่มีเหตุ (0)
-          </button>`;
-
-      const statusSubHtml = savedObj
-        ? `<div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(updatedDateStr)}</div>`
-        : (isZeroReport || isNA ? '<div class="text-[10px] text-amber-600 font-bold mt-0.5">รอคลิกบันทึก</div>' : '<div class="text-[10px] text-slate-400 mt-0.5">ยังไม่บันทึก</div>');
-
-      const rowBgCls = isZeroReport ? 'bg-emerald-50/40 hover:bg-emerald-50/70' : 'hover:bg-slate-50/80';
-
-      return `
-        <tr class="${rowBgCls} transition">
-          <td class="sticky-col-1 px-2.5 py-2 text-center font-semibold text-slate-500">${bIdx + 1}</td>
-          <td class="sticky-col-2 px-3 py-2 font-bold text-navy-900">
-            <div>${escapeHtml(bName)}</div>
-            ${isZeroReport ? '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-800">รายงาน 0</span>' : ''}
-          </td>
-          ${cells}
-          <td class="px-2 py-1.5 text-center align-middle whitespace-nowrap">
-            ${zeroBtnHtml}
-            ${statusSubHtml}
-          </td>
-        </tr>`;
-    }).join(''));
-
-    updateSummaryChangedBadge();
-    renderSummaryTotalsFooter(formDef);
-    renderSummaryDashboardSection();
-    if (typeof renderSummaryExtraPanel === 'function') renderSummaryExtraPanel(formDef);
-  }
-
-  function toggleZeroReportForBureau(bureauName) {
-    const formDef = getActiveSummaryFormDef();
-    if (!STATE.summaryDraft[bureauName]) STATE.summaryDraft[bureauName] = {};
-    const row = STATE.summaryDraft[bureauName];
-    const nextState = !Boolean(row._zeroReport);
-    row._zeroReport = nextState;
-
-    if (nextState) {
-      (formDef.columns || []).forEach(c => {
-        if (c.type !== 'computed' && isNumericSummaryCol(c.type)) row[c.key] = 0;
-      });
-      showToast(`ทำเครื่องหมาย "${bureauName}" เป็น ไม่มีเหตุ / รายงานเป็น 0 แล้ว (กดบันทึกทับเพื่อยืนยัน)`, 'info');
-    } else {
-      showToast(`ยกเลิกสถานะไม่มีเหตุ (0) ของ "${bureauName}" แล้ว`, 'info');
-    }
-
-    markSummaryDraftDirty();
+    initSummaryDraft();
     renderSummaryView();
+  };
+  guardUnsavedChanges(doSwitch);
+}
+
+function switchSummaryForm(formKey) {
+  if (!formKey) return;
+  const doSwitch = () => {
+    const schema = getFormSchemaByKey(formKey);
+    STATE.summaryFormKey = formKey;
+    if (schema && schema.group && STATE.summaryGroupKey !== 'PINNED') {
+      STATE.summaryGroupKey = schema.group;
+    }
+    initSummaryDraft();
+    renderSummaryView();
+  };
+  if (STATE.summaryFormKey === formKey) {
+    renderSummaryView();
+    return;
   }
+  guardUnsavedChanges(doSwitch);
+}
 
-  function renderSummaryTwoTierHeader(formDef) {
-    const thead = document.getElementById('summaryTableHead');
-    if (!thead) return;
+function switchSummarySemiAnnualPeriod(periodKey) {
+  const nextPk = (periodKey === '12M') ? '12M' : '6M';
+  if (STATE.summarySemiPeriod === nextPk) return;
+  guardUnsavedChanges(() => {
+    STATE.summarySemiPeriod = nextPk;
+    initSummaryDraft();
+    renderSummaryView();
+  });
+}
 
-    const cols = formDef.columns || [];
-    const hasGroups = cols.some(c => c.group && String(c.group).trim() !== '');
+/**
+ * กระโดดจากหน้าอื่น (HOME, TRACKER, PROJECTS, FILES, EXECUTIVE) มาเปิดฟอร์มและหน่วยที่ต้องการในหน้า 5 ทันที
+ */
+function jumpToSummaryForm(formKey, unitNameOpt, periodKeyOpt) {
+  const doJump = () => {
+    if (typeof toggleExecutivePresentationMode === 'function') {
+      toggleExecutivePresentationMode(false);
+    }
+    const schema = getFormSchemaByKey(formKey) || getFormSchemaByKey('FORM_1_1');
+    if (!schema) return;
 
-    const getColWidthClass = (c) => {
-      if (c.type === 'link') return 'min-w-[235px]';
-      if (c.type === 'division') return 'min-w-[185px]';
-      if (c.type === 'text') return 'min-w-[170px]';
-      if (c.type === 'manual_total' || c.type === 'computed') return 'min-w-[92px]';
-      return 'min-w-[78px]';
-    };
-
-    const getHeaderHighlightClass = (c) => {
-      if (c.type === 'manual_total') return 'th-manual-total';
-      if (c.type === 'computed') return 'bg-sky-800 text-sky-100';
-      if (c.type === 'division') return 'th-division-highlight';
-      return '';
-    };
-
-    if (!hasGroups) {
-      const colHeaders = cols.map(c => {
-        const extraCls = getHeaderHighlightClass(c);
-        const autoTag = c.type === 'computed' ? '<div class="text-[10px] font-normal opacity-80">(อัตโนมัติ)</div>' : '';
-        return `<th class="px-2.5 py-3 text-center ${getColWidthClass(c)} ${extraCls}">${escapeHtml(c.label)}${autoTag}</th>`;
-      }).join('');
-
-      thead.innerHTML =
-        `<tr class="header-tier-1">
-          <th class="sticky-col-1 px-2.5 py-3 text-center">ลำดับ</th>
-          <th class="sticky-col-2 px-3 py-3 text-left">บช./ภ./หน่วย</th>
-          ${colHeaders}
-          <th class="px-2.5 py-3 text-center min-w-[115px]">สถานะ / อัปเดต</th>
-        </tr>`;
-      return;
+    STATE.summaryFormKey = schema.key;
+    STATE.summaryGroupKey = schema.group || 'WEEKLY';
+    if (schema.periodMode === 'SEMI_ANNUAL' && (periodKeyOpt === '6M' || periodKeyOpt === '12M')) {
+      STATE.summarySemiPeriod = periodKeyOpt;
     }
 
-    let tier1 =
+    // ซิงก์แท็บหน่วยแบบที่ 1 ล่วงหน้าตาม unitNameOpt (ถ้าส่งชื่อ บช. มาจะเจาะเข้า บช. นั้นทันที)
+    const cleanUnit = (unitNameOpt && unitNameOpt !== 'ALL') ? String(unitNameOpt).trim() : '';
+    if (window.CRSBureauDrilldown && window.CRSBureauDrilldown.isEditableDivForm(schema.key)) {
+      window.CRSBureauDrilldown.setFocusBureau(cleanUnit, schema.key, true);
+    }
+
+    STATE.activeTab = 'SUMMARY';
+    initSummaryDraft();
+    if (typeof refreshAllViews === 'function') refreshAllViews();
+    else renderSummaryView();
+
+    // กรณีเป็นฟอร์มเฉพาะทางหรือโครงการฯ ให้สลับไปหน่วยที่ระบุด้วย
+    if (cleanUnit) {
+      setTimeout(() => {
+        if (schema.key === 'FORM_1_2' && typeof switchForm12InlineBureau === 'function') {
+          switchForm12InlineBureau(cleanUnit);
+        } else if (schema.key === 'FORM_TAMBON' && typeof switchTambonInlineBureau === 'function') {
+          switchTambonInlineBureau(cleanUnit);
+        } else if (schema.key === 'FORM_WORKGROUP' && typeof switchWorkgroupInlineBureau === 'function') {
+          switchWorkgroupInlineBureau(cleanUnit);
+        } else if (typeof isProjectDetailFormDef === 'function' && isProjectDetailFormDef(schema) && typeof selectProjectUnit === 'function') {
+          selectProjectUnit(schema.key, cleanUnit);
+        }
+      }, 40);
+    }
+
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+  };
+
+  if (STATE.activeTab === 'SUMMARY') {
+    guardUnsavedChanges(doJump);
+  } else {
+    doJump();
+  }
+}
+
+function getSummaryFormKeysForGroup(groupKey) {
+  const allKeys = (typeof ORDERED_ALL_FORM_KEYS !== 'undefined' && Array.isArray(ORDERED_ALL_FORM_KEYS))
+    ? ORDERED_ALL_FORM_KEYS
+    : Object.keys(STATE.formSchemas || {});
+
+  if (groupKey === 'PINNED') {
+    return allKeys.filter(fk => typeof isFormPinned === 'function' && isFormPinned(fk));
+  }
+  if (groupKey === 'ALL') return allKeys.slice();
+  return allKeys.filter(fk => {
+    const sc = getFormSchemaByKey(fk);
+    return sc && sc.group === groupKey;
+  });
+}
+
+// ==========================================================================
+// 4. วาดหน้า 5 ทั้งหมด (แถบหมวด, แถบฟอร์ม, การ์ด+กราฟ, ตารางหลัก 2 ชั้น, แผงเสริม)
+// ==========================================================================
+function renderSummaryView() {
+  if (!document.getElementById('view-SUMMARY')) return;
+
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
+
+  // เตรียม Draft หากยังไม่เคยสร้างหรือเพิ่งสลับแบบฟอร์ม
+  if (!STATE.summaryDraft || Object.keys(STATE.summaryDraft).length === 0) {
+    initSummaryDraft();
+  }
+
+  bindSummaryMoreMenuOutsideClick();
+  renderSummaryGroupTabs(formDef);
+  renderSummaryFormTabs(formDef);
+  updateSummaryPinButtonUI(formDef);
+  renderSummaryContextualBars(formDef);
+
+  // วาดตารางหลัก (10 บช. หรือกลุ่มหน่วยเป้าหมาย)
+  renderSummaryTable(formDef);
+
+  // สั่งโมดูลแบบที่ 1 (JS_10) วาดแถบเลือกหน่วย + สลับตารางราย บก. หากกำลังเจาะ บช. อยู่
+  if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.refresh === 'function') {
+    window.CRSBureauDrilldown.refresh();
+  }
+
+  // วาดแดชบอร์ด KPI + กราฟ + แผงเสริมเฉพาะฟอร์ม
+  renderSummaryDashboardSection();
+  if (typeof renderSummaryExtraPanel === 'function') {
+    renderSummaryExtraPanel(formDef);
+  }
+
+  updateSummaryChangedBadge();
+}
+
+function renderSummaryGroupTabs(activeFormDef) {
+  const wrap = document.getElementById('summaryGroupTabs');
+  if (!wrap) return;
+
+  const curGrp = STATE.summaryGroupKey || (activeFormDef ? activeFormDef.group : 'WEEKLY') || 'WEEKLY';
+  const pinnedCnt = getSummaryFormKeysForGroup('PINNED').length;
+
+  const groups = [
+    { key: 'WEEKLY',         label: '✅ งานประจำ (7)' },
+    { key: 'PROJECT_SETUP',  label: '🗂️ โครงการฯ ตั้งต้น/อบรม (10)' },
+    { key: 'PROJECT_REPORT', label: '📅 โครงการฯ รอบ 6/12 ด. (9)' },
+    { key: 'OTHER',          label: '📎 อื่นๆ / MOU' },
+    { key: 'PINNED',         label: `⭐ ปักหมุด (${pinnedCnt})` }
+  ];
+
+  wrap.innerHTML = groups.map(g => {
+    const act = (curGrp === g.key);
+    const cls = act
+      ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-navy-900 text-amber-300 shadow-xs transition'
+      : 'px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-navy-50 text-slate-700 hover:text-navy-900 transition';
+    return `<button type="button" onclick="switchSummaryGroup('${escapeJs(g.key)}')" class="${cls}">${escapeHtml(g.label)}</button>`;
+  }).join('');
+}
+
+function renderSummaryFormTabs(activeFormDef) {
+  const wrap = document.getElementById('summaryFormTabs');
+  if (!wrap) return;
+
+  const curGrp = STATE.summaryGroupKey || (activeFormDef ? activeFormDef.group : 'WEEKLY') || 'WEEKLY';
+  const keys = getSummaryFormKeysForGroup(curGrp);
+
+  if (!keys.length) {
+    wrap.innerHTML = '<span class="text-xs text-slate-400 py-1">ยังไม่มีแบบฟอร์มที่ปักหมุดไว้ (กดปุ่ม ☆ ปักหมุดฟอร์มนี้ ด้านบนเพื่อเพิ่มทางลัด)</span>';
+    return;
+  }
+
+  wrap.innerHTML = keys.map(fk => {
+    const sc = getFormSchemaByKey(fk);
+    if (!sc) return '';
+    const act = (activeFormDef && activeFormDef.key === fk);
+    const pinMark = (typeof isFormPinned === 'function' && isFormPinned(fk)) ? '★ ' : '';
+    const cls = act
+      ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-navy-700 text-white border border-navy-700 shadow-xs transition'
+      : 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-blue-50 text-slate-700 border border-slate-300 transition';
+    return `<button type="button" onclick="switchSummaryForm('${escapeJs(fk)}')" title="${escapeHtml(sc.title || sc.short)}" class="${cls}">${pinMark}${escapeHtml(sc.short)}</button>`;
+  }).join('');
+}
+
+function updateSummaryPinButtonUI(formDef) {
+  const btn = document.getElementById('summaryPinCurrentBtn');
+  if (!btn || !formDef) return;
+  const pinned = (typeof isFormPinned === 'function') && isFormPinned(formDef.key);
+  btn.textContent = pinned ? '★ ปักหมุดแล้ว' : '☆ ปักหมุดฟอร์มนี้';
+  btn.className = pinned
+    ? 'no-print px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-400 text-navy-900 border border-amber-500 shadow-xs transition'
+    : 'no-print px-2.5 py-1 rounded-xl text-xs font-bold bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 shadow-xs transition';
+}
+
+function togglePinCurrentSummaryForm() {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef || typeof togglePinForm !== 'function') return;
+  togglePinForm(formDef.key);
+  updateSummaryPinButtonUI(formDef);
+  renderSummaryGroupTabs(formDef);
+  renderSummaryFormTabs(formDef);
+}
+
+function renderSummaryContextualBars(formDef) {
+  const semiBar = document.getElementById('summarySemiAnnualBar');
+  if (semiBar) {
+    const isSemi = (formDef.periodMode === 'SEMI_ANNUAL');
+    semiBar.classList.toggle('hidden', !isSemi);
+    if (isSemi) {
+      const is12 = (STATE.summarySemiPeriod === '12M');
+      const b6 = document.getElementById('semiPeriodBtn-6M');
+      const b12 = document.getElementById('semiPeriodBtn-12M');
+      if (b6) {
+        b6.textContent = (!is12 ? '☑ ' : '☐ ') + 'รอบ 6 เดือน (1 ต.ค.69 – 31 มี.ค.70)';
+        b6.className = !is12
+          ? 'px-3 py-1.5 rounded-xl font-bold border transition bg-navy-700 text-white border-navy-700'
+          : 'px-3 py-1.5 rounded-xl font-bold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
+      }
+      if (b12) {
+        b12.textContent = (is12 ? '☑ ' : '☐ ') + 'รอบ 12 เดือน (1 ต.ค.69 – 30 ก.ย.70)';
+        b12.className = is12
+          ? 'px-3 py-1.5 rounded-xl font-bold border transition bg-navy-700 text-white border-navy-700'
+          : 'px-3 py-1.5 rounded-xl font-bold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
+      }
+    }
+  }
+
+  const f12Bar = document.getElementById('summaryForm12ToolBar');
+  if (f12Bar) f12Bar.classList.toggle('hidden', formDef.key !== 'FORM_1_2');
+
+  const hasLinkCol = (formDef.columns || []).some(c => c.type === 'link');
+  const linkBar = document.getElementById('summaryLinkToolBar');
+  if (linkBar) linkBar.classList.toggle('hidden', !hasLinkCol);
+
+  const hasSuggestCol = (formDef.columns || []).some(c => c.type === 'manual_total' && Array.isArray(c.suggestSumOf));
+  const autoSumBtn = document.getElementById('summaryAutoSumAllBtn');
+  if (autoSumBtn) autoSumBtn.classList.toggle('hidden', !hasSuggestCol);
+}
+
+// ==========================================================================
+// 5. วาดตารางสรุป 10 บช. (หัวตาราง 2 ชั้น, แถวข้อมูล, แถวรวมท้ายตาราง)
+// ==========================================================================
+function renderSummaryTable(formDef) {
+  const mainCard = document.getElementById('summaryMainTableCard');
+  const thead = document.getElementById('summaryTableHead');
+  const tbody = document.getElementById('summaryTableBody');
+  if (!thead || !tbody || !formDef) return;
+
+  const isDetailReadonly = isDetailOnlyFormDef(formDef);
+  const targets = getTargetUnitsForFormJS(formDef.key);
+  const cols = formDef.columns || [];
+
+  // อัปเดตชื่อหัวการ์ดตารางหลัก
+  const periodTag = (formDef.periodMode === 'SEMI_ANNUAL')
+    ? ` (${STATE.summarySemiPeriod === '12M' ? 'รอบ 12 เดือน' : 'รอบ 6 เดือน'})`
+    : '';
+  setElText('summaryTableTitle', `${formDef.title || formDef.short}${periodTag}`);
+
+  const subEl = document.getElementById('summaryTableSub');
+  if (subEl && isDetailReadonly) {
+    subEl.innerHTML = 'ตารางนี้รวมยอดสรุปอัตโนมัติจากตารางกรอกรายละเอียดด้านล่าง &bull; คลิกชื่อ <b>บช./หน่วย</b> เพื่อเลื่อนลงไปกรอกรายละเอียดรายหน่วย';
+  }
+
+  if (mainCard) mainCard.classList.remove('hidden');
+
+  // 1) สร้างหัวตาราง 2 ชั้น (Two-Tier Header)
+  const hasGroups = cols.some(c => c.group && String(c.group).trim() !== '');
+  const getColWidthCls = (c) => {
+    if (c.type === 'link') return 'min-w-[230px]';
+    if (c.type === 'division') return 'min-w-[165px]';
+    if (c.type === 'text') return 'min-w-[160px]';
+    if (c.type === 'manual_total' || c.type === 'computed') return 'min-w-[96px]';
+    return 'min-w-[82px]';
+  };
+  const getColHeaderTone = (c) => {
+    if (c.type === 'manual_total') return 'th-manual-total';
+    if (c.type === 'computed') return 'bg-sky-800 text-sky-100';
+    return '';
+  };
+
+  if (!hasGroups) {
+    thead.innerHTML = `
+      <tr class="header-tier-1">
+        <th class="sticky-col-1 px-2.5 py-3 text-center">ลำดับ</th>
+        <th class="sticky-col-2 px-3 py-3 text-left">บช./ภ./หน่วย</th>
+        ${cols.map(c => {
+          const autoTag = c.type === 'computed' ? '<div class="text-[10px] font-normal opacity-80">(อัตโนมัติ)</div>' : '';
+          return `<th class="px-2.5 py-3 text-center ${getColWidthCls(c)} ${getColHeaderTone(c)}">${escapeHtml(c.label)}${autoTag}</th>`;
+        }).join('')}
+        <th class="px-2.5 py-3 text-center min-w-[115px] no-print">สถานะ / 0️⃣</th>
+      </tr>`;
+  } else {
+    let r1 =
       '<th rowspan="2" class="sticky-col-1 px-2.5 py-2 text-center">ลำดับ</th>' +
       '<th rowspan="2" class="sticky-col-2 px-3 py-2 text-left">บช./ภ./หน่วย</th>';
-    let tier2 = '';
-
+    let r2 = '';
     let i = 0;
     while (i < cols.length) {
       const grp = cols[i].group ? String(cols[i].group).trim() : '';
       if (grp) {
         let span = 1;
         while (i + span < cols.length && String(cols[i + span].group || '').trim() === grp) span++;
-        const groupHasDiv = cols.slice(i, i + span).some(x => x.type === 'division');
-        tier1 += `<th colspan="${span}" class="px-2 py-2 text-center ${groupHasDiv ? 'th-division-highlight' : ''}">${escapeHtml(grp)}</th>`;
+        r1 += `<th colspan="${span}" class="px-2 py-2 text-center">${escapeHtml(grp)}</th>`;
         for (let k = 0; k < span; k++) {
           const sc = cols[i + k];
           const autoTag = sc.type === 'computed' ? '<div class="text-[10px] font-normal opacity-80">(อัตโนมัติ)</div>' : '';
-          tier2 += `<th class="px-2 py-2 text-center ${getColWidthClass(sc)} ${getHeaderHighlightClass(sc)}">${escapeHtml(sc.label)}${autoTag}</th>`;
+          r2 += `<th class="px-2 py-2 text-center ${getColWidthCls(sc)} ${getColHeaderTone(sc)}">${escapeHtml(sc.label)}${autoTag}</th>`;
         }
         i += span;
       } else {
         const sc = cols[i];
         const autoTag = sc.type === 'computed' ? '<div class="text-[10px] font-normal opacity-80">(อัตโนมัติ)</div>' : '';
-        tier1 += `<th rowspan="2" class="px-2 py-2 text-center ${getColWidthClass(sc)} ${getHeaderHighlightClass(sc)}">${escapeHtml(sc.label)}${autoTag}</th>`;
+        r1 += `<th rowspan="2" class="px-2 py-2 text-center ${getColWidthCls(sc)} ${getColHeaderTone(sc)}">${escapeHtml(sc.label)}${autoTag}</th>`;
         i++;
       }
     }
-
-    tier1 += '<th rowspan="2" class="px-2.5 py-2 text-center min-w-[115px]">สถานะ / อัปเดต</th>';
-    thead.innerHTML = `<tr class="header-tier-1">${tier1}</tr><tr class="header-tier-2">${tier2}</tr>`;
+    r1 += '<th rowspan="2" class="px-2.5 py-2 text-center min-w-[115px] no-print">สถานะ / 0️⃣</th>';
+    thead.innerHTML = `<tr class="header-tier-1">${r1}</tr><tr class="header-tier-2">${r2}</tr>`;
   }
 
-  function renderSummaryTotalsFooter(formDef) {
-    const tfoot = document.getElementById('summaryTableFoot');
-    if (!tfoot) return;
-    const cols = formDef.columns || [];
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
+  // 2) สร้างแถวข้อมูลแต่ละ บช./หน่วย
+  const storageKey = getActiveSummaryStorageKey(formDef);
+  const savedMap = (STATE.bureauSummaries && STATE.bureauSummaries[storageKey]) ? STATE.bureauSummaries[storageKey] : {};
+
+  tbody.innerHTML = targets.map((uName, uIdx) => {
+    const d = (STATE.summaryDraft && STATE.summaryDraft[uName]) ? STATE.summaryDraft[uName] : {};
+    const base = (STATE.summaryBaseline && STATE.summaryBaseline[uName]) ? STATE.summaryBaseline[uName] : {};
+    const savedRec = savedMap[uName];
+    const isNA = Boolean(d._isNA);
+    const isZero = Boolean(d._zeroReport);
+    const isChanged = !isDetailReadonly && isSummaryUnitChanged(uName, formDef);
+    const hasData = hasBureauMeaningfulData(uName, formDef);
+
+    const divListForUnit = (STATE.bureauDivisions && Array.isArray(STATE.bureauDivisions[uName]))
+      ? STATE.bureauDivisions[uName]
+      : [];
+    const datalistId = `sumDivList_${uIdx}`;
 
     const cellsHtml = cols.map(c => {
-      if (isNumericSummaryCol(c.type)) {
-        const total = getSummaryColumnTotal(c.key);
-        if (c.type === 'computed' && Array.isArray(c.diffOf)) {
-          return `<td class="px-2.5 py-3 text-right text-sm bg-emerald-100/60">${formatComputedCellHtml(total, c)}</td>`;
+      const k = c.key;
+      const val = d[k];
+      const cellChanged = !isDetailReadonly && !isNA && c.type !== 'computed' && (
+        isNumericSummaryCol(c.type)
+          ? (Number(val || 0) || 0) !== (Number(base[k] || 0) || 0)
+          : String(val || '').trim() !== String(base[k] || '').trim()
+      );
+
+      if (c.type === 'computed') {
+        const compVal = computeSummaryColumnValue(d, c);
+        const sign = (Array.isArray(c.diffOf) && compVal > 0) ? '+' : '';
+        const diffCls = Array.isArray(c.diffOf)
+          ? (compVal > 0 ? 'text-emerald-700' : (compVal < 0 ? 'text-rose-700' : 'text-slate-400'))
+          : 'text-navy-900';
+        return `<td id="sumComp-${uIdx}-${escapeHtml(k)}" class="px-2.5 py-2 text-right font-extrabold bg-sky-50/70 tabular-nums ${diffCls}">${isNA ? '-' : `${sign}${formatSummaryNum(compVal, c.type)}`}</td>`;
+      }
+
+      if (isDetailReadonly) {
+        if (isNA) return '<td class="px-2.5 py-2 text-center text-slate-400 bg-slate-50/60">N/A</td>';
+        if (isNumericSummaryCol(c.type)) {
+          const dispNum = (k === formDef.primaryMetricKey)
+            ? getSummaryPrimaryValueForBureau(uName, formDef)
+            : (Number(val || 0) || 0);
+          const boldCls = (c.type === 'manual_total') ? 'font-extrabold text-navy-900 bg-blue-50/40' : 'font-bold text-slate-800';
+          return `<td class="px-2.5 py-2 text-right tabular-nums ${boldCls}">${formatSummaryNum(dispNum, c.type)}</td>`;
         }
-        const totalCls = (c.type === 'manual_total' || c.type === 'computed') ? 'bg-blue-100/70 text-navy-900' : '';
-        return `<td class="px-2.5 py-3 text-right text-sm ${totalCls}">${formatSummaryNum(total, c.type)}</td>`;
+        if (c.type === 'link') {
+          const linkStr = String(val || '').trim();
+          return `<td class="px-2.5 py-2 text-xs truncate max-w-[220px]">${linkStr ? `<a href="${escapeHtml(linkStr)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-semibold">🔗 เปิดไฟล์</a>` : '<span class="text-slate-300">-</span>'}</td>`;
+        }
+        return `<td class="px-2.5 py-2 text-xs text-slate-600">${escapeHtml(String(val || '').trim() || '-')}</td>`;
       }
-      const filledCount = targetUnits.filter(u => String((STATE.summaryDraft[u] || {})[c.key] || '').trim() !== '').length;
+
+      const dirtyCls = cellChanged ? ' bg-amber-100/90 border-amber-400 text-amber-950' : '';
+
+      if (isNumericSummaryCol(c.type)) {
+        const totCls = (c.type === 'manual_total') ? ' bg-blue-50/80 border-blue-300 font-extrabold text-navy-900' : ' bg-white border-slate-300 font-semibold text-slate-900';
+        const suggestBtn = (c.type === 'manual_total' && Array.isArray(c.suggestSumOf) && !isNA)
+          ? `<button type="button" onclick="applySuggestedTotalForUnit('${escapeJs(uName)}','${escapeJs(k)}')" title="ดึงผลรวมจากคอลัมน์ย่อยมาใส่ช่องนี้" class="no-print ml-1 px-1 py-0.5 rounded bg-navy-100 hover:bg-navy-200 text-navy-800 text-[10px] font-bold">∑</button>`
+          : '';
+        return `
+          <td class="px-1.5 py-1.5">
+            <div class="flex items-center">
+              <input type="number" ${c.type === 'decimal' ? 'step="0.01"' : 'step="1"'} min="0"
+                value="${isNA ? 0 : (val != null ? val : 0)}" ${isNA ? 'disabled' : ''}
+                data-sum-unit="${escapeHtml(uName)}" data-sum-row="${uIdx}" data-sum-col="${escapeHtml(k)}"
+                oninput="onSummaryCellInput('${escapeJs(uName)}',${uIdx},'${escapeJs(k)}',this.value,this)"
+                onkeydown="onSummaryCellKeyDown(event,${uIdx},'${escapeJs(k)}')"
+                onpaste="onSummaryCellPaste(event,${uIdx},'${escapeJs(k)}')"
+                class="w-full min-w-[68px] px-2 py-1 text-right text-xs rounded-lg border outline-none focus:ring-2 focus:ring-navy-600 tabular-nums${totCls}${dirtyCls}" />
+              ${suggestBtn}
+            </div>
+          </td>`;
+      }
+
       if (c.type === 'link') {
-        return `<td class="px-2 py-3 text-center text-xs text-emerald-700">มีลิงก์ ${filledCount}/${targetUnits.length} หน่วย</td>`;
+        const linkVal = String(val || '').trim();
+        return `
+          <td class="px-1.5 py-1.5">
+            <div class="flex items-center gap-1">
+              <input type="url" value="${escapeHtml(linkVal)}" ${isNA ? 'disabled' : ''}
+                placeholder="https://drive.google.com/..."
+                data-sum-unit="${escapeHtml(uName)}" data-sum-row="${uIdx}" data-sum-col="${escapeHtml(k)}"
+                oninput="onSummaryCellInput('${escapeJs(uName)}',${uIdx},'${escapeJs(k)}',this.value,this)"
+                class="flex-1 min-w-[140px] px-2 py-1 text-xs rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600${dirtyCls}" />
+              ${linkVal ? `<a href="${escapeHtml(linkVal)}" target="_blank" rel="noopener noreferrer" title="เปิดลิงก์" class="no-print px-1.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold">🔗</a>` : ''}
+              <button type="button" onclick="pullLineLinkForUnit('${escapeJs(uName)}','${escapeJs(k)}')" title="ดึงลิงก์ไฟล์ล่าสุดของหน่วยนี้จาก LINE"
+                class="no-print px-1.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold">⚡</button>
+            </div>
+          </td>`;
       }
+
       if (c.type === 'division') {
-        return `<td class="px-2 py-3 text-center text-xs text-amber-800">ระบุแล้ว ${filledCount}/${targetUnits.length} หน่วย</td>`;
+        const dlHtml = divListForUnit.length
+          ? `<datalist id="${datalistId}">${divListForUnit.map(dn => `<option value="${escapeHtml(dn)}"></option>`).join('')}</datalist>`
+          : '';
+        return `
+          <td class="px-1.5 py-1.5">
+            <input type="text" list="${datalistId}" value="${escapeHtml(String(val || ''))}" ${isNA ? 'disabled' : ''}
+              placeholder="${escapeHtml(c.placeholder || 'ระบุ บก./ภ.จว.')}"
+              data-sum-unit="${escapeHtml(uName)}" data-sum-row="${uIdx}" data-sum-col="${escapeHtml(k)}"
+              oninput="onSummaryCellInput('${escapeJs(uName)}',${uIdx},'${escapeJs(k)}',this.value,this)"
+              class="w-full min-w-[140px] px-2 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600${dirtyCls}" />
+            ${dlHtml}
+          </td>`;
       }
-      return `<td class="px-2 py-3 text-center text-xs text-slate-600">${filledCount > 0 ? 'บันทึกแล้ว ' + filledCount + ' หน่วย' : '-'}</td>`;
+
+      return `
+        <td class="px-1.5 py-1.5">
+          <input type="text" value="${escapeHtml(String(val || ''))}" ${isNA ? 'disabled' : ''}
+            placeholder="${escapeHtml(c.placeholder || '')}"
+            data-sum-unit="${escapeHtml(uName)}" data-sum-row="${uIdx}" data-sum-col="${escapeHtml(k)}"
+            oninput="onSummaryCellInput('${escapeJs(uName)}',${uIdx},'${escapeJs(k)}',this.value,this)"
+            onkeydown="onSummaryCellKeyDown(event,${uIdx},'${escapeJs(k)}')"
+            onpaste="onSummaryCellPaste(event,${uIdx},'${escapeJs(k)}')"
+            class="w-full min-w-[130px] px-2 py-1 text-xs rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600${dirtyCls}" />
+        </td>`;
     }).join('');
 
-    const reportedTotal = targetUnits.filter(u => hasBureauMeaningfulData(u, formDef)).length;
+    // ปุ่มสถานะด้านขวา (0️⃣ ไม่มีเหตุ / ⚪ N/A)
+    let statusCellHtml = '';
+    if (isDetailReadonly) {
+      statusCellHtml = isNA
+        ? '<span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">⚪ N/A</span>'
+        : (hasData
+          ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">✓ รายงานแล้ว</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[10px] font-bold">รอบันทึก</span>');
+    } else {
+      const zeroCls = isZero ? 'bg-sky-600 text-white border-sky-600' : 'bg-white hover:bg-sky-50 text-slate-500 border-slate-300';
+      const naBtn = formDef.allowNA
+        ? `<button type="button" onclick="toggleBureauNA('${escapeJs(uName)}')" title="ไม่มีพื้นที่/ไม่เกี่ยวข้อง (N/A)"
+             class="px-1.5 py-0.5 rounded text-[10px] font-bold border transition ${isNA ? 'bg-slate-700 text-white border-slate-700' : 'bg-white hover:bg-slate-100 text-slate-500 border-slate-300'}">N/A</button>`
+        : '';
+      const badge = isChanged
+        ? '<span class="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">⚡ แก้ไข</span>'
+        : (isNA
+          ? '<span class="px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">⚪ N/A</span>'
+          : (isZero
+            ? '<span class="px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">0️⃣ ไม่มีเหตุ</span>'
+            : (hasData
+              ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">✓ บันทึกแล้ว</span>'
+              : '<span class="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[10px] font-bold">รอข้อมูล</span>')));
+      statusCellHtml = `
+        <div class="inline-flex items-center gap-1">
+          ${badge}
+          <button type="button" onclick="toggleBureauZeroReport('${escapeJs(uName)}')" title="ติ๊กว่าไม่มีเหตุ / รายงาน 0"
+            class="px-1.5 py-0.5 rounded text-[10px] font-bold border transition ${zeroCls}">0️⃣</button>
+          ${naBtn}
+        </div>
+        ${savedRec && savedRec.updatedAt ? `<div class="text-[9px] text-slate-400 mt-0.5">${escapeHtml(String(savedRec.updatedAt).slice(0, 16))}</div>` : ''}`;
+    }
 
-    tfoot.innerHTML =
-      `<tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/40">
-        <td colspan="2" class="sticky-col-1 px-3 py-3 text-right">รวมทั้ง ${escapeHtml(STATE.orgName)}</td>
+    const rowBg = isChanged ? 'bg-amber-50/40' : (isNA ? 'bg-slate-50/80 opacity-75' : (isZero ? 'bg-sky-50/30' : 'bg-white hover:bg-slate-50/70'));
+    const unitNameDisplay = isDetailReadonly
+      ? `<button type="button" onclick="setSummaryChartDrillBureau('${escapeJs(uName)}','${escapeJs(formDef.key)}')" class="font-extrabold text-navy-900 hover:underline text-left">${escapeHtml(uName)}</button>`
+      : `<span class="font-extrabold text-navy-900">${escapeHtml(uName)}</span>`;
+
+    return `
+      <tr class="${rowBg}" data-crs-unit="${escapeHtml(uName)}">
+        <td class="sticky-col-1 px-2.5 py-2 text-center font-semibold text-slate-500">${uIdx + 1}</td>
+        <td class="sticky-col-2 px-3 py-2 whitespace-nowrap">${unitNameDisplay}</td>
         ${cellsHtml}
-        <td class="px-2 py-3 text-center text-xs text-emerald-700">รายงาน ${reportedTotal}/${targetUnits.length} หน่วย</td>
+        <td class="px-2 py-1.5 text-center whitespace-nowrap no-print">${statusCellHtml}</td>
       </tr>`;
+  }).join('');
+
+  renderSummaryTotalsFooter(formDef);
+}
+
+function renderSummaryTotalsFooter(formDefOpt) {
+  const tfoot = document.getElementById('summaryTableFoot');
+  const formDef = formDefOpt || getActiveSummaryFormDef();
+  if (!tfoot || !formDef) return;
+
+  const targets = getTargetUnitsForFormJS(formDef.key);
+  const cols = formDef.columns || [];
+  const filledCnt = targets.filter(u => hasBureauMeaningfulData(u, formDef)).length;
+
+  const footCells = cols.map(c => {
+    if (isNumericSummaryCol(c.type)) {
+      let tot = getSummaryColumnTotal(c.key);
+      if (isDetailOnlyFormDef(formDef) && c.key === formDef.primaryMetricKey) {
+        tot = targets.reduce((s, u) => s + getSummaryPrimaryValueForBureau(u, formDef), 0);
+      }
+      const sign = (c.type === 'computed' && Array.isArray(c.diffOf) && tot > 0) ? '+' : '';
+      return `<td class="px-2.5 py-3 text-right text-sm font-extrabold tabular-nums">${sign}${formatSummaryNum(tot, c.type)}</td>`;
+    }
+    return '<td></td>';
+  }).join('');
+
+  tfoot.innerHTML = `
+    <tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/40">
+      <td colspan="2" class="sticky-col-1 px-3 py-3 text-right">รวมทั้งสิ้น (${targets.length} หน่วย)</td>
+      ${footCells}
+      <td class="px-2 py-3 text-center text-xs text-emerald-700 no-print">รายงาน ${filledCnt}/${targets.length}</td>
+    </tr>`;
+}
+
+// ==========================================================================
+// 6. การโต้ตอบในตารางหลัก (พิมพ์สด, คีย์ลัด, วาง Ctrl+V, ปุ่ม 0️⃣ / N/A / ∑ / ดึงลิงก์)
+// ==========================================================================
+function onSummaryCellInput(unitName, rowIdx, colKey, rawVal, inputEl) {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef || !STATE.summaryDraft || !STATE.summaryDraft[unitName]) return;
+
+  const colDef = (formDef.columns || []).find(c => c.key === colKey);
+  const d = STATE.summaryDraft[unitName];
+
+  if (colDef && isNumericSummaryCol(colDef.type)) {
+    d[colKey] = parseSummaryInputNumber(rawVal, colDef.type);
+    if (d[colKey] > 0) d._zeroReport = false;
+  } else {
+    d[colKey] = String(rawVal != null ? rawVal : '');
   }
 
-  // ==========================================================================
-  // 6. การแก้ไขค่าในตาราง, Enter/↑↓ เลื่อนแถว, Ctrl+V และดึงลิงก์จาก LINE
-  // ==========================================================================
-  function onSummaryCellKeyDown(evt, bIdx, eColIdx) {
-    if (!evt) return;
-    const key = evt.key;
-    if (key !== 'Enter' && key !== 'ArrowDown' && key !== 'ArrowUp') return;
+  applyComputedColumnsToObj(formDef, d);
 
+  // อัปเดตคอลัมน์ computed ของแถวนี้ทันทีโดยไม่ re-render input
+  (formDef.columns || []).forEach(c => {
+    if (c.type !== 'computed') return;
+    const td = document.getElementById(`sumComp-${rowIdx}-${c.key}`);
+    if (td) {
+      const cv = computeSummaryColumnValue(d, c);
+      const sign = (Array.isArray(c.diffOf) && cv > 0) ? '+' : '';
+      td.textContent = `${sign}${formatSummaryNum(cv, c.type)}`;
+    }
+  });
+
+  // ไฮไลต์ช่องสีเหลืองหากค่าต่างจาก Baseline
+  const base = (STATE.summaryBaseline && STATE.summaryBaseline[unitName]) ? STATE.summaryBaseline[unitName] : {};
+  if (inputEl && colDef) {
+    const changed = isNumericSummaryCol(colDef.type)
+      ? (Number(d[colKey] || 0) || 0) !== (Number(base[colKey] || 0) || 0)
+      : String(d[colKey] || '').trim() !== String(base[colKey] || '').trim();
+    inputEl.classList.toggle('bg-amber-100/90', changed);
+    inputEl.classList.toggle('border-amber-400', changed);
+    inputEl.classList.toggle('text-amber-950', changed);
+  }
+
+  renderSummaryTotalsFooter(formDef);
+  updateSummaryChangedBadge();
+  scheduleSummaryDashboardUpdate();
+}
+
+function onSummaryCellKeyDown(evt, rowIdx, colKey) {
+  if (!evt) return;
+  if (evt.key === 'Enter' || evt.key === 'ArrowDown' || evt.key === 'ArrowUp') {
     evt.preventDefault();
-    const formDef = getActiveSummaryFormDef();
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    const targetBIdx = bIdx + (key === 'ArrowUp' ? -1 : 1);
-    if (targetBIdx < 0 || targetBIdx >= targetUnits.length) return;
-
-    const nextInput = document.querySelector(`#summaryTableBody input[data-bidx="${targetBIdx}"][data-cidx="${eColIdx}"]`);
-    if (nextInput) {
-      nextInput.focus();
-      if (typeof nextInput.select === 'function') {
-        try { nextInput.select(); } catch (e) {}
-      }
+    const nextIdx = rowIdx + (evt.key === 'ArrowUp' ? -1 : 1);
+    const target = document.querySelector(`input[data-sum-row="${nextIdx}"][data-sum-col="${CSS.escape(colKey)}"]`);
+    if (target) {
+      target.focus();
+      if (typeof target.select === 'function') target.select();
     }
   }
+}
 
-  function onSummaryCellInput(bIdx, bureauName, colKey, rawVal, colType) {
-    if (!STATE.summaryDraft[bureauName]) STATE.summaryDraft[bureauName] = {};
-    markSummaryDraftDirty();
-    let turnedOffZero = false;
-
-    if (isNumericSummaryCol(colType)) {
-      const finalNum = parseCleanSummaryNum(rawVal);
-      STATE.summaryDraft[bureauName][colKey] = finalNum;
-      if (finalNum !== 0 && STATE.summaryDraft[bureauName]._zeroReport) {
-        STATE.summaryDraft[bureauName]._zeroReport = false;
-        turnedOffZero = true;
-      }
-    } else {
-      STATE.summaryDraft[bureauName][colKey] = String(rawVal != null ? rawVal : '');
-    }
-
-    const formDef = getActiveSummaryFormDef();
-    const rowData = STATE.summaryDraft[bureauName];
-
-    (formDef.columns || []).filter(c => c.type === 'computed').forEach(c => {
-      const compEl = document.getElementById(`sum-comp-${bIdx}-${c.key}`);
-      if (compEl) compEl.innerHTML = formatComputedCellHtml(computeSummaryColumnValue(rowData, c), c);
-    });
-
-    if (turnedOffZero) {
-      renderSummaryView();
-      const refocus = document.querySelector(`#summaryTableBody input[data-bidx="${bIdx}"][data-ckey="${colKey}"]`);
-      if (refocus) refocus.focus();
-      return;
-    }
-
-    updateSummaryChangedBadge();
-    renderSummaryTotalsFooter(formDef);
-    scheduleSummaryDashboardUpdate();
-    if (typeof renderSummaryExtraPanel === 'function') renderSummaryExtraPanel(formDef);
-  }
-
-  function applySuggestedTotalForBureau(bIdx, bureauName, colKey, suggestedVal) {
-    if (!STATE.summaryDraft[bureauName]) STATE.summaryDraft[bureauName] = {};
-    STATE.summaryDraft[bureauName][colKey] = Number(suggestedVal) || 0;
-    if (Number(suggestedVal) > 0) STATE.summaryDraft[bureauName]._zeroReport = false;
-    markSummaryDraftDirty();
-    renderSummaryView();
-    showToast(`เติมยอดรวม ${Number(suggestedVal).toLocaleString()} ของ ${bureauName} แล้ว`, 'info');
-  }
-
-  function applyAllSuggestedTotals() {
-    const formDef = getActiveSummaryFormDef();
-    const totalCol = (formDef.columns || []).find(c => c.type === 'manual_total' && Array.isArray(c.suggestSumOf));
-    if (!totalCol) return;
-
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    let count = 0;
-    targetUnits.forEach(bName => {
-      if (!STATE.summaryDraft[bName]) STATE.summaryDraft[bName] = {};
-      const d = STATE.summaryDraft[bName];
-      const curVal = parseCleanSummaryNum(d[totalCol.key]);
-      const subSum = sumKeys(d, totalCol.suggestSumOf);
-      if (curVal === 0 && subSum > 0) {
-        d[totalCol.key] = subSum;
-        d._zeroReport = false;
-        count++;
-      }
-    });
-
-    if (count > 0) {
-      markSummaryDraftDirty();
-      renderSummaryView();
-      showToast(`เติมผลรวมย่อยในช่องรวมที่ยังว่างสำเร็จ ${count} หน่วย`, 'success');
-    } else {
-      showToast('ไม่มีช่องรวมที่ว่างอยู่ หรือยอดตรงกับผลรวมย่อยแล้ว', 'info');
-    }
-  }
-
-  function onSummaryCellPaste(evt, startBIdx, startColIdx) {
-    const clip = (evt.clipboardData || window.clipboardData).getData('text');
-    if (!clip || (!clip.includes('\t') && !clip.includes('\n'))) return;
+function onSummaryCellPaste(evt, startRowIdx, startColKey) {
+  try {
+    const text = (evt.clipboardData || window.clipboardData).getData('text');
+    if (!text || (text.indexOf('\t') === -1 && text.indexOf('\n') === -1)) return;
     evt.preventDefault();
 
     const formDef = getActiveSummaryFormDef();
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
+    if (!formDef) return;
+    const targets = getTargetUnitsForFormJS(formDef.key);
     const editableCols = (formDef.columns || []).filter(c => c.type !== 'computed');
-    const lines = clip.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim() !== '');
+    const startColIdx = editableCols.findIndex(c => c.key === startColKey);
+    if (startColIdx === -1) return;
 
-    let filledCells = 0;
-    lines.forEach((line, rOffset) => {
-      const bIdx = startBIdx + rOffset;
-      if (bIdx >= targetUnits.length) return;
-      const bName = targetUnits[bIdx];
-      if (!STATE.summaryDraft[bName]) STATE.summaryDraft[bName] = {};
+    const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim() !== '');
+    let pasted = 0;
 
-      line.split('\t').forEach((cellVal, cOffset) => {
-        const cIdx = startColIdx + cOffset;
-        if (cIdx >= editableCols.length) return;
-        const col = editableCols[cIdx];
+    lines.forEach((line, rOff) => {
+      const targetIdx = startRowIdx + rOff;
+      if (targetIdx >= targets.length) return;
+      const uName = targets[targetIdx];
+      const d = STATE.summaryDraft[uName];
+      if (!d || d._isNA) return;
+
+      line.split('\t').forEach((rawCell, cOff) => {
+        const col = editableCols[startColIdx + cOff];
+        if (!col) return;
+        const cleanStr = (typeof normalizeThaiDigitsJS === 'function') ? normalizeThaiDigitsJS(String(rawCell || '').trim()) : String(rawCell || '').trim();
         if (isNumericSummaryCol(col.type)) {
-          const cleaned = Number(String(cellVal).replace(/,/g, '').trim());
-          if (!isNaN(cleaned)) {
-            STATE.summaryDraft[bName][col.key] = cleaned;
-            if (cleaned !== 0) STATE.summaryDraft[bName]._zeroReport = false;
-            filledCells++;
-          }
+          const m = cleanStr.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+          d[col.key] = parseSummaryInputNumber(m ? m[0] : 0, col.type);
         } else {
-          STATE.summaryDraft[bName][col.key] = String(cellVal).trim();
-          filledCells++;
+          d[col.key] = cleanStr;
         }
+        pasted++;
       });
+      applyComputedColumnsToObj(formDef, d);
     });
 
-    if (filledCells > 0) markSummaryDraftDirty();
-    renderSummaryView();
-    showToast(`วางข้อมูลจาก Excel สำเร็จ (${filledCells} ช่อง) กรุณาตรวจสอบแล้วกดบันทึกทับ`, 'success');
-  }
-
-  function pullLineLinkForBureau(bureauName, colKey) {
-    const formDef = getActiveSummaryFormDef();
-    const files = getMatchingLineFilesForBureau(bureauName, formDef.key);
-    if (!files.length) {
-      showToast(`ยังไม่พบไฟล์จาก LINE ของ ${bureauName} ในหัวข้อนี้`, 'info');
-      return;
+    if (pasted > 0) {
+      renderSummaryTable(formDef);
+      updateSummaryChangedBadge();
+      scheduleSummaryDashboardUpdate();
+      if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.refresh === 'function') {
+        window.CRSBureauDrilldown.refresh();
+      }
+      showToast(`วางข้อมูลจาก Excel สำเร็จ (${lines.length} แถว)`, 'success');
     }
-    const latest = files[0];
-    if (!STATE.summaryDraft[bureauName]) STATE.summaryDraft[bureauName] = {};
-    STATE.summaryDraft[bureauName][colKey] = latest.fileUrl;
-    if (formDef.key === 'OTHER' && !String(STATE.summaryDraft[bureauName].docTitle || '').trim()) {
-      STATE.summaryDraft[bureauName].docTitle = latest.fileName.replace(/\.[^.]+$/, '');
-    }
-    markSummaryDraftDirty();
-    renderSummaryView();
-    showToast(`ดึงลิงก์ไฟล์ "${latest.fileName}" ของ ${bureauName} แล้ว`, 'success');
+  } catch (err) {
+    console.warn('onSummaryCellPaste error:', err);
   }
+}
 
-  function pullAllLineLinksForCurrentForm() {
-    const formDef = getActiveSummaryFormDef();
-    const linkCol = (formDef.columns || []).find(c => c.type === 'link');
-    if (!linkCol) return;
+function toggleBureauZeroReport(unitName) {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef || !STATE.summaryDraft || !STATE.summaryDraft[unitName]) return;
+  const d = STATE.summaryDraft[unitName];
+  d._zeroReport = !d._zeroReport;
+  if (d._zeroReport) d._isNA = false;
+  renderSummaryTable(formDef);
+  updateSummaryChangedBadge();
+  scheduleSummaryDashboardUpdate();
+  if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.refresh === 'function') {
+    window.CRSBureauDrilldown.refresh();
+  }
+}
 
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    let count = 0;
-    targetUnits.forEach(bName => {
-      const files = getMatchingLineFilesForBureau(bName, formDef.key);
-      if (files.length > 0) {
-        const latest = files[0];
-        if (!STATE.summaryDraft[bName]) STATE.summaryDraft[bName] = {};
-        if (STATE.summaryDraft[bName][linkCol.key] !== latest.fileUrl) {
-          STATE.summaryDraft[bName][linkCol.key] = latest.fileUrl;
-          count++;
-        }
-        if (formDef.key === 'OTHER' && !String(STATE.summaryDraft[bName].docTitle || '').trim()) {
-          STATE.summaryDraft[bName].docTitle = latest.fileName.replace(/\.[^.]+$/, '');
+function toggleBureauNA(unitName) {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef || !STATE.summaryDraft || !STATE.summaryDraft[unitName]) return;
+  const d = STATE.summaryDraft[unitName];
+  d._isNA = !d._isNA;
+  if (d._isNA) {
+    d._zeroReport = false;
+    (formDef.columns || []).forEach(c => {
+      if (isNumericSummaryCol(c.type)) d[c.key] = 0;
+    });
+  }
+  renderSummaryTable(formDef);
+  updateSummaryChangedBadge();
+  scheduleSummaryDashboardUpdate();
+}
+
+function applySuggestedTotalForUnit(unitName, colKey) {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef || !STATE.summaryDraft || !STATE.summaryDraft[unitName]) return;
+  const colDef = (formDef.columns || []).find(c => c.key === colKey);
+  if (!colDef || !Array.isArray(colDef.suggestSumOf)) return;
+  const d = STATE.summaryDraft[unitName];
+  d[colKey] = colDef.suggestSumOf.reduce((acc, k) => acc + (Number(d[k] || 0) || 0), 0);
+  applyComputedColumnsToObj(formDef, d);
+  renderSummaryTable(formDef);
+  updateSummaryChangedBadge();
+  scheduleSummaryDashboardUpdate();
+}
+
+function applyAllSuggestedTotals() {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
+  const suggestCols = (formDef.columns || []).filter(c => c.type === 'manual_total' && Array.isArray(c.suggestSumOf));
+  if (!suggestCols.length) return;
+
+  let filled = 0;
+  getTargetUnitsForFormJS(formDef.key).forEach(u => {
+    const d = STATE.summaryDraft[u];
+    if (!d || d._isNA) return;
+    suggestCols.forEach(colDef => {
+      if (Number(d[colDef.key] || 0) === 0) {
+        const s = colDef.suggestSumOf.reduce((acc, k) => acc + (Number(d[k] || 0) || 0), 0);
+        if (s > 0) {
+          d[colDef.key] = s;
+          filled++;
         }
       }
     });
+    applyComputedColumnsToObj(formDef, d);
+  });
 
-    if (count > 0) markSummaryDraftDirty();
-    renderSummaryView();
-    showToast(
-      count > 0
-        ? `ดึงลิงก์ไฟล์ล่าสุดจาก LINE สำเร็จ ${count} หน่วย กรุณาตรวจทานแล้วกดบันทึกทับ`
-        : 'ลิงก์ไฟล์ทั้งหมดเป็นเวอร์ชันล่าสุดแล้ว หรือยังไม่มีไฟล์ใหม่ใน LINE',
-      count > 0 ? 'success' : 'info'
+  if (filled > 0) {
+    renderSummaryTable(formDef);
+    updateSummaryChangedBadge();
+    scheduleSummaryDashboardUpdate();
+    showToast(`เติมผลรวมย่อยอัตโนมัติแล้ว ${filled} ช่อง`, 'success');
+  } else {
+    showToast('ไม่มีช่องว่างที่มีผลรวมย่อยให้เติมเพิ่ม', 'info');
+  }
+}
+
+function pullLineLinkForUnit(unitName, colKey) {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef || !STATE.summaryDraft || !STATE.summaryDraft[unitName]) return;
+  const matched = (STATE.files || []).find(f =>
+    f.status !== 'ไม่เกี่ยวข้อง' &&
+    f.bureauName === unitName &&
+    f.topicKey === formDef.key &&
+    f.fileUrl
+  );
+  if (!matched) {
+    showToast(`ยังไม่พบไฟล์ของ ${unitName} ในหัวข้อ ${formDef.short}`, 'warning');
+    return;
+  }
+  STATE.summaryDraft[unitName][colKey || 'fileLink'] = matched.fileUrl;
+  renderSummaryTable(formDef);
+  updateSummaryChangedBadge();
+  showToast(`ดึงลิงก์ไฟล์ "${matched.fileName}" ของ ${unitName} แล้ว`, 'success');
+}
+
+function pullAllLineLinksForCurrentForm() {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
+  const linkCol = (formDef.columns || []).find(c => c.type === 'link');
+  if (!linkCol) return;
+
+  let cnt = 0;
+  getTargetUnitsForFormJS(formDef.key).forEach(u => {
+    const matched = (STATE.files || []).find(f =>
+      f.status !== 'ไม่เกี่ยวข้อง' &&
+      f.bureauName === u &&
+      f.topicKey === formDef.key &&
+      f.fileUrl
     );
+    if (matched && STATE.summaryDraft[u]) {
+      STATE.summaryDraft[u][linkCol.key] = matched.fileUrl;
+      cnt++;
+    }
+  });
+
+  if (cnt > 0) {
+    renderSummaryTable(formDef);
+    updateSummaryChangedBadge();
+    showToast(`ดึงลิงก์ไฟล์ล่าสุดจาก LINE สำเร็จ ${cnt} หน่วย`, 'success');
+  } else {
+    showToast(`ยังไม่พบไฟล์ในคลัง LINE ที่ตรงกับ ${formDef.short}`, 'warning');
   }
+}
 
-  // ==========================================================================
-  // 7. บันทึกทับยอด (saveSummaryBatch) และส่งออก CSV (exportSummaryCSV)
-  // ==========================================================================
-  function saveSummaryBatch(onCompleteCallback) {
-    const formDef = getActiveSummaryFormDef();
-
-    // ส่งต่อไปยังโมดูลเฉพาะทางเดิม (1.2, เอกสาร 1-1, เอกสาร 1-2)
-    if (formDef.key === 'FORM_1_2' && typeof saveForm12InlineRoster === 'function') {
-      saveForm12InlineRoster(onCompleteCallback);
-      return;
-    }
-    if (formDef.key === 'FORM_TAMBON' && typeof saveFormTambonInline === 'function') {
-      saveFormTambonInline(onCompleteCallback);
-      return;
-    }
-    if (formDef.key === 'FORM_WORKGROUP' && typeof saveFormWorkgroupInline === 'function') {
-      saveFormWorkgroupInline(onCompleteCallback);
-      return;
-    }
-    // ส่งต่อไปยังเครื่องยนต์กลางเอกสารโครงการฯ (JS_Project_Forms.html)
-    if (isProjectDetailFormDef(formDef) && typeof saveProjectFormInline === 'function') {
-      saveProjectFormInline(onCompleteCallback);
-      return;
-    }
-
-    const reportPeriod = getElVal('summaryReportPeriod', '').trim();
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-    const periodKey = (formDef.periodMode === 'SEMI_ANNUAL') ? STATE.summarySemiPeriod : '';
-
-    const rows = targetUnits.map(bName => {
-      const rawDraft = STATE.summaryDraft[bName] || {};
-      const d = Object.assign({}, rawDraft);
-      const isZero = Boolean(rawDraft._zeroReport);
-      if (isZero) d._zeroReport = true;
-      else delete d._zeroReport;
-
-      (formDef.columns || []).forEach(c => {
-        if (c.type === 'computed') d[c.key] = computeSummaryColumnValue(d, c);
-        else if (isNumericSummaryCol(c.type)) d[c.key] = parseCleanSummaryNum(d[c.key]);
-        else d[c.key] = String(d[c.key] || '').trim();
-      });
-
-      let summaryText = '';
-      if (isZero) {
-        summaryText = 'ไม่มีเหตุ (รายงานเป็น 0)';
-      } else if (formDef.key === 'OTHER') {
-        const title = d.docTitle || '(ไม่ระบุชื่อเรื่อง)';
-        summaryText = title + (d.docCount ? ` (${d.docCount} ฉบับ)` : '') + (d.fileLink ? ' [มีลิงก์]' : '');
-      } else if (formDef.key === 'FORM_5') {
-        summaryText = `รวม ${Number(d.total || 0).toLocaleString()} โพสต์` + (d.topDivision ? ` • หน่วยโพสต์สูงสุด: ${d.topDivision}` : '');
-      } else if (formDef.key === 'FORM_3') {
-        summaryText = `รับแจ้งรวม ${Number(d.total || 0).toLocaleString()} เรื่อง • แก้ไขแล้ว ${Number(d.resolved || 0).toLocaleString()} เรื่อง`;
-      } else {
-        const pKey = formDef.primaryMetricKey || 'total';
-        summaryText = `รวมทั้งสิ้น ${Number(d[pKey] || 0).toLocaleString()} ${formDef.unit || ''}`.trim();
-      }
-
-      return { bureauName: bName, data: d, summaryText, refDocId: '-' };
-    });
-
-    const columnsMeta = (formDef.columns || []).map(c => ({
-      key: c.key,
-      group: c.group || '',
-      label: c.label,
-      type: c.type
-    }));
-
-    const payload = {
-      formKey: formDef.key,
-      periodKey: periodKey,
-      formTitle: formDef.title,
-      reportPeriod: reportPeriod,
-      rows: rows,
-      columnsMeta: columnsMeta
-    };
-
-    const btn = document.getElementById('summarySaveBtn');
-    const origBtnText = btn ? btn.textContent : '💾 บันทึกทับยอด';
-    if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก...'; }
-
-    const storageKey = getActiveSummaryStorageKey(formDef);
-
-    if (IS_GAS) {
-      google.script.run
-        .withSuccessHandler(res => {
-          if (btn) { btn.disabled = false; btn.textContent = origBtnText; }
-          if (res && res.success) {
-            const targetStorageKey = res.storageFormKey || storageKey;
-            if (res.bureauSummariesForForm) {
-              STATE.bureauSummaries[targetStorageKey] = res.bureauSummariesForForm;
-            } else {
-              if (!STATE.bureauSummaries[targetStorageKey]) STATE.bureauSummaries[targetStorageKey] = {};
-              rows.forEach(r => {
-                STATE.bureauSummaries[targetStorageKey][r.bureauName] = {
-                  updatedAt: res.timestamp || '',
-                  reportPeriod: reportPeriod,
-                  data: r.data
-                };
-              });
-            }
-            initSummaryDraft();
-            renderSummaryView();
-            showToast(res.message, 'success');
-            if (typeof onCompleteCallback === 'function') {
-              onCompleteCallback(true);
-            } else {
-              loadAppData(false, true);
-            }
-          } else {
-            showToast('บันทึกไม่สำเร็จ: ' + (res && res.message ? res.message : ''), 'error');
-            if (typeof onCompleteCallback === 'function') onCompleteCallback(false);
-          }
-        })
-        .withFailureHandler(err => {
-          if (btn) { btn.disabled = false; btn.textContent = origBtnText; }
-          showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
-          if (typeof onCompleteCallback === 'function') onCompleteCallback(false);
-        })
-        .saveBureauSummariesBatch(payload);
+function updateSummaryChangedBadge() {
+  const badge = document.getElementById('summaryChangedBadge');
+  const cnt = countChangedSummaryBureaus();
+  if (badge) {
+    if (cnt > 0) {
+      badge.textContent = `⚡ แก้ไขยังไม่บันทึก ${cnt} หน่วย`;
+      badge.classList.remove('hidden');
     } else {
-      setTimeout(() => {
-        if (btn) { btn.disabled = false; btn.textContent = origBtnText; }
-        if (!STATE.bureauSummaries[storageKey]) STATE.bureauSummaries[storageKey] = {};
-        const nowStr = new Date().toLocaleDateString('th-TH') + ' ' + new Date().toTimeString().slice(0, 8);
-        rows.forEach(r => {
-          const oldObj = STATE.bureauSummaries[storageKey][r.bureauName];
-          const hasVal = Boolean(r.data._zeroReport) || Object.values(r.data).some(v => {
-            if (typeof v === 'boolean') return v === true;
-            if (typeof v === 'number') return v !== 0;
-            return String(v || '').trim() !== '';
-          });
-          if (!oldObj && !hasVal) return;
-          if (oldObj && JSON.stringify(oldObj.data) === JSON.stringify(r.data)) return;
-          STATE.demoRevisions.unshift({
-            updatedAt: nowStr,
-            formKey: storageKey,
-            bureauName: r.bureauName,
-            refDocId: '-',
-            actionType: oldObj ? 'อัปเดตทับยอดเดิม' : 'บันทึกยอดใหม่',
-            oldSummary: oldObj ? 'ยอดเดิมก่อนบันทึกทับ' : '(ไม่มีข้อมูลเดิม)',
-            newSummary: r.summaryText
-          });
-          STATE.bureauSummaries[storageKey][r.bureauName] = {
-            updatedAt: nowStr,
-            reportPeriod: reportPeriod,
-            data: r.data
-          };
-        });
-        initSummaryDraft();
-        renderSummaryView();
-        showToast('บันทึกทับข้อมูลสรุปเรียบร้อยแล้ว (โหมดทดสอบ)', 'success');
-        if (typeof onCompleteCallback === 'function') onCompleteCallback(true);
-      }, 160);
+      badge.classList.add('hidden');
     }
   }
+  if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.refresh === 'function') {
+    // อัปเดต Sticky Save Bar ให้ซิงก์กับการแก้ไขตารางหลักด้วย
+    clearTimeout(window._crsStickySyncT);
+    window._crsStickySyncT = setTimeout(() => {
+      if (STATE.activeTab === 'SUMMARY' && !window.CRSBureauDrilldown.getActiveFocusBureau(STATE.summaryFormKey)) {
+        window.CRSBureauDrilldown.refresh();
+      }
+    }, 80);
+  }
+}
 
-  /**
-   * ส่งออกข้อมูลหน้าสรุปเป็นไฟล์ CSV (รองรับภาษาไทย BOM เปิดใน Excel ไม่เพี้ยน)
-   */
-  function exportSummaryCSV() {
-    const formDef = getActiveSummaryFormDef();
+// ==========================================================================
+// 7. การบันทึกข้อมูล (ปุ่มบันทึกด้านบนฉลาดตาม Layout แบบที่ 1) & ส่งออก CSV
+// ==========================================================================
+function saveSummaryBatch(onCompleteCb) {
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) {
+    if (typeof onCompleteCb === 'function') onCompleteCb(false);
+    return;
+  }
 
-    if (formDef.key === 'FORM_1_2' && typeof exportForm12RosterCSV === 'function') {
-      exportForm12RosterCSV();
-      return;
-    }
-    if (formDef.key === 'FORM_TAMBON' && typeof exportFormTambonCSV === 'function') {
-      exportFormTambonCSV();
-      return;
-    }
-    if (formDef.key === 'FORM_WORKGROUP' && typeof exportFormWorkgroupCSV === 'function') {
-      exportFormWorkgroupCSV();
-      return;
-    }
-    if (isProjectDetailFormDef(formDef) && typeof exportProjectFormCSV === 'function') {
-      exportProjectFormCSV();
-      return;
-    }
-
-    const reportPeriod = getElVal('summaryReportPeriod', '').trim() || '-';
-    const csvCell = (v) => '"' + String(v != null ? v : '').replace(/"/g, '""') + '"';
-    const targetUnits = getTargetUnitsForFormJS(formDef.key);
-
-    const cols = formDef.columns || [];
-    const headers = ['ลำดับ', 'บช./ภ./หน่วย', 'รอบรายงาน', ...cols.map(c => c.label), 'สถานะรายงาน'];
-    const csvRows = [headers.map(csvCell).join(',')];
-
-    const totals = cols.map(() => 0);
-    const nonEmpty = cols.map(() => 0);
-
-    targetUnits.forEach((bName, idx) => {
-      const d = STATE.summaryDraft[bName] || {};
-      const vals = cols.map((c, cIdx) => {
-        if (isNumericSummaryCol(c.type)) {
-          const v = (c.type === 'computed') ? computeSummaryColumnValue(d, c) : parseCleanSummaryNum(d[c.key]);
-          totals[cIdx] += v;
-          return v;
-        }
-        const s = String(d[c.key] || '').trim();
-        if (s) nonEmpty[cIdx]++;
-        return csvCell(s);
+  // โหมด Layout แบบที่ 1: หากกำลังเปิดแท็บเฉพาะ บช. หรือมีราย บก. แก้ไขค้างไว้ -> สั่งบันทึกราย บก. ทันที (ไม่บันทึกทับมั่ว)
+  if (window.CRSBureauDrilldown && window.CRSBureauDrilldown.isEditableDivForm(formDef.key)) {
+    const activeFocus = window.CRSBureauDrilldown.getActiveFocusBureau(formDef.key);
+    const hasDivDirty = window.CRSBureauDrilldown.hasUnsavedDivisionChanges(formDef.key);
+    if (activeFocus || hasDivDirty) {
+      window.CRSBureauDrilldown.saveAllDirtyDivisions(formDef.key, (ok) => {
+        if (typeof onCompleteCb === 'function') onCompleteCb(Boolean(ok));
       });
-      const statusTxt = d._isNA ? 'N/A' : (d._zeroReport ? 'ไม่มีเหตุ (0)' : (hasBureauMeaningfulData(bName, formDef) ? 'รายงานแล้ว' : 'ยังไม่บันทึก'));
-      csvRows.push([idx + 1, csvCell(bName), csvCell(reportPeriod), ...vals, csvCell(statusTxt)].join(','));
-    });
-
-    const totalCells = cols.map((c, i) => {
-      if (isNumericSummaryCol(c.type)) return totals[i];
-      if (c.type === 'link') return csvCell(`มีลิงก์ ${nonEmpty[i]}/${targetUnits.length} หน่วย`);
-      if (c.type === 'division') return csvCell(`ระบุหน่วยเด่น ${nonEmpty[i]}/${targetUnits.length} หน่วย`);
-      return csvCell(nonEmpty[i] > 0 ? `บันทึกแล้ว ${nonEmpty[i]} หน่วย` : '-');
-    });
-
-    csvRows.push(['', csvCell('รวมทั้ง ' + STATE.orgName), '', ...totalCells, ''].join(','));
-
-    const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `สรุป_${formDef.key}_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showToast('ส่งออกไฟล์ Excel (CSV) เรียบร้อยแล้ว', 'success');
+      return;
+    }
   }
+
+  // หากเป็นฟอร์มเฉพาะทาง/โครงการฯ ให้แจ้งเตือนหรือไปที่ตารางกรอกรายละเอียด
+  if (isDetailOnlyFormDef(formDef)) {
+    const extraPanel = document.getElementById('summaryExtraPanel');
+    if (extraPanel && extraPanel.scrollIntoView) {
+      extraPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    showToast('กรุณากดปุ่มบันทึกในตารางกรอกรายละเอียดด้านล่าง', 'info');
+    if (typeof onCompleteCb === 'function') onCompleteCb(false);
+    return;
+  }
+
+  const storageKey = getActiveSummaryStorageKey(formDef);
+  const targets = getTargetUnitsForFormJS(formDef.key);
+  const reportPeriod = getElVal('summaryReportPeriod', '').trim();
+
+  const rowsPayload = targets.map(uName => {
+    const clean = buildCleanUnitRecord(formDef, (STATE.summaryDraft && STATE.summaryDraft[uName]) ? STATE.summaryDraft[uName] : {});
+    return {
+      bureauName: uName,
+      data: clean
+    };
+  });
+
+  const btn = document.getElementById('summarySaveBtn');
+  const origBtnTxt = btn ? btn.textContent : '💾 บันทึกทับยอด';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ กำลังบันทึก...';
+  }
+
+  const finishSave = (res) => {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origBtnTxt;
+    }
+    if (!STATE.bureauSummaries) STATE.bureauSummaries = {};
+    if (res && res.bureauSummariesForForm) {
+      STATE.bureauSummaries[storageKey] = res.bureauSummariesForForm;
+    } else {
+      const nextMap = {};
+      const ts = (res && res.timestamp) ? res.timestamp : new Date().toLocaleString('th-TH');
+      rowsPayload.forEach(item => {
+        nextMap[item.bureauName] = {
+          data: item.data,
+          updatedAt: ts,
+          reportPeriod: reportPeriod
+        };
+      });
+      STATE.bureauSummaries[storageKey] = nextMap;
+    }
+
+    initSummaryDraft();
+    renderSummaryView();
+    if (typeof renderHomeView === 'function' && STATE.activeTab === 'HOME') renderHomeView();
+    showToast((res && res.message) ? res.message : `บันทึกยอด ${formDef.short} เรียบร้อยแล้ว`, 'success');
+    if (typeof onCompleteCb === 'function') onCompleteCb(true);
+  };
+
+  if (IS_GAS) {
+    google.script.run
+      .withSuccessHandler(res => {
+        if (res && res.success) {
+          finishSave(res);
+        } else {
+          if (btn) { btn.disabled = false; btn.textContent = origBtnTxt; }
+          showToast('บันทึกไม่สำเร็จ: ' + (res && res.message ? res.message : ''), 'error');
+          if (typeof onCompleteCb === 'function') onCompleteCb(false);
+        }
+      })
+      .withFailureHandler(err => {
+        if (btn) { btn.disabled = false; btn.textContent = origBtnTxt; }
+        showToast('เกิดข้อผิดพลาดในการบันทึก: ' + (err && err.message ? err.message : String(err)), 'error');
+        if (typeof onCompleteCb === 'function') onCompleteCb(false);
+      })
+      .saveBureauSummariesBatch({
+        formKey: storageKey,
+        baseFormKey: formDef.key,
+        periodKey: (formDef.periodMode === 'SEMI_ANNUAL') ? (STATE.summarySemiPeriod === '12M' ? '12M' : '6M') : '',
+        formTitle: formDef.title || formDef.short,
+        reportPeriod: reportPeriod,
+        rows: rowsPayload,
+        columns: formDef.columns || []
+      });
+  } else {
+    setTimeout(() => {
+      finishSave({
+        success: true,
+        timestamp: 'โหมดทดสอบ',
+        message: `บันทึกยอด ${formDef.short} (${targets.length} หน่วย) เรียบร้อยแล้ว (โหมดทดสอบ)`
+      });
+    }, 180);
+  }
+}
+
+/**
+ * ส่งออกไฟล์ CSV (UTF-8 BOM) — ฉลาดตาม Layout แบบที่ 1:
+ *   - หากกำลังเจาะดูเฉพาะ บช. (เช่น บช.น.) -> ส่งออกเฉพาะ บก.น.1–9 ของ บช.น. ทันที
+ *   - หากกำลังดูภาพรวม -> ส่งออกตารางภาพรวมทุกหน่วย
+ */
+function exportSummaryCSV() {
+  closeSummaryMoreMenu();
+  const formDef = getActiveSummaryFormDef();
+  if (!formDef) return;
+
+  // โหมดเจาะเฉพาะ บช. ในแบบที่ 1 -> ส่งออกเฉพาะ บก.น.1–9 / ภ.จว. ของ บช. นั้น
+  if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.exportFocusedBureauCSV === 'function') {
+    if (window.CRSBureauDrilldown.exportFocusedBureauCSV()) {
+      return;
+    }
+  }
+
+  const targets = getTargetUnitsForFormJS(formDef.key);
+  const cols = formDef.columns || [];
+  const reportPeriod = getElVal('summaryReportPeriod', '').trim() || '-';
+  const csvCell = (v) => '"' + String(v != null ? v : '').replace(/"/g, '""') + '"';
+
+  const headers = ['ลำดับ', 'บช./ภ./หน่วย', 'รอบรายงาน', ...cols.map(c => c.group ? `${c.group} - ${c.label}` : c.label), 'สถานะ'];
+  const lines = [headers.map(csvCell).join(',')];
+
+  targets.forEach((uName, idx) => {
+    const d = (STATE.summaryDraft && STATE.summaryDraft[uName]) ? STATE.summaryDraft[uName] : {};
+    const isNA = Boolean(d._isNA);
+    const isZero = Boolean(d._zeroReport);
+    const hasData = hasBureauMeaningfulData(uName, formDef);
+    const statusTxt = isNA ? 'N/A' : (isZero ? 'ไม่มีเหตุ (0)' : (hasData ? 'รายงานแล้ว' : 'ยังไม่ส่ง'));
+
+    const vals = cols.map(c => {
+      if (isNA) return isNumericSummaryCol(c.type) ? 0 : csvCell('N/A');
+      if (isNumericSummaryCol(c.type)) {
+        if (isDetailOnlyFormDef(formDef) && c.key === formDef.primaryMetricKey) {
+          return getSummaryPrimaryValueForBureau(uName, formDef);
+        }
+        return computeSummaryColumnValue(d, c);
+      }
+      return csvCell(d[c.key] || '');
+    });
+
+    lines.push([idx + 1, csvCell(uName), csvCell(reportPeriod), ...vals, csvCell(statusTxt)].join(','));
+  });
+
+  // แถวรวมท้ายตาราง
+  const totVals = cols.map(c => {
+    if (!isNumericSummaryCol(c.type)) return '';
+    if (isDetailOnlyFormDef(formDef) && c.key === formDef.primaryMetricKey) {
+      return targets.reduce((s, u) => s + getSummaryPrimaryValueForBureau(u, formDef), 0);
+    }
+    return getSummaryColumnTotal(c.key);
+  });
+  lines.push(['', csvCell(`รวมทั้งสิ้น (${targets.length} หน่วย)`), '', ...totVals, ''].join(','));
+
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `สรุป_${formDef.key}_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`ส่งออกไฟล์ CSV ของ ${formDef.short} เรียบร้อยแล้ว`, 'success');
+}
+
+// ==========================================================================
+// 8. แดชบอร์ดกราฟ, เมนูเครื่องมือเพิ่มเติม, ค้นหาฟอร์มด่วน และประวัติค่าเดิม
+// ==========================================================================
+function renderSummaryDashboardSection() {
+  const sec = document.getElementById('summaryDashboardSection');
+  const toggleBtn = document.getElementById('toggleDashboardBtn');
+  const visible = (STATE.summaryDashboardVisible !== false);
+
+  if (sec) sec.classList.toggle('hidden', !visible);
+  if (toggleBtn) toggleBtn.textContent = visible ? '📊 ซ่อนกราฟ/การ์ดสรุป' : '📊 แสดงกราฟ/การ์ดสรุป';
+
+  if (!visible) return;
+  if (typeof renderSummaryKpiCards === 'function') renderSummaryKpiCards();
+  if (typeof renderSummaryCharts === 'function') renderSummaryCharts();
+}
+
+function scheduleSummaryDashboardUpdate() {
+  clearTimeout(SUMMARY_ENGINE_STATE.dashboardDebounceTimer);
+  SUMMARY_ENGINE_STATE.dashboardDebounceTimer = setTimeout(() => {
+    if (STATE && STATE.activeTab === 'SUMMARY') {
+      renderSummaryDashboardSection();
+    }
+  }, 110);
+}
+
+function toggleSummaryDashboard() {
+  STATE.summaryDashboardVisible = (STATE.summaryDashboardVisible === false);
+  closeSummaryMoreMenu();
+  renderSummaryDashboardSection();
+}
+
+function toggleSummaryMoreMenu() {
+  const dd = document.getElementById('summaryMoreMenuDropdown');
+  const btn = document.getElementById('summaryMoreMenuBtn');
+  if (!dd) return;
+  const willOpen = dd.classList.contains('hidden');
+  dd.classList.toggle('hidden', !willOpen);
+  if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+}
+
+function closeSummaryMoreMenu() {
+  const dd = document.getElementById('summaryMoreMenuDropdown');
+  const btn = document.getElementById('summaryMoreMenuBtn');
+  if (dd) dd.classList.add('hidden');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function bindSummaryMoreMenuOutsideClick() {
+  if (SUMMARY_ENGINE_STATE.moreMenuBound) return;
+  SUMMARY_ENGINE_STATE.moreMenuBound = true;
+  document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('summaryMoreMenuWrap');
+    if (wrap && !wrap.contains(e.target)) closeSummaryMoreMenu();
+    const qjInp = document.getElementById('summaryQuickJumpInput');
+    const qjDd = document.getElementById('summaryQuickJumpDropdown');
+    if (qjDd && qjInp && !qjInp.contains(e.target) && !qjDd.contains(e.target)) {
+      qjDd.classList.add('hidden');
+    }
+  });
+}
+
+function onSummaryQuickJumpInput(rawQuery) {
+  const dd = document.getElementById('summaryQuickJumpDropdown');
+  if (!dd) return;
+  const q = (typeof normalizeThaiDigitsJS === 'function' ? normalizeThaiDigitsJS(String(rawQuery || '').trim()) : String(rawQuery || '').trim()).toLowerCase();
+  const allKeys = (typeof ORDERED_ALL_FORM_KEYS !== 'undefined' && Array.isArray(ORDERED_ALL_FORM_KEYS))
+    ? ORDERED_ALL_FORM_KEYS
+    : Object.keys(STATE.formSchemas || {});
+
+  const matches = allKeys.map(fk => getFormSchemaByKey(fk)).filter(sc => {
+    if (!sc) return false;
+    if (!q) return true;
+    const hay = [sc.key, sc.docNo, sc.short, sc.title].join(' ').toLowerCase();
+    return hay.includes(q);
+  }).slice(0, 12);
+
+  SUMMARY_ENGINE_STATE.quickJumpMatches = matches;
+  SUMMARY_ENGINE_STATE.quickJumpActiveIdx = 0;
+
+  if (!matches.length) {
+    dd.innerHTML = '<div class="p-3 text-center text-xs text-slate-400">ไม่พบแบบฟอร์มที่ตรงกัน</div>';
+    dd.classList.remove('hidden');
+    return;
+  }
+
+  dd.innerHTML = matches.map((sc, idx) => `
+    <button type="button" onclick="selectSummaryQuickJump('${escapeJs(sc.key)}')"
+      class="w-full text-left px-3 py-2 hover:bg-blue-50 transition flex items-center justify-between gap-2 text-xs ${idx === 0 ? 'bg-blue-50/40' : ''}">
+      <div class="min-w-0">
+        <div class="font-bold text-navy-900 truncate">${escapeHtml(sc.short)}</div>
+        <div class="text-[10px] text-slate-500 truncate">${escapeHtml(sc.docNo || sc.key)}</div>
+      </div>
+      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">${sc.group === 'WEEKLY' ? 'งานประจำ' : 'โครงการฯ'}</span>
+    </button>`).join('');
+  dd.classList.remove('hidden');
+}
+
+function onSummaryQuickJumpKeyDown(evt) {
+  if (!evt) return;
+  const dd = document.getElementById('summaryQuickJumpDropdown');
+  if (evt.key === 'Escape') {
+    if (dd) dd.classList.add('hidden');
+    return;
+  }
+  if (evt.key === 'Enter' && SUMMARY_ENGINE_STATE.quickJumpMatches.length > 0) {
+    evt.preventDefault();
+    const picked = SUMMARY_ENGINE_STATE.quickJumpMatches[0];
+    if (picked) selectSummaryQuickJump(picked.key);
+  }
+}
+
+function selectSummaryQuickJump(formKey) {
+  const inp = document.getElementById('summaryQuickJumpInput');
+  const dd = document.getElementById('summaryQuickJumpDropdown');
+  if (inp) inp.value = '';
+  if (dd) dd.classList.add('hidden');
+  switchSummaryForm(formKey);
+}
+
+// ==========================================================================
+// 9. หน้าต่างดูประวัติการอัปเดตตัวเลขย้อนหลัง (Revision History Modal)
+// ==========================================================================
+function openRevisionModal() {
+  closeSummaryMoreMenu();
+  const modal = document.getElementById('revisionModal');
+  const body = document.getElementById('revisionModalBody');
+  const formDef = getActiveSummaryFormDef();
+  if (!modal || !body || !formDef) return;
+
+  const storageKey = getActiveSummaryStorageKey(formDef);
+  setElText('revisionModalSub', `แบบฟอร์ม: ${formDef.short} (${storageKey})`);
+  body.innerHTML = '<div class="p-6 text-center text-xs text-slate-500 font-semibold">⏳ กำลังโหลดประวัติค่าเดิมจาก Google Sheets...</div>';
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+
+  const renderRows = (list) => {
+    if (!Array.isArray(list) || !list.length) {
+      body.innerHTML = '<div class="p-8 text-center text-xs text-slate-400 bg-white rounded-xl border border-slate-200">ยังไม่มีประวัติการบันทึกทับในแบบฟอร์มนี้</div>';
+      return;
+    }
+    body.innerHTML = list.map(it => `
+      <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5 text-xs shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded-md bg-navy-900 text-amber-300 font-bold text-[11px]">${escapeHtml(it.bureauName || '-')}</span>
+            <span class="font-bold text-slate-700">${escapeHtml(it.actionType || 'อัปเดตข้อมูล')}</span>
+          </div>
+          <span class="text-[11px] text-slate-400">${escapeHtml(it.timestamp || '-')}</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200">
+            <p class="text-[10px] font-bold text-slate-500">ค่าเดิม (ก่อนทับ):</p>
+            <p class="text-[11px] text-slate-700 mt-0.5 break-words">${escapeHtml(it.oldSummary || '-')}</p>
+          </div>
+          <div class="p-2 rounded-lg bg-emerald-50/70 border border-emerald-200">
+            <p class="text-[10px] font-bold text-emerald-700">ค่าใหม่ (หลังบันทึก):</p>
+            <p class="text-[11px] text-emerald-900 font-semibold mt-0.5 break-words">${escapeHtml(it.newSummary || '-')}</p>
+          </div>
+        </div>
+      </div>`).join('');
+  };
+
+  if (IS_GAS) {
+    google.script.run
+      .withSuccessHandler(res => {
+        if (res && res.success) renderRows(res.history || res.revisions || []);
+        else body.innerHTML = `<div class="p-6 text-center text-xs text-rose-600">โหลดประวัติไม่สำเร็จ: ${escapeHtml((res && res.message) || '')}</div>`;
+      })
+      .withFailureHandler(err => {
+        body.innerHTML = `<div class="p-6 text-center text-xs text-rose-600">เกิดข้อผิดพลาด: ${escapeHtml(err && err.message ? err.message : String(err))}</div>`;
+      })
+      .getRevisionHistory(storageKey);
+  } else {
+    setTimeout(() => {
+      renderRows([{
+        timestamp: 'โหมดทดสอบ Preview',
+        bureauName: 'บช.น.',
+        actionType: 'รวมยอดจากราย บก./ภ.จว.',
+        oldSummary: '(ไม่มีข้อมูลเดิม)',
+        newSummary: 'บันทึกทดสอบผ่าน Layout แบบที่ 1'
+      }]);
+    }, 150);
+  }
+}
+
+function closeRevisionModal() {
+  const modal = document.getElementById('revisionModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
