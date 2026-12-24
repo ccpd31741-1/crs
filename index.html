@@ -44,8 +44,8 @@
     };
   </script>
 
-  <!-- ดึงไฟล์สไตล์ Enterprise Design System (แพ็กเกจ A+) จาก styles.css -->
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <!-- ดึงไฟล์สไตล์ Enterprise Design System (แพ็กเกจ A+ v8) จาก styles.css -->
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
@@ -1250,7 +1250,7 @@
                 </button>
               </div>
               <p class="text-sm text-slate-500 mt-0.5">
-                เลือกหมวดหรือค้นหาด่วนด้านล่าง &bull; กด <b>Enter / ↑↓</b> เลื่อนแถวเหมือน Excel &bull; วาง <b>Ctrl+V</b> ได้ทันที &bull; รองรับแยกรอบ 6/12 เดือน
+                เลือกหมวดหรือค้นหาด่วนด้านล่าง &bull; คลิกแท่งกราฟหรือกด <b>▶ บช.</b> เพื่อเจาะดูราย บก./ภ.จว. &bull; วาง <b>Ctrl+V</b> ได้ทันที
               </p>
             </div>
 
@@ -1362,7 +1362,7 @@
             </div>
           </div>
 
-          <!-- ==================== โซนการ์ดสรุปข้อมูล + กราฟ (คงการแสดงผลเริ่มต้นเหมือนเดิม 100%) ==================== -->
+          <!-- ==================== โซนการ์ดสรุปข้อมูล + กราฟ (รองรับคลิกเจาะราย บก./ภ.จว.) ==================== -->
           <div id="summaryDashboardSection" class="space-y-4">
             <div id="summaryKpiCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
@@ -1371,7 +1371,7 @@
                 <div class="flex items-start justify-between gap-2 mb-2">
                   <div>
                     <h4 id="chartPrimaryTitle" class="text-sm font-bold text-navy-900">กราฟเปรียบเทียบรายกองบัญชาการ</h4>
-                    <p id="chartPrimarySub" class="text-[11px] text-slate-500">อัปเดตสดทันทีเมื่อพิมพ์แก้ไขตัวเลขในตาราง</p>
+                    <p id="chartPrimarySub" class="text-[11px] text-slate-500">คลิกแท่ง บช. หรือเลือกจากตัวกรองด้านขวาเพื่อเจาะดูราย บก./ภ.จว. สดทันที</p>
                   </div>
                   <span id="chartPrimaryBadge" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-navy-50 text-navy-800 shrink-0">10 บช.</span>
                 </div>
@@ -1401,8 +1401,8 @@
               <div>
                 <h3 id="summaryTableTitle" class="text-sm sm:text-base font-bold">ตารางสรุป</h3>
                 <p id="summaryTableSub" class="text-[11px] text-blue-200">
-    คลิกปุ่ม <b>▶</b> หน้าชื่อ บช. เพื่อกางดู/กรอกรายละเอียดราย บก./ภ.จว. &bull; ช่องสีฟ้า (รวมทั้งสิ้น) พิมพ์กรอกเองได้อิสระ &bull; ช่องสีเหลือง = มีการแก้ไขจากค่าเดิม (ยังไม่บันทึก)
-  </p>
+                  คลิกปุ่ม <b>▶</b> หน้าชื่อ บช. เพื่อกางดู/กรอกรายละเอียดราย บก./ภ.จว. &bull; ช่องสีฟ้า (รวมทั้งสิ้น) พิมพ์กรอกเองได้อิสระ &bull; ช่องสีเหลือง = มีการแก้ไขจากค่าเดิม (ยังไม่บันทึก)
+                </p>
               </div>
               <div class="flex items-center gap-2 no-print">
                 <button id="summaryAutoSumAllBtn" type="button" onclick="applyAllSuggestedTotals()"
@@ -1572,7 +1572,7 @@
               <div class="flex flex-wrap items-start justify-between gap-2 mb-2.5">
                 <div class="min-w-0">
                   <h4 id="execChart1Title" class="text-sm font-bold text-navy-900">1. เปรียบเทียบรายกองบัญชาการ (สลับแบบฟอร์มได้)</h4>
-                  <p id="execChart1Sub" class="text-[11px] text-slate-500">เลือกแบบฟอร์มที่ต้องการเปรียบเทียบได้ทันทีจากตัวเลือกด้านขวา</p>
+                  <p id="execChart1Sub" class="text-[11px] text-slate-500">เลือกแบบฟอร์มหรือคลิกแท่ง บช. เพื่อเจาะดูระดับ บก./ภ.จว. ได้ทันที</p>
                 </div>
                 <select id="execChart1FormSelect" onchange="renderExecChart1()"
                   class="no-print px-2.5 py-1 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-navy-900 outline-none focus:ring-2 focus:ring-navy-600 max-w-[210px] cursor-pointer">
@@ -1616,7 +1616,7 @@
               <div class="flex flex-wrap items-start justify-between gap-2 mb-2.5">
                 <div>
                   <h4 id="execChart4Title" class="text-sm font-bold text-navy-900">4. สัดส่วนบุคคลคลุ้มคลั่งและพื้นที่สื่อประชาสัมพันธ์</h4>
-                  <p id="execChart4Sub" class="text-[11px] text-slate-500">สลับดูสัดส่วนคนคลุ้มคลั่ง 4 ประเภท หรือ 5 ช่องทาง Social Media</p>
+                  <p id="execChart4Sub" class="text-[11px] text-slate-500">สลับดูสัดส่วนคนคลุ้มคลั่ง (ฟอร์ม 4 / ฟอร์ม 7) หรือ 5 ช่องทาง Social Media</p>
                 </div>
                 <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200 no-print">
                   <button type="button" data-exec4mode="MEDIA" onclick="setExecChart4Mode('MEDIA')"
@@ -1625,7 +1625,7 @@
                   </button>
                   <button type="button" data-exec4mode="MENTAL" onclick="setExecChart4Mode('MENTAL')"
                     class="exec-c4-btn px-2 py-0.5 rounded-md text-[11px] font-bold text-slate-600 hover:bg-white transition">
-                    🚨 คลุ้มคลั่ง (4)
+                    🚨 คลุ้มคลั่ง (4/7)
                   </button>
                 </div>
               </div>
@@ -1676,7 +1676,7 @@
               <div>
                 <h3 id="execScorecardTitle" class="text-sm sm:text-base font-bold">📋 ตารางสรุปตัวเลขรวมทุกแบบฟอร์ม (Master Scorecard)</h3>
                 <p id="execScorecardSub" class="text-[11px] text-blue-200">
-                  แสดงยอดรวม ตัวชี้วัดสำคัญ หน่วยยอดสูงสุด และความครบถ้วนของแต่ละแบบฟอร์ม &bull; คลิก "เจาะลึก" เพื่อเปิดกราฟและตารางเต็ม
+                  แสดงยอดรวม ตัวชี้วัดสำคัญ หน่วยยอดสูงสุด (คลิกเพื่อเจาะราย บก.) และความครบถ้วนของแต่ละแบบฟอร์ม &bull; คลิก "เจาะลึก" เพื่อเปิดกราฟและตารางเต็ม
                 </p>
               </div>
               <div class="flex items-center gap-2 no-print">
@@ -2373,19 +2373,19 @@
 
   <!-- 2. โมดูลหน้า 1 (ภาพรวม & กำหนดส่ง), หน้า 2 (งานประจำ), หน้า 3 (โครงการ 2570) และ หน้า 4 (คัดแยกไฟล์ Clean Compact) -->
   <script src="JS_02_Tracker.js?v=2"></script>
-  <script src="JS_02B_Home_Projects.js?v=3"></script>
+  <script src="JS_02B_Home_Projects.js?v=4"></script>
   <script src="JS_03_Files_Upload.js?v=5"></script>
 
-  <!-- 3. โมดูลหน้า 5 (แกนหลักตารางสรุป 27 ฟอร์ม + แดชบอร์ด KPI/กราฟ/LINE) -->
+  <!-- 3. โมดูลหน้า 5 (แกนหลักตารางสรุป 27 ฟอร์ม + แดชบอร์ด KPI/กราฟเจาะราย บก./LINE) -->
   <script src="JS_04_Summary_Engine.js?v=2"></script>
-  <script src="JS_05_Summary_Dashboard.js?v=2"></script>
+  <script src="JS_05_Summary_Dashboard.js?v=3"></script>
 
-  <!-- 4. โมดูลแบบฟอร์มกรอกรายละเอียดเฉพาะทางเดิม + เครื่องยนต์กลางเอกสารโครงการ 2570 -->
+  <!-- 4. โมดูลแบบฟอร์มกรอกรายละเอียดเฉพาะทางเดิม + เครื่องยนต์กลางเอกสารโครงการ 2570 + แดชบอร์ดผู้บริหาร -->
   <script src="JS_Form_1_2_Roster.js?v=2"></script>
   <script src="JS_Form_Tambon.js?v=2"></script>
   <script src="JS_Form_Workgroup.js?v=2"></script>
   <script src="JS_Project_Forms.js?v=2"></script>
-  <script src="JS_06_Executive_Board.js?v=2"></script>
+  <script src="JS_06_Executive_Board.js?v=3"></script>
 
   <!-- 5. โมดูลเสริมนำเข้าข้อมูลอัจฉริยะ (V3 Wizard 1→2→3) -->
   <script src="JS_07_Smart_Import.js?v=4"></script>
@@ -2394,9 +2394,9 @@
   <script src="JS_08_Row_Status_Tracker.js?v=3"></script>
 
   <!-- 7. โมดูลเสริมแพ็กเกจ A+ (Sidebar พับได้, Mobile Drawer, War-Room Dark Mode, KPI Count-Up, Bot Health Monitor) -->
-  <script src="JS_09_Enterprise_UI.js?v=2"></script>
+  <script src="JS_09_Enterprise_UI.js?v=3"></script>
 
-  <!-- 8. โมดูลตารางภาพรวม บช. กดคลี่ดู/กรอกรายละเอียดราย บก./ภ.จว. แบบครบชุด (Hybrid Roll-Up + โครงการฯ) -->
-  <script src="JS_10_Bureau_Drilldown.js?v=1"></script>
+  <!-- 8. โมดูลตารางภาพรวม บช. กดคลี่ดู/กรอกรายละเอียดราย บก./ภ.จว. แบบครบชุด (Hybrid Roll-Up + เชื่อมกราฟเจาะราย บก.) -->
+  <script src="JS_10_Bureau_Drilldown.js?v=2"></script>
 </body>
 </html>
