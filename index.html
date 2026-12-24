@@ -1235,7 +1235,7 @@
         </section>
 
         <!-- ================================================================== -->
-        <!-- หน้า 5: สรุปตัวเลข & กราฟ (ครบ 27 แบบฟอร์ม จัด 4 หมวด + ปักหมุด)   -->
+        <!-- หน้า 5: สรุปตัวเลข & กราฟ (ครบ 27 แบบฟอร์ม Layout แบบที่ 1)       -->
         <!-- ================================================================== -->
         <section id="view-SUMMARY" class="hidden space-y-4 animate-fade-in">
           <!-- หัวข้อ + ปุ่มเครื่องมือด้านบน -->
@@ -1250,12 +1250,12 @@
                 </button>
               </div>
               <p class="text-sm text-slate-500 mt-0.5">
-                เลือกหมวดหรือค้นหาด่วนด้านล่าง &bull; คลิกแท่งกราฟหรือกด <b>▶ บช.</b> เพื่อเจาะดูราย บก./ภ.จว. &bull; วาง <b>Ctrl+V</b> ได้ทันที
+                เลือกหมวดหรือค้นหาด่วนด้านล่าง &bull; เลือกชื่อ <b>บช.</b> บนแถบหน่วยหรือคลิกแท่งกราฟเพื่อเจาะดูราย บก./ภ.จว. &bull; วาง <b>Ctrl+V</b> / บันทึก <b>Ctrl+S</b> ได้ทันที
               </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 no-print">
-              <!-- ปุ่มหลัก: Smart Paste (แทรกโดย JS_07), บันทึกทับยอด (สลับเป็น ⬇ ไปตารางล่างโดย JS_08), ส่ง LINE -->
+              <!-- ปุ่มหลัก: Smart Paste (แทรกโดย JS_07), บันทึกทับยอด (ฉลาดตามแท็บ บช. แบบที่ 1), ส่ง LINE -->
               <button id="summarySaveBtn" type="button" onclick="saveSummaryBatch()"
                 class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-60">
                 💾 บันทึกทับยอด
@@ -1362,7 +1362,7 @@
             </div>
           </div>
 
-          <!-- ==================== โซนการ์ดสรุปข้อมูล + กราฟ (รองรับคลิกเจาะราย บก./ภ.จว.) ==================== -->
+          <!-- ==================== โซนการ์ดสรุปข้อมูล + กราฟ (ซิงก์ตาม บช. ที่เลือก 100%) ==================== -->
           <div id="summaryDashboardSection" class="space-y-4">
             <div id="summaryKpiCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
@@ -1371,7 +1371,7 @@
                 <div class="flex items-start justify-between gap-2 mb-2">
                   <div>
                     <h4 id="chartPrimaryTitle" class="text-sm font-bold text-navy-900">กราฟเปรียบเทียบรายกองบัญชาการ</h4>
-                    <p id="chartPrimarySub" class="text-[11px] text-slate-500">คลิกแท่ง บช. หรือเลือกจากตัวกรองด้านขวาเพื่อเจาะดูราย บก./ภ.จว. สดทันที</p>
+                    <p id="chartPrimarySub" class="text-[11px] text-slate-500">คลิกแท่ง บช. หรือเลือกจากแถบหน่วยด้านบนเพื่อเจาะดูราย บก./ภ.จว. สดทันที</p>
                   </div>
                   <span id="chartPrimaryBadge" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-navy-50 text-navy-800 shrink-0">10 บช.</span>
                 </div>
@@ -1401,7 +1401,7 @@
               <div>
                 <h3 id="summaryTableTitle" class="text-sm sm:text-base font-bold">ตารางสรุป</h3>
                 <p id="summaryTableSub" class="text-[11px] text-blue-200">
-                  คลิกปุ่ม <b>▶</b> หน้าชื่อ บช. เพื่อกางดู/กรอกรายละเอียดราย บก./ภ.จว. &bull; ช่องสีฟ้า (รวมทั้งสิ้น) พิมพ์กรอกเองได้อิสระ &bull; ช่องสีเหลือง = มีการแก้ไขจากค่าเดิม (ยังไม่บันทึก)
+                  เลือกชื่อ <b>บช.</b> บนแถบด้านบน หรือกดปุ่ม <b>แยก บก. →</b> ข้างชื่อหน่วยเพื่อกรอกรายละเอียดราย บก./ภ.จว. &bull; ช่องสีฟ้า = รวมยอดอัตโนมัติ &bull; ช่องสีเหลือง = มีการแก้ไขยังไม่บันทึก
                 </p>
               </div>
               <div class="flex items-center gap-2 no-print">
@@ -2364,7 +2364,7 @@
   <!-- ==================== Toast แจ้งเตือน ==================== -->
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none no-print"></div>
 
-  <!-- ==================== เชื่อมต่อ Apps Script API + ดึงไฟล์ JavaScript 15 โมดูลตามลำดับ ==================== -->
+  <!-- ==================== เชื่อมต่อ Apps Script API + ดึงไฟล์ JavaScript 16 โมดูลตามลำดับ ==================== -->
   <!-- 0. ตัวกลางเชื่อมต่อ GitHub Pages <-> Google Apps Script (ต้องโหลดเป็นไฟล์แรกสุด) -->
   <script src="api-bridge.js?v=2"></script>
 
@@ -2376,9 +2376,9 @@
   <script src="JS_02B_Home_Projects.js?v=4"></script>
   <script src="JS_03_Files_Upload.js?v=5"></script>
 
-  <!-- 3. โมดูลหน้า 5 (แกนหลักตารางสรุป 27 ฟอร์ม + แดชบอร์ด KPI/กราฟเจาะราย บก./LINE) -->
-  <script src="JS_04_Summary_Engine.js?v=2"></script>
-  <script src="JS_05_Summary_Dashboard.js?v=3"></script>
+  <!-- 3. โมดูลหน้า 5 (แกนหลักตารางสรุป 27 ฟอร์ม + แดชบอร์ด KPI/กราฟ/LINE ซิงก์ตาม บช. แบบที่ 1) -->
+  <script src="JS_04_Summary_Engine.js?v=3"></script>
+  <script src="JS_05_Summary_Dashboard.js?v=4"></script>
 
   <!-- 4. โมดูลแบบฟอร์มกรอกรายละเอียดเฉพาะทางเดิม + เครื่องยนต์กลางเอกสารโครงการ 2570 + แดชบอร์ดผู้บริหาร -->
   <script src="JS_Form_1_2_Roster.js?v=2"></script>
@@ -2396,10 +2396,13 @@
   <!-- 7. โมดูลเสริมแพ็กเกจ A+ (Sidebar พับได้, Mobile Drawer, War-Room Dark Mode, KPI Count-Up, Bot Health Monitor) -->
   <script src="JS_09_Enterprise_UI.js?v=3"></script>
 
-  <!-- 8. โมดูลตารางภาพรวม บช. กดคลี่ดู/กรอกรายละเอียดราย บก./ภ.จว. แบบครบชุด (Hybrid Roll-Up + เชื่อมกราฟเจาะราย บก.) -->
-  <script src="JS_10_Bureau_Drilldown.js?v=2"></script>
+  <!-- 8. โมดูลแถบเลือกหน่วยแบบที่ 1 + กรอกรายละเอียดราย บก./ภ.จว. + Sticky Save Bar Ctrl+S (Hybrid Roll-Up) -->
+  <script src="JS_10_Bureau_Drilldown.js?v=3"></script>
 
   <!-- 9. โมดูลสร้างร่างรายงานตามนโยบาย ตร. รายไตรมาส (Word .doc + One Page A4 Infographic + จัดการภาพ 4 หมวด 1 QR Code) -->
   <script src="JS_11_Quarterly_Report.js?v=2"></script>
+
+  <!-- 10. โมดูลแถบเลือกหน่วยแบบที่ 1 + ตัวกรองย่อยระดับ บก./ภ.จว. และค้นหา สน./สภ. สำหรับ 18 ฟอร์มรายสถานี/โครงการฯ -->
+  <script src="JS_12_DetailForms_UX.js?v=1"></script>
 </body>
 </html>
