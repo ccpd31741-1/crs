@@ -1,18 +1,16 @@
 /**
  * ==========================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์ฝั่งหน้าเว็บที่ 6: JS_05_Summary_Dashboard.js (ฉบับอัปเกรด v2 — กราฟเจาะราย บก./ภ.จว. อัตโนมัติ)
+ * ไฟล์ฝั่งหน้าเว็บที่ 6: JS_05_Summary_Dashboard.js (ฉบับอัปเกรด v3 — Layout แบบที่ 1: KPI + กราฟ + LINE ซิงก์ตาม บช. 100%)
  * หน้าที่:
- *   1. สร้างการ์ดสรุปข้อมูล (KPI 4 ใบ) รองรับครบทั้ง 27 แบบฟอร์มมาตรฐาน + ฟอร์มใหม่ในอนาคต
- *   2. สร้างกราฟ Chart.js 2 ชุด พร้อมระบบเจาะลึกราย บก.น.1–9 / ภ.จว. (Bureau -> Division Drill-Down):
- *      - กดเลือกแท็บ บช. ในฟอร์ม 1.2 / 1-1 / 1-2 / โครงการฯ -> กราฟเปลี่ยนเป็น บก.น.1–9 / ภ.จว. ทันที
- *      - กดกางแถว ▶ บช. ในตารางหลัก 10 บช. -> กราฟเปลี่ยนเป็น บก.น.1–9 / ภ.จว. ทันที (ขยับสดตอนพิมพ์)
- *      - คลิกที่แท่งกราฟของ บช. ใดก็ได้บนกราฟซ้าย -> เจาะดูราย บก. ของ บช. นั้นทันที
- *      - มี Dropdown เลือกหน่วย + ปุ่ม "↩ กลับภาพรวม 10 บช." บนหัวการ์ดกราฟสลับดูไปมาได้ตลอดเวลา
+ *   1. สร้างการ์ดสรุปข้อมูล (KPI 4 ใบ) รองรับครบทั้ง 27 แบบฟอร์ม — เปลี่ยนเป็นยอดเฉพาะ บช. และ บก./ภ.จว. ทันทีเมื่อเลือก บช.
+ *   2. สร้างกราฟ Chart.js 2 ชุด ซิงก์กับแถบเลือกหน่วยแบบที่ 1 ([📊 ภาพรวม 10 บช.] [บช.น.] ... [ภ.9]):
+ *      - คลิกแท่งกราฟของ บช. หรือเลือกจากแถบหน่วยด้านบน -> สลับทั้ง KPI, กราฟ 2 ใบ และตารางเป็น บก.น.1–9 / ภ.จว. ทันที
  *      - กราฟขวาปรับสัดส่วนองค์ประกอบย่อยเจาะจงเฉพาะ บช. ที่กำลังดูให้อัตโนมัติ
- *   3. สร้างข้อความสรุปรายงานผู้บังคับบัญชาพร้อมคัดลอกส่ง LINE (ครบทั้ง 27 ฟอร์ม รวม FORM_7 เอกสารแนบ 2)
- *   4. วาดตารางเสริมเฉพาะแบบฟอร์ม (ฟอร์ม 2, 3, 4, 5, 7) และส่งต่อการวาดตารางกรอกรายละเอียด
- *      ไปยัง JS_Form_1_2_Roster, JS_Form_Tambon, JS_Form_Workgroup และ JS_Project_Forms
+ *   3. สร้างข้อความสรุปรายงานผู้บังคับบัญชาพร้อมคัดลอกส่ง LINE ครบทั้ง 27 ฟอร์ม:
+ *      - โหมดภาพรวม: สรุปภาพรวมทั้ง ตร. พร้อม บช. สูงสุดและ บช. ที่รอส่ง
+ *      - โหมดเจาะ บช.: สรุปเฉพาะ บช. ที่เลือก พร้อมความคืบหน้า บก. (x/y บก.), บก. สูงสุด และรายชื่อ บก. ที่ยังไม่ส่ง
+ *   4. วาดตารางสรุปเสริมเฉพาะแบบฟอร์ม (ฟอร์ม 2, 3, 4, 5, 7) ที่ปรับตัวเลขตาม บช. ที่เลือกอัตโนมัติ
  * ==========================================================================
  */
 
@@ -158,16 +156,16 @@ function getSummaryChartDrillBureau(formDef) {
   const fk = formDef.key;
   const targets = getTargetUnitsForFormJS(fk);
 
-  // 1) เช็กสถานะจาก JS_10_Bureau_Drilldown ก่อน (กรณีผู้ใช้กดกางแถว ▶ บช. ในตารางหลัก)
+  // 1) เช็กสถานะจากแถบเลือกหน่วยแบบที่ 1 (JS_10_Bureau_Drilldown) สำหรับฟอร์มกลุ่มที่ 1
   if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.isEditableDivForm === 'function' && window.CRSBureauDrilldown.isEditableDivForm(fk)) {
-    const ddBureau = window.CRSBureauDrilldown.getActiveChartDrillBureau(fk);
-    if (ddBureau && targets.includes(ddBureau)) {
-      SUMMARY_CHART_DRILL_STATE.byForm[fk] = ddBureau;
-      return ddBureau;
-    }
+    const ddBureau = window.CRSBureauDrilldown.getActiveFocusBureau
+      ? window.CRSBureauDrilldown.getActiveFocusBureau(fk)
+      : window.CRSBureauDrilldown.getActiveChartDrillBureau(fk);
+    SUMMARY_CHART_DRILL_STATE.byForm[fk] = (ddBureau && targets.includes(ddBureau)) ? ddBureau : '';
+    return SUMMARY_CHART_DRILL_STATE.byForm[fk];
   }
 
-  // 2) เช็กสถานะที่บันทึกไว้ใน SUMMARY_CHART_DRILL_STATE
+  // 2) เช็กสถานะที่บันทึกไว้ใน SUMMARY_CHART_DRILL_STATE (สำหรับ 1.2, 1-1, 1-2 และฟอร์มโครงการฯ)
   if (Object.prototype.hasOwnProperty.call(SUMMARY_CHART_DRILL_STATE.byForm, fk)) {
     const picked = SUMMARY_CHART_DRILL_STATE.byForm[fk];
     return (picked && targets.includes(picked)) ? picked : '';
@@ -177,7 +175,8 @@ function getSummaryChartDrillBureau(formDef) {
 }
 
 /**
- * ตั้งค่า บช. ที่ให้กราฟหน้า 5 เจาะดูราย บก./ภ.จว. (ส่ง '' เพื่อกลับไปภาพรวม 10 บช.)
+ * ตั้งค่า บช. ที่ให้หน้า 5 เจาะดูราย บก./ภ.จว. (ส่ง '' เพื่อกลับไปภาพรวม 10 บช.)
+ * ซิงก์ครบทั้งแถบเลือกหน่วย, การ์ด KPI 4 ใบ, กราฟ 2 ใบ และตารางกรอกด้านล่าง
  */
 function setSummaryChartDrillBureau(bureauName, formKeyOpt) {
   const formDef = formKeyOpt ? getFormSchemaByKey(formKeyOpt) : getActiveSummaryFormDef();
@@ -187,28 +186,53 @@ function setSummaryChartDrillBureau(bureauName, formKeyOpt) {
 
   SUMMARY_CHART_DRILL_STATE.byForm[fk] = cleanB;
 
-  // ซิงก์สถานะกับ JS_10_Bureau_Drilldown ด้วย (กรณีเป็นฟอร์มกลุ่มที่ 1)
+  // 1) ฟอร์มกลุ่มที่ 1: สลับแถบเลือกหน่วย + ตารางราย บก. ผ่าน JS_10_Bureau_Drilldown (ซึ่งจะรีเฟรช KPI + กราฟให้ครบ)
   if (window.CRSBureauDrilldown && typeof window.CRSBureauDrilldown.isEditableDivForm === 'function' && window.CRSBureauDrilldown.isEditableDivForm(fk)) {
-    window.CRSBureauDrilldown.setActiveChartDrillBureau(cleanB, fk, true);
+    window.CRSBureauDrilldown.setFocusBureau(cleanB, fk, false);
+    return;
   }
 
-  // หากเป็นฟอร์มโครงการฯ และเลือก บช. ที่ยังไม่ได้โหลด cache ให้โหลดอัตโนมัติ
-  if (cleanB && typeof isProjectDetailFormDef === 'function' && isProjectDetailFormDef(formDef) && typeof fetchProjectDetailsSlot === 'function') {
-    const pk = (formDef.periodMode === 'SEMI_ANNUAL') ? (STATE.summarySemiPeriod === '12M' ? '12M' : '6M') : 'INIT';
-    const slotKey = `${fk}__${pk}`;
-    if (!STATE.projectDetailsCache || !STATE.projectDetailsCache[slotKey]) {
-      fetchProjectDetailsSlot(fk, pk, () => {
-        if (STATE.activeTab === 'SUMMARY' && STATE.summaryFormKey === fk) renderSummaryCharts();
-      });
+  // 2) ฟอร์มรายสถานี / บัญชีรายชื่อเดิม: สลับแท็บ บช. ของตารางด้านล่างให้ตรงกับกราฟทันที
+  if (fk === 'FORM_1_2' && typeof switchForm12InlineBureau === 'function') {
+    switchForm12InlineBureau(cleanB || 'ALL');
+    return;
+  }
+  if (fk === 'FORM_TAMBON' && typeof switchTambonInlineBureau === 'function') {
+    switchTambonInlineBureau(cleanB || 'ALL');
+    return;
+  }
+  if (fk === 'FORM_WORKGROUP' && typeof switchWorkgroupInlineBureau === 'function') {
+    switchWorkgroupInlineBureau(cleanB || 'ALL');
+    return;
+  }
+
+  // 3) ฟอร์มโครงการฯ: โหลดแคชรายละเอียดและสลับหน่วยที่เลือกใน JS_Project_Forms
+  if (typeof isProjectDetailFormDef === 'function' && isProjectDetailFormDef(formDef)) {
+    if (cleanB && typeof selectProjectUnit === 'function') {
+      selectProjectUnit(fk, cleanB);
+      return;
+    }
+    if (cleanB && typeof fetchProjectDetailsSlot === 'function') {
+      const pk = (formDef.periodMode === 'SEMI_ANNUAL') ? (STATE.summarySemiPeriod === '12M' ? '12M' : '6M') : 'INIT';
+      const slotKey = `${fk}__${pk}`;
+      if (!STATE.projectDetailsCache || !STATE.projectDetailsCache[slotKey]) {
+        fetchProjectDetailsSlot(fk, pk, () => {
+          if (STATE.activeTab === 'SUMMARY' && STATE.summaryFormKey === fk) {
+            renderSummaryKpiCards();
+            renderSummaryCharts();
+          }
+        });
+      }
     }
   }
 
+  renderSummaryKpiCards();
   renderSummaryCharts();
 }
 
 /**
  * ผูกเหตุการณ์เข้ากับปุ่มสลับ บช. ในฟอร์มรายสถานีและเอกสารโครงการฯ
- * เพื่อให้ทุกครั้งที่ผู้ใช้กดเลือก บช. เช่น "บช.น." กราฟจะเจาะลง บก.น.1–9 ทันที
+ * เพื่อให้ทุกครั้งที่ผู้ใช้กดเลือก บช. เช่น "บช.น." ทั้งการ์ด KPI และกราฟจะเจาะลง บก.น.1–9 ทันที
  */
 function installSummaryChartBureauTabHooks() {
   if (SUMMARY_CHART_DRILL_STATE.hooksInstalled) return;
@@ -224,7 +248,14 @@ function installSummaryChartBureauTabHooks() {
           SUMMARY_CHART_DRILL_STATE.byForm[resPair.fk] = (resPair.bureau && resPair.bureau !== 'ALL') ? resPair.bureau : '';
         }
       } catch (e) {}
-      return orig.apply(this, arguments);
+      const out = orig.apply(this, arguments);
+      setTimeout(() => {
+        if (STATE.activeTab === 'SUMMARY') {
+          renderSummaryKpiCards();
+          renderSummaryCharts();
+        }
+      }, 20);
+      return out;
     };
     wrapped._crsChartDrillWrapped = true;
     window[fnName] = wrapped;
@@ -285,14 +316,329 @@ function renderSummaryChartDrillHeaderUI(formDef, drillBureau) {
 }
 
 // ==========================================================================
-// 2. การ์ดสรุปข้อมูล (KPI Cards 4 ใบ) ครบทั้ง 27 แบบฟอร์ม
+// 2. การ์ดสรุปข้อมูล (KPI Cards 4 ใบ) ครบทั้ง 27 แบบฟอร์ม (ซิงก์ตาม บช. ที่เลือก 100%)
 // ==========================================================================
+
+/**
+ * รวบรวมสถิติระดับ บก./ภ.จว. และยอดรวมเฉพาะ บช. ที่กำลังเลือกอยู่
+ * ใช้ร่วมกันทั้งการ์ด KPI 4 ใบ, ตารางสรุปเสริม (ฟอร์ม 2/3/4/5/7) และปุ่มคัดลอกส่ง LINE
+ */
+function buildFocusedBureauStatsContext(formDef, bureauName) {
+  const fk = formDef.key;
+  const pk = (formDef.periodMode === 'SEMI_ANNUAL') ? (STATE.summarySemiPeriod === '12M' ? '12M' : '6M') : 'INIT';
+  const primaryKey = formDef.primaryMetricKey || 'total';
+  const stdDivs = getDivisionsListForChart(bureauName);
+  const bDraft = (STATE.summaryDraft && STATE.summaryDraft[bureauName]) ? STATE.summaryDraft[bureauName] : {};
+  const isNA = Boolean(bDraft._isNA);
+  const isZero = Boolean(bDraft._zeroReport);
+
+  // ค่าตัวเลขของคอลัมน์ใน บช. นี้ (รองรับทั้ง computed และค่าปกติ)
+  const getBureauCol = (colKey) => {
+    if (isNA) return 0;
+    const colDef = (formDef.columns || []).find(c => c.key === colKey);
+    if (colDef && colDef.type === 'computed' && typeof computeSummaryColumnValue === 'function') {
+      return Number(computeSummaryColumnValue(bDraft, colDef) || 0) || 0;
+    }
+    return Number(bDraft[colKey] || 0) || 0;
+  };
+
+  let divRows = [];
+  let hasDivData = false;
+  let filledDivs = 0;
+  let totalDivs = stdDivs.length;
+  let sentDivNames = [];
+  let pendingDivNames = [];
+  let rankedDivs = [];
+
+  // กลุ่ม A: ฟอร์มงานประจำ 6 ฟอร์ม + 4-1, 9-1, OTHER (จาก 00_Division_Summary / JS_10)
+  if (window.CRSBureauDrilldown && window.CRSBureauDrilldown.isEditableDivForm(fk)) {
+    const info = window.CRSBureauDrilldown.getLiveDivisionRows(fk, bureauName, pk);
+    const rows = (info.rows && info.rows.length)
+      ? info.rows
+      : stdDivs.map(dn => ({ divisionName: dn, data: {}, hasData: false, isZeroReport: false }));
+    divRows = rows;
+    hasDivData = Boolean(info.hasDivData);
+    totalDivs = rows.length;
+    rows.forEach(r => {
+      const nm = String(r.divisionName || '').trim();
+      if (!nm) return;
+      const pv = Number((r.data && r.data[primaryKey]) || 0) || 0;
+      if (r.hasData) {
+        filledDivs++;
+        sentDivNames.push(nm);
+      } else {
+        pendingDivNames.push(nm);
+      }
+      rankedDivs.push({ div: nm, val: pv });
+    });
+  } else if (fk === 'FORM_1_2') {
+    const list = safeGetForm12ActiveRows(bureauName);
+    const cntMap = {};
+    stdDivs.forEach(d => { cntMap[d] = 0; });
+    list.forEach(r => {
+      const lbl = matchDivisionLabelToStd(r.division, stdDivs);
+      cntMap[lbl] = (cntMap[lbl] || 0) + 1;
+    });
+    hasDivData = list.length > 0;
+    Object.keys(cntMap).forEach(d => {
+      if (cntMap[d] > 0) { filledDivs++; sentDivNames.push(d); }
+      else pendingDivNames.push(d);
+      rankedDivs.push({ div: d, val: cntMap[d] });
+    });
+    totalDivs = Object.keys(cntMap).length;
+  } else if (fk === 'FORM_TAMBON' || fk === 'FORM_WORKGROUP') {
+    const list = (fk === 'FORM_TAMBON') ? safeGetTambonActiveRows(bureauName) : safeGetWorkgroupActiveRows(bureauName);
+    const cntMap = {};
+    stdDivs.forEach(d => { cntMap[d] = 0; });
+    list.forEach(r => {
+      const lbl = matchDivisionLabelToStd(r.division, stdDivs);
+      cntMap[lbl] = (cntMap[lbl] || 0) + 1;
+    });
+    hasDivData = list.length > 0;
+    Object.keys(cntMap).forEach(d => {
+      if (cntMap[d] > 0) { filledDivs++; sentDivNames.push(d); }
+      else pendingDivNames.push(d);
+      rankedDivs.push({ div: d, val: cntMap[d] });
+    });
+    totalDivs = Object.keys(cntMap).length;
+  } else if (typeof isProjectDetailFormDef === 'function' && isProjectDetailFormDef(formDef)) {
+    const pInfo = getLiveProjectPayloadForBureau(formDef, bureauName);
+    const p = pInfo.payload || {};
+    const rows = Array.isArray(p.rows) ? p.rows : (Array.isArray(p.primaryRows) ? p.primaryRows : []);
+    if (rows.length > 0 && formDef.detailMode !== 'FIXED_DOC10' && formDef.detailMode !== 'FIXED_ROWS') {
+      const cntMap = {};
+      stdDivs.forEach(d => { cntMap[d] = 0; });
+      const seenDiv = {};
+      rows.forEach(r => {
+        const rawDiv = r.division || r.unitName || r.agency || '';
+        if (!rawDiv) return;
+        const lbl = matchDivisionLabelToStd(rawDiv, stdDivs);
+        seenDiv[lbl] = true;
+        let val = 1;
+        if (fk === 'DOC_4_2') val = Number(r.volunteerCount || 0);
+        else if (fk === 'DOC_5') val = ['adminInfo', 'localLeaderInfo', 'landmarkInfo', 'otherInfo', 'meetingStatus'].filter(k => String(r[k] || '').trim() === 'มี').length;
+        else if (fk === 'DOC_7') val = Number(r.reportedStations || 0);
+        else if (fk === 'DOC_9_2') val = Number(r.trainedCount || 0);
+        else if (fk === 'DOC_9_3') val = Number(r.passed || 0);
+        else if (fk === 'DOC_11_1') val = Number(r.retiredCount || 0);
+        else if (fk === 'DOC_11_2') val = Number(r.serviceTimes || 0) + Number(r.tipOffTimes || 0) + Number(r.coordTimes || 0) + Number(r.otherTimes || 0);
+        else if (fk === 'DOC_12_1' || fk === 'DOC_12_2' || fk === 'DOC_12_3') val = Number(r.budgetReceived || 0);
+        cntMap[lbl] = (cntMap[lbl] || 0) + (Number(val) || 0);
+      });
+      hasDivData = Object.keys(seenDiv).length > 0;
+      Object.keys(cntMap).forEach(d => {
+        if (seenDiv[d]) { filledDivs++; sentDivNames.push(d); }
+        else pendingDivNames.push(d);
+        rankedDivs.push({ div: d, val: cntMap[d] });
+      });
+      totalDivs = Object.keys(cntMap).length;
+    }
+  }
+
+  rankedDivs.sort((a, b) => b.val - a.val);
+  const topDiv = (rankedDivs[0] && rankedDivs[0].val > 0) ? rankedDivs[0] : null;
+
+  // คำนวณยอดคอลัมน์เฉพาะ บช. (ถ้ามีข้อมูลราย บก. จาก JS_10 ให้รวมสดจาก divRows เพื่อให้ขยับเรียลไทม์)
+  const getVal = (colKey) => {
+    if (divRows.length > 0 && hasDivData) {
+      return divRows.reduce((s, r) => s + (Number((r.data && r.data[colKey]) || 0) || 0), 0);
+    }
+    return getBureauCol(colKey);
+  };
+
+  const primaryVal = (fk === 'FORM_1_2')
+    ? safeGetForm12ActiveRows(bureauName).length
+    : ((fk === 'FORM_TAMBON')
+      ? safeGetTambonMetrics(bureauName).stationCount
+      : ((fk === 'FORM_WORKGROUP')
+        ? safeGetWorkgroupMetrics(bureauName).stationCount
+        : getVal(primaryKey)));
+
+  return {
+    bureauName,
+    pk,
+    isNA,
+    isZero,
+    bDraft,
+    divRows,
+    hasDivData,
+    filledDivs,
+    totalDivs,
+    sentDivNames,
+    pendingDivNames,
+    rankedDivs,
+    topDiv,
+    primaryVal,
+    getVal
+  };
+}
+
+/**
+ * สร้างการ์ด KPI 4 ใบสำหรับโหมดเจาะเฉพาะ 1 กองบัญชาการ (เช่น บช.น. -> บก.น.1–9)
+ */
+function buildFocusedBureauKpiCards(formDef, bureauName) {
+  const fk = formDef.key;
+  const unitStr = formDef.unit || 'รายการ';
+  const isMoney = (unitStr === 'บาท');
+  const st = buildFocusedBureauStatsContext(formDef, bureauName);
+  const g = st.getVal;
+  const divProgSub = st.totalDivs > 0
+    ? (st.hasDivData ? `ส่งแล้ว ${st.filledDivs}/${st.totalDivs} บก./ภ.จว.` : (st.isNA ? 'สถานะหน่วย: N/A' : `โหมดยอดรวม บช. (ยังไม่แยก ${st.totalDivs} บก.)`))
+    : `เฉพาะหน่วย ${bureauName}`;
+  const topDivCard = {
+    label: `บก./ภ.จว. สูงสุดใน ${bureauName}`,
+    value: st.topDiv ? st.topDiv.div : '-',
+    sub: st.topDiv
+      ? `${isMoney ? fmtBaht(st.topDiv.val) : st.topDiv.val.toLocaleString()} ${unitStr}`
+      : (st.hasDivData ? 'ทุก บก. เป็น 0' : 'กรอกราย บก. เพื่อจัดอันดับ'),
+    accent: 'bg-amber-400',
+    valCls: 'text-amber-700'
+  };
+
+  if (fk === 'FORM_1_1') {
+    const prevT = g('prevCount'), incT = g('increased'), dutyT = g('dutyTotal');
+    const growthPct = prevT > 0 ? ((incT / prevT) * 100).toFixed(1) : '0.0';
+    const duties = [
+      { label: 'สายตรวจ', val: g('dutyPatrol') },
+      { label: 'จราจร', val: g('dutyTraffic') },
+      { label: 'ชมส.', val: g('dutyCommunity') },
+      { label: 'ผู้ช่วย พงส.', val: g('dutyInvestigator') },
+      { label: 'ธุรการ', val: g('dutyAdmin') },
+      { label: 'อื่น ๆ', val: g('dutyOther') }
+    ].sort((a, b) => b.val - a.val);
+    const topDuty = (duties[0] && duties[0].val > 0) ? duties[0] : null;
+    return [
+      { label: `[${bureauName}] ตร.เกษียณจิตอาสา (ใหม่)`, value: `${st.primaryVal.toLocaleString()} คน`, sub: `ยอดเดิม ${prevT.toLocaleString()} คน • ${divProgSub}`, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+      { label: `[${bureauName}] จำนวนที่เพิ่มขึ้น`, value: `${incT > 0 ? '+' : ''}${incT.toLocaleString()} คน`, sub: `เทียบยอดเดิม ${growthPct}%`, accent: incT >= 0 ? 'bg-emerald-500' : 'bg-rose-500', valCls: incT >= 0 ? 'text-emerald-700' : 'text-rose-700' },
+      { label: `[${bureauName}] รวม 6 หน้าที่`, value: `${dutyT.toLocaleString()} หน้าที่`, sub: topDuty ? `มากสุด: ${topDuty.label} (${topDuty.val.toLocaleString()})` : 'ยังไม่ระบุรายหน้าที่', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+      topDivCard
+    ];
+  }
+
+  if (fk === 'FORM_1_2') {
+    const list = safeGetForm12ActiveRows(bureauName);
+    const stSet = new Set();
+    let withPhone = 0;
+    list.forEach(x => {
+      if (String(x.station || '').trim()) stSet.add(String(x.station).trim());
+      if (String(x.phone || '').trim()) withPhone++;
+    });
+    const phonePct = list.length > 0 ? ((withPhone / list.length) * 100).toFixed(1) : '0.0';
+    return [
+      { label: `[${bureauName}] รวมรายชื่อ ตร.เกษียณฯ`, value: `${list.length.toLocaleString()} คน`, sub: divProgSub, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+      { label: `[${bureauName}] ครอบคลุม บก. / สน.-สภ.`, value: `${st.filledDivs} / ${st.totalDivs} บก.`, sub: `ระบุ สน./สภ. แล้ว ${stSet.size.toLocaleString()} แห่ง`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+      { label: `[${bureauName}] มีเบอร์โทรติดต่อได้`, value: `${withPhone.toLocaleString()} ราย`, sub: `คิดเป็นร้อยละ ${phonePct}%`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+      topDivCard
+    ];
+  }
+
+  if (fk === 'FORM_2' || fk === 'FORM_3') {
+    const resT = g('resolved');
+    const pct = st.primaryVal > 0 ? ((resT / st.primaryVal) * 100).toFixed(1) : '0.0';
+    const pend = Math.max(0, st.primaryVal - resT);
+    return [
+      { label: `[${bureauName}] ${fk === 'FORM_3' ? 'รับแจ้ง 4 ด้านรวม' : 'ความต้องการ ปชช. 12 ข้อ'}`, value: `${st.primaryVal.toLocaleString()} เรื่อง`, sub: divProgSub, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+      { label: `[${bureauName}] ดำเนินการแก้ไขแล้ว`, value: `${resT.toLocaleString()} เรื่อง`, sub: `คิดเป็นร้อยละ ${pct}% ของรับแจ้ง`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+      { label: `[${bureauName}] อยู่ระหว่างดำเนินการ`, value: `${pend.toLocaleString()} เรื่อง`, sub: st.pendingDivNames.length ? `รอส่ง ${st.pendingDivNames.length} บก.` : 'ส่งครบทุก บก. แล้ว', accent: 'bg-rose-500', valCls: 'text-rose-700' },
+      topDivCard
+    ];
+  }
+
+  if (fk === 'FORM_4') {
+    const med = g('medicine'), drg = g('drugs'), alc = g('alcohol'), psy = g('psychiatric');
+    return [
+      { label: `[${bureauName}] คนคลุ้มคลั่งรวม`, value: `${st.primaryVal.toLocaleString()} คน`, sub: divProgSub, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+      { label: `[${bureauName}] สารเสพติด / การใช้ยา`, value: `${drg.toLocaleString()} / ${med.toLocaleString()}`, sub: `สารเสพติด ${drg.toLocaleString()} • ใช้ยา ${med.toLocaleString()} คน`, accent: 'bg-rose-500', valCls: 'text-rose-700' },
+      { label: `[${bureauName}] ดื่มสุรา / จิตเวช`, value: `${alc.toLocaleString()} / ${psy.toLocaleString()}`, sub: `ดื่มสุรา ${alc.toLocaleString()} • จิตเวช ${psy.toLocaleString()} คน`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+      topDivCard
+    ];
+  }
+
+  if (fk === 'FORM_7') {
+    const pT = g('psychTreated'), pU = g('psychUntreated'), dT = g('drugTreated'), dU = g('drugUntreated');
+    const pSum = pT + pU, dSum = dT + dU, untSum = pU + dU;
+    const untPct = st.primaryVal > 0 ? ((untSum / st.primaryVal) * 100).toFixed(1) : '0.0';
+    return [
+      { label: `[${bureauName}] ขึ้นทะเบียนคลุ้มคลั่งรวม`, value: `${st.primaryVal.toLocaleString()} คน`, sub: divProgSub, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+      { label: `[${bureauName}] จิตเวช (รักษา / ไม่รักษา)`, value: `${pSum.toLocaleString()} คน`, sub: `รักษา ${pT.toLocaleString()} • ไม่รักษา ${pU.toLocaleString()}`, accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+      { label: `[${bureauName}] ยาเสพติด (บำบัด / ไม่บำบัด)`, value: `${dSum.toLocaleString()} คน`, sub: `บำบัด ${dT.toLocaleString()} • ไม่บำบัด ${dU.toLocaleString()}`, accent: 'bg-sky-500', valCls: 'text-sky-700' },
+      { label: `[${bureauName}] กลุ่มยังไม่รักษา/บำบัด`, value: `${untSum.toLocaleString()} คน (${untPct}%)`, sub: st.topDiv ? `บก. สูงสุด: ${st.topDiv.div} (${st.topDiv.val.toLocaleString()} คน)` : divProgSub, accent: 'bg-rose-500', valCls: 'text-rose-700' }
+    ];
+  }
+
+  if (fk === 'FORM_5') {
+    const chs = [
+      { label: 'Facebook', val: g('fb') },
+      { label: 'Instagram', val: g('ig') },
+      { label: 'TikTok', val: g('tiktok') },
+      { label: 'LINE official', val: g('lineOfficial') },
+      { label: 'อื่น ๆ', val: g('other') }
+    ].sort((a, b) => b.val - a.val);
+    const topCh = (chs[0] && chs[0].val > 0) ? chs[0] : null;
+    const topDivName = (st.topDiv && st.topDiv.div) || String(st.bDraft.topDivision || '').trim() || '-';
+    return [
+      { label: `[${bureauName}] รวม Content ทั้งสิ้น`, value: `${st.primaryVal.toLocaleString()} โพสต์`, sub: divProgSub, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+      { label: `[${bureauName}] ช่องทาง Social สูงสุด`, value: topCh ? topCh.label : '-', sub: topCh ? `${topCh.val.toLocaleString()} โพสต์` : 'ยังไม่มีข้อมูล', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+      { label: `[${bureauName}] บก. ที่ส่งรายงานแล้ว`, value: `${st.filledDivs} / ${st.totalDivs} บก.`, sub: st.pendingDivNames.length ? `รอส่ง ${st.pendingDivNames.length} บก.` : 'ครบทุก บก. แล้ว ✓', accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+      { label: `[${bureauName}] หน่วยโพสต์สูงสุด`, value: topDivName, sub: st.topDiv ? `${st.topDiv.val.toLocaleString()} โพสต์` : 'คำนวณอัตโนมัติจากราย บก.', accent: 'bg-amber-400', valCls: 'text-amber-700' }
+    ];
+  }
+
+  if (fk === 'FORM_TAMBON' || fk === 'FORM_WORKGROUP') {
+    const isT = (fk === 'FORM_TAMBON');
+    const m = isT ? safeGetTambonMetrics(bureauName) : safeGetWorkgroupMetrics(bureauName);
+    const pct = m.stationCount > 0 ? ((m.doneCount / m.stationCount) * 100).toFixed(1) : '0.0';
+    return [
+      { label: `[${bureauName}] สถานีที่รายงาน`, value: `${m.stationCount.toLocaleString()} สถานี`, sub: divProgSub, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+      { label: `[${bureauName}] ออกคำสั่งแล้ว`, value: `${m.doneCount.toLocaleString()} สถานี (${pct}%)`, sub: `อยู่ระหว่างดำเนินการ ${m.pendingCount.toLocaleString()} สถานี`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+      isT
+        ? { label: `[${bureauName}] พื้นที่ / ผู้รับผิดชอบ`, value: `${m.totalPoints.toLocaleString()} จุด / ${m.totalOfficers.toLocaleString()} นาย`, sub: 'รวมทุกสถานีในสังกัด', accent: 'bg-indigo-500', valCls: 'text-indigo-700' }
+        : { label: `[${bureauName}] ผู้แทนสายงานต่าง ๆ`, value: `${m.totalReps.toLocaleString()} นาย`, sub: m.stationCount > 0 ? `เฉลี่ย ${(m.totalReps / m.stationCount).toFixed(1)} นาย/สถานี` : '-', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+      topDivCard
+    ];
+  }
+
+  // ฟอร์มโครงการฯ และฟอร์มทั่วไป (DOC_4_1, DOC_4_2, DOC_5, DOC_7, DOC_9_1–9_3, DOC_10, DOC_11_1–11_2, DOC_12_1–12_3, DOC_13, DOC_18_5, OTHER)
+  const subCols = (formDef.columns || []).filter(c => isNumericSummaryCol(c.type) && c.key !== formDef.primaryMetricKey);
+  const sub1 = subCols[0];
+  const sub2 = subCols[1];
+  const fmtCol = (c) => {
+    const v = g(c.key);
+    return (c.type === 'decimal' || c.key.includes('budget')) ? `${fmtBaht(v)} บ.` : v.toLocaleString();
+  };
+
+  return [
+    { label: `[${bureauName}] ${formDef.short}`, value: `${isMoney ? fmtBaht(st.primaryVal) : st.primaryVal.toLocaleString()} ${unitStr}`, sub: divProgSub, accent: 'bg-navy-700', valCls: 'text-navy-900' },
+    sub1
+      ? { label: `[${bureauName}] ${sub1.label}`, value: fmtCol(sub1), sub: sub2 ? `${sub2.label}: ${fmtCol(sub2)}` : `เฉพาะสังกัด ${bureauName}`, accent: 'bg-emerald-500', valCls: 'text-emerald-700' }
+      : { label: `[${bureauName}] สถานะรายงาน`, value: st.isNA ? 'N/A' : (st.primaryVal > 0 || st.hasDivData ? 'รายงานแล้ว' : 'ยังไม่บันทึก'), sub: divProgSub, accent: 'bg-emerald-500', valCls: 'text-emerald-700' },
+    { label: `[${bureauName}] ความคืบหน้าราย บก.`, value: st.totalDivs > 0 ? `${st.filledDivs} / ${st.totalDivs} บก.` : (st.isNA ? 'N/A' : 'หน่วยเดียว'), sub: st.pendingDivNames.length > 0 ? `รอส่ง ${st.pendingDivNames.length} บก.` : 'ครบถ้วน/พร้อมใช้งาน', accent: 'bg-indigo-500', valCls: 'text-indigo-700' },
+    topDivCard
+  ];
+}
+
 function renderSummaryKpiCards() {
   const container = document.getElementById('summaryKpiCards');
   if (!container) return;
 
   const formDef = getActiveSummaryFormDef();
   const fk = formDef.key;
+
+  // โหมดเจาะเฉพาะ 1 บช. (แบบที่ 1): การ์ด KPI 4 ใบเปลี่ยนเป็นยอดเฉพาะ บช. นั้นครบ 100%
+  const drillBureau = getSummaryChartDrillBureau(formDef);
+  if (drillBureau) {
+    const focusedCards = buildFocusedBureauKpiCards(formDef, drillBureau);
+    container.innerHTML = focusedCards.map(c => `
+      <div class="kpi-summary-card ring-1 ring-indigo-200/80">
+        <div class="kpi-accent-bar ${c.accent}"></div>
+        <p class="text-xs font-bold text-indigo-800 pl-1.5 truncate">${escapeHtml(c.label)}</p>
+        <p class="text-xl sm:text-2xl font-extrabold mt-1 pl-1.5 ${c.valCls}">${escapeHtml(c.value)}</p>
+        <p class="text-[11px] text-slate-500 mt-1 pl-1.5 truncate">${escapeHtml(c.sub)}</p>
+      </div>
+    `).join('');
+    return;
+  }
+
   const targetUnits = getTargetUnitsForFormJS(fk);
   const totalTargets = targetUnits.length;
 
@@ -669,7 +1015,7 @@ function buildBureauDrillChartConfigs(formDef, bureauName) {
       ? `⏳ กำลังโหลดข้อมูลราย บก./ภ.จว. ของ ${bureauName}...`
       : (divInfo.hasDivData
         ? `ข้อมูลรายหน่วยในสังกัด ${bureauName} (${divLabels.length} หน่วย) • อัปเดตสดเมื่อพิมพ์`
-        : `ยังไม่ได้กรอกย่อยราย บก. ของ ${bureauName} (คลิก ▶ ${bureauName} ในตารางด้านล่างเพื่อกรอกตัวเลขราย บก.)`);
+        : `ยังไม่ได้กรอกย่อยราย บก. ของ ${bureauName} (พิมพ์ตัวเลขหรือกดวาง Excel ในตารางด้านล่างได้ทันที)`);
 
     let pTitle = `${formDef.short} — แยกราย บก./ภ.จว. ในสังกัด ${bureauName}`;
     let pConfig = null;
@@ -1260,6 +1606,9 @@ function renderSummaryCharts() {
       if (window.EnterpriseUI && typeof window.EnterpriseUI.syncCharts === 'function') {
         setTimeout(window.EnterpriseUI.syncCharts, 40);
       }
+      if (['FORM_2', 'FORM_3', 'FORM_4', 'FORM_5', 'FORM_7'].includes(fk)) {
+        renderSummaryExtraPanel(formDef);
+      }
       return;
     }
   }
@@ -1693,6 +2042,9 @@ function renderSummaryCharts() {
   if (window.EnterpriseUI && typeof window.EnterpriseUI.syncCharts === 'function') {
     setTimeout(window.EnterpriseUI.syncCharts, 40);
   }
+  if (['FORM_2', 'FORM_3', 'FORM_4', 'FORM_5', 'FORM_7'].includes(fk)) {
+    renderSummaryExtraPanel(formDef);
+  }
 }
 
 function buildStandardBarOptions(unitLabel, horizontal, stacked) {
@@ -1745,16 +2097,78 @@ function buildDoughnutOptions(unitLabel) {
 }
 
 // ==========================================================================
-// 5. คัดลอกข้อความสรุปรายงานส่ง LINE ผู้บังคับบัญชา (ครบทั้ง 27 แบบฟอร์ม)
+// 5. คัดลอกข้อความสรุปรายงานส่ง LINE ผู้บังคับบัญชา (ครบทั้ง 27 ฟอร์ม + รองรับเฉพาะ บช. ที่เลือก)
 // ==========================================================================
 function copyExecutiveSummaryForLine() {
   const formDef = getActiveSummaryFormDef();
   const fk = formDef.key;
-  const targetUnits = getTargetUnitsForFormJS(fk);
   const period = (formDef.periodMode === 'SEMI_ANNUAL')
     ? getPeriodLabelThaiJS(STATE.summarySemiPeriod)
     : (getElVal('summaryReportPeriod', '').trim() || new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }));
 
+  // โหมดเจาะเฉพาะ 1 บช. (แบบที่ 1): สร้างข้อความสรุปเจาะจงเฉพาะ บช. นั้นพร้อมอันดับ บก. และรายชื่อ บก. ค้างส่ง
+  const drillBureau = getSummaryChartDrillBureau(formDef);
+  if (drillBureau) {
+    const st = buildFocusedBureauStatsContext(formDef, drillBureau);
+    const g = st.getVal;
+    const unitStr = formDef.unit || 'รายการ';
+    const isMoney = (unitStr === 'บาท');
+
+    const lines = [
+      `📊 สรุปรายงาน ${formDef.short} — เฉพาะ ${drillBureau} (${period})`,
+      st.totalDivs > 0
+        ? `🏛️ สังกัด ${drillBureau} • รายงานแล้ว ${st.filledDivs}/${st.totalDivs} บก./ภ.จว.`
+        : `🏛️ หน่วย: ${drillBureau}`,
+      '━━━━━━━━━━━━━━━━━━'
+    ];
+
+    if (st.isNA) {
+      lines.push('⚪ สถานะหน่วย: ไม่มีพื้นที่ / ไม่เกี่ยวข้อง (N/A)');
+    } else if (fk === 'FORM_1_1') {
+      lines.push(`• ตำรวจเกษียณจิตอาสา (ใหม่): ${st.primaryVal.toLocaleString()} คน (เดิม ${g('prevCount').toLocaleString()} | เพิ่มขึ้น ${g('increased').toLocaleString()})`);
+      lines.push(`• รวมทุกหน้าที่ (6 ด้าน): ${g('dutyTotal').toLocaleString()} หน้าที่`);
+    } else if (fk === 'FORM_2' || fk === 'FORM_3') {
+      const resTot = g('resolved');
+      const pct = st.primaryVal > 0 ? ((resTot / st.primaryVal) * 100).toFixed(1) : '0.0';
+      lines.push(`• รับแจ้งรวม: ${st.primaryVal.toLocaleString()} เรื่อง | แก้ไขแล้ว: ${resTot.toLocaleString()} เรื่อง (${pct}%)`);
+    } else if (fk === 'FORM_4') {
+      lines.push(`• คนคลุ้มคลั่งรวม: ${st.primaryVal.toLocaleString()} คน (สารเสพติด ${g('drugs').toLocaleString()} | ยา ${g('medicine').toLocaleString()} | สุรา ${g('alcohol').toLocaleString()} | จิตเวช ${g('psychiatric').toLocaleString()})`);
+    } else if (fk === 'FORM_7') {
+      const pT = g('psychTreated'), pU = g('psychUntreated'), dT = g('drugTreated'), dU = g('drugUntreated');
+      lines.push(`• บุคคลคลุ้มคลั่งในพื้นที่รวม (เอกสารแนบ 2): ${st.primaryVal.toLocaleString()} คน`);
+      lines.push(`  - จิตเวช รวม ${(pT + pU).toLocaleString()} คน (รักษาต่อเนื่อง ${pT.toLocaleString()} | ไม่รักษา ${pU.toLocaleString()})`);
+      lines.push(`  - ยาเสพติด รวม ${(dT + dU).toLocaleString()} คน (บำบัดต่อเนื่อง ${dT.toLocaleString()} | ไม่บำบัด ${dU.toLocaleString()})`);
+    } else if (fk === 'FORM_5') {
+      lines.push(`• รวม Content Social Media: ${st.primaryVal.toLocaleString()} โพสต์ (FB ${g('fb').toLocaleString()} | LINE ${g('lineOfficial').toLocaleString()} | TikTok ${g('tiktok').toLocaleString()} | IG ${g('ig').toLocaleString()})`);
+    } else if (fk === 'DOC_12_1' || fk === 'DOC_12_2' || fk === 'DOC_12_3') {
+      lines.push(`• จำนวนโครงการ: ${g('projectCount').toLocaleString()} โครงการ`);
+      if (fk === 'DOC_12_1') lines.push(`• จัดทำ MOU อปท.: ${g('mouDone').toLocaleString()}/${g('mouTarget').toLocaleString()} แห่ง`);
+      lines.push(`• งบขอรับ: ${fmtBaht(g('budgetRequested'))} บาท | งบได้รับ: ${fmtBaht(st.primaryVal)} บาท`);
+    } else {
+      lines.push(`• ยอดรวมของ ${drillBureau}: ${isMoney ? fmtBaht(st.primaryVal) : st.primaryVal.toLocaleString()} ${unitStr}`);
+      const subCols = (formDef.columns || []).filter(c => isNumericSummaryCol(c.type) && c.key !== formDef.primaryMetricKey).slice(0, 5);
+      if (subCols.length > 0) {
+        lines.push('• รายละเอียด: ' + subCols.map(c => `${c.label} ${formatSummaryNum(g(c.key), c.type)}`).join(' | '));
+      }
+    }
+
+    const top3Divs = st.rankedDivs.filter(x => x.val > 0).slice(0, 3);
+    if (top3Divs.length > 0) {
+      lines.push('🏆 บก./ภ.จว. สูงสุด: ' + top3Divs.map(x => `${x.div} (${isMoney ? fmtBaht(x.val) : x.val.toLocaleString()} ${unitStr})`).join(', '));
+    }
+    if (st.totalDivs > 0 && st.hasDivData) {
+      if (st.pendingDivNames.length > 0) {
+        lines.push(`⏳ บก./ภ.จว. ที่ยังไม่ส่ง (${st.pendingDivNames.length}): ${st.pendingDivNames.join(', ')}`);
+      } else {
+        lines.push(`✅ รายงานครบทุก บก./ภ.จว. ในสังกัด ${drillBureau} เรียบร้อยแล้ว`);
+      }
+    }
+
+    copyTextToClipboard(lines.join('\n'), `คัดลอกสรุปรายงานเฉพาะ ${drillBureau} ส่ง LINE เรียบร้อยแล้ว!`);
+    return;
+  }
+
+  const targetUnits = getTargetUnitsForFormJS(fk);
   const filledUnits = targetUnits.filter(u => hasBureauMeaningfulData(u, formDef));
   const naList = targetUnits.filter(u => Boolean((STATE.summaryDraft[u] || {})._isNA));
   const zeroList = targetUnits.filter(u => Boolean((STATE.summaryDraft[u] || {})._zeroReport));
@@ -1822,50 +2236,18 @@ function copyExecutiveSummaryForLine() {
   else lines.push(`✅ รายงานครบทั้ง ${targetUnits.length} หน่วยเรียบร้อยแล้ว`);
 
   copyTextToClipboard(lines.join('\n'), 'คัดลอกสรุปรายงานส่ง LINE เรียบร้อยแล้ว! กดวาง (Ctrl+V) ได้เลย');
-}
-
-// ==========================================================================
-// 6. ตารางเสริมเฉพาะแบบฟอร์ม และส่งต่อพื้นที่กรอกรายละเอียดให้โมดูลเฉพาะทาง
-// ==========================================================================
-function renderSummaryExtraPanel(formDef) {
-  const panel = document.getElementById('summaryExtraPanel');
-  if (!panel) return;
-
-  // 1) แบบฟอร์มรายละเอียดชุดเดิม (1.2, เอกสาร 1-1, เอกสาร 1-2)
-  if (formDef.key === 'FORM_1_2') {
-    panel.classList.remove('hidden');
-    if (typeof renderForm12InlineWorkspace === 'function') renderForm12InlineWorkspace(panel);
-    return;
-  }
-  if (formDef.key === 'FORM_TAMBON') {
-    panel.classList.remove('hidden');
-    if (typeof renderFormTambonInlineWorkspace === 'function') renderFormTambonInlineWorkspace(panel);
-    return;
-  }
-  if (formDef.key === 'FORM_WORKGROUP') {
-    panel.classList.remove('hidden');
-    if (typeof renderFormWorkgroupInlineWorkspace === 'function') renderFormWorkgroupInlineWorkspace(panel);
-    return;
-  }
-
-  // 2) เอกสารโครงการ ชมส. 2570 ชุดใหม่ทั้ง 15 แบบฟอร์มรายละเอียด (ส่งต่อให้ JS_Project_Forms.js)
-  if (typeof isProjectDetailFormDef === 'function' && isProjectDetailFormDef(formDef)) {
-    panel.classList.remove('hidden');
-    if (typeof renderProjectFormInlineWorkspace === 'function') {
-      renderProjectFormInlineWorkspace(panel, formDef);
-    } else {
-      panel.innerHTML = '<div class="p-6 text-center text-xs text-rose-600 bg-white rounded-2xl border border-rose-200">กำลังรอติดตั้งไฟล์โมดูลกลาง JS_Project_Forms.js</div>';
-    }
-    return;
-  }
-
-  // 3) แบบฟอร์ม 2: ตารางสรุปแนวตั้ง 12 ข้อพร้อมร้อยละ (%)
+  // 3) แบบฟอร์ม 2: ตารางสรุปแนวตั้ง 12 ข้อพร้อมร้อยละ (%) — ซิงก์เฉพาะ บช. ที่เลือกได้
   if (formDef.key === 'FORM_2') {
     panel.classList.remove('hidden');
+    const drillB = getSummaryChartDrillBureau(formDef);
+    const fCtx = drillB ? buildFocusedBureauStatsContext(formDef, drillB) : null;
+    const getVal2 = (k) => fCtx ? fCtx.getVal(k) : getSummaryColumnTotal(k);
+    const scopeLbl = drillB ? `เฉพาะ ${drillB}` : `รวมทั้ง ${STATE.orgName}`;
+
     const items12 = (STATE.form2FullItems && STATE.form2FullItems.length) ? STATE.form2FullItems : DEFAULT_FORM_2_ITEMS;
-    const sum12 = items12.reduce((s, it) => s + getSummaryColumnTotal(it.key), 0);
+    const sum12 = items12.reduce((s, it) => s + getVal2(it.key), 0);
     const vRowsHtml = items12.map(it => {
-      const cnt = getSummaryColumnTotal(it.key);
+      const cnt = getVal2(it.key);
       const pctNum = sum12 > 0 ? ((cnt / sum12) * 100) : 0;
       return `
         <tr class="hover:bg-slate-50">
@@ -1880,7 +2262,7 @@ function renderSummaryExtraPanel(formDef) {
     panel.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-4 py-3 bg-navy-800 text-white">
-          <h4 class="text-sm font-bold">สรุปภาพรวมความต้องการในการแก้ไขปัญหาของประชาชน 12 ข้อ (รวมทั้ง ${escapeHtml(STATE.orgName)})</h4>
+          <h4 class="text-sm font-bold">สรุปภาพรวมความต้องการในการแก้ไขปัญหาของประชาชน 12 ข้อ (${escapeHtml(scopeLbl)})</h4>
         </div>
         <div class="overflow-x-auto custom-scroll">
           <table class="w-full text-xs border-collapse">
@@ -1893,14 +2275,19 @@ function renderSummaryExtraPanel(formDef) {
     return;
   }
 
-  // 4) แบบฟอร์ม 3: ตารางสรุปผลการแก้ไข 4 ด้านเร่งด่วน
+  // 4) แบบฟอร์ม 3: ตารางสรุปผลการแก้ไข 4 ด้านเร่งด่วน — ซิงก์เฉพาะ บช. ที่เลือกได้
   if (formDef.key === 'FORM_3') {
     panel.classList.remove('hidden');
+    const drillB = getSummaryChartDrillBureau(formDef);
+    const fCtx = drillB ? buildFocusedBureauStatsContext(formDef, drillB) : null;
+    const getVal3 = (k) => fCtx ? fCtx.getVal(k) : getSummaryColumnTotal(k);
+    const scopeLbl = drillB ? `เฉพาะ ${drillB}` : `รวมทั้ง ${STATE.orgName}`;
+
     const f3Items = [
-      { no: 1, title: 'เด็กแว้น', rep: getSummaryColumnTotal('streetRacingReported'), res: getSummaryColumnTotal('streetRacingResolved') },
-      { no: 2, title: 'ยาเสพติด', rep: getSummaryColumnTotal('drugReported'), res: getSummaryColumnTotal('drugResolved') },
-      { no: 3, title: 'คนคลุ้มคลั่ง', rep: getSummaryColumnTotal('mentalReported'), res: getSummaryColumnTotal('mentalResolved') },
-      { no: 4, title: 'ความรุนแรงในครอบครัว', rep: getSummaryColumnTotal('domesticReported'), res: getSummaryColumnTotal('domesticResolved') }
+      { no: 1, title: 'เด็กแว้น', rep: getVal3('streetRacingReported'), res: getVal3('streetRacingResolved') },
+      { no: 2, title: 'ยาเสพติด', rep: getVal3('drugReported'), res: getVal3('drugResolved') },
+      { no: 3, title: 'คนคลุ้มคลั่ง', rep: getVal3('mentalReported'), res: getVal3('mentalResolved') },
+      { no: 4, title: 'ความรุนแรงในครอบครัว', rep: getVal3('domesticReported'), res: getVal3('domesticResolved') }
     ];
     const totalRep = f3Items.reduce((s, r) => s + r.rep, 0);
     const totalRes = f3Items.reduce((s, r) => s + r.res, 0);
@@ -1920,7 +2307,7 @@ function renderSummaryExtraPanel(formDef) {
 
     panel.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div class="px-4 py-3 bg-navy-800 text-white"><h4 class="text-sm font-bold">สรุปผลการแก้ไขปัญหาเร่งด่วน 4 ด้าน (รวมทั้ง ${escapeHtml(STATE.orgName)})</h4></div>
+        <div class="px-4 py-3 bg-navy-800 text-white"><h4 class="text-sm font-bold">สรุปผลการแก้ไขปัญหาเร่งด่วน 4 ด้าน (${escapeHtml(scopeLbl)})</h4></div>
         <div class="overflow-x-auto custom-scroll">
           <table class="w-full text-xs border-collapse">
             <thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300"><th class="px-3 py-2 text-center w-14">ลำดับ</th><th class="px-3 py-2 text-left">ด้านปัญหา</th><th class="px-3 py-2 text-right w-28">รับแจ้ง</th><th class="px-3 py-2 text-right w-28">แก้ไขแล้ว</th><th class="px-3 py-2 text-right w-28">คงค้าง</th><th class="px-3 py-2 text-right w-28">ร้อยละ</th><th class="px-3 py-2 text-left w-44">ความคืบหน้า</th></tr></thead>
@@ -1932,19 +2319,24 @@ function renderSummaryExtraPanel(formDef) {
     return;
   }
 
-  // 5) แบบฟอร์ม 4: สรุปประเภทคนคลุ้มคลั่ง 4 ประเภท
+  // 5) แบบฟอร์ม 4: สรุปประเภทคนคลุ้มคลั่ง 4 ประเภท — ซิงก์เฉพาะ บช. ที่เลือกได้
   if (formDef.key === 'FORM_4') {
     panel.classList.remove('hidden');
+    const drillB = getSummaryChartDrillBureau(formDef);
+    const fCtx = drillB ? buildFocusedBureauStatsContext(formDef, drillB) : null;
+    const getVal4 = (k) => fCtx ? fCtx.getVal(k) : getSummaryColumnTotal(k);
+    const scopeLbl = drillB ? `เฉพาะ ${drillB}` : `รวมทั้ง ${STATE.orgName}`;
+
     const f4Items = [
-      { no: 1, title: 'การใช้ยา (คน)', val: getSummaryColumnTotal('medicine'), color: 'bg-sky-500' },
-      { no: 2, title: 'สารเสพติด (คน)', val: getSummaryColumnTotal('drugs'), color: 'bg-rose-500' },
-      { no: 3, title: 'ดื่มสุรา (คน)', val: getSummaryColumnTotal('alcohol'), color: 'bg-amber-500' },
-      { no: 4, title: 'จิตเวช (คน)', val: getSummaryColumnTotal('psychiatric'), color: 'bg-indigo-500' }
+      { no: 1, title: 'การใช้ยา (คน)', val: getVal4('medicine'), color: 'bg-sky-500' },
+      { no: 2, title: 'สารเสพติด (คน)', val: getVal4('drugs'), color: 'bg-rose-500' },
+      { no: 3, title: 'ดื่มสุรา (คน)', val: getVal4('alcohol'), color: 'bg-amber-500' },
+      { no: 4, title: 'จิตเวช (คน)', val: getVal4('psychiatric'), color: 'bg-indigo-500' }
     ];
     const sum4 = f4Items.reduce((s, r) => s + r.val, 0);
     panel.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div class="px-4 py-3 bg-navy-800 text-white"><h4 class="text-sm font-bold">สรุปภาพรวมประเภทคนคลุ้มคลั่ง 4 ประเภท (รวมทั้ง ${escapeHtml(STATE.orgName)})</h4></div>
+        <div class="px-4 py-3 bg-navy-800 text-white"><h4 class="text-sm font-bold">สรุปภาพรวมประเภทคนคลุ้มคลั่ง 4 ประเภท (${escapeHtml(scopeLbl)})</h4></div>
         <div class="overflow-x-auto custom-scroll">
           <table class="w-full text-xs border-collapse">
             <thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300"><th class="px-3 py-2 text-center w-14">ลำดับ</th><th class="px-3 py-2 text-left">ประเภทคนคลุ้มคลั่ง</th><th class="px-3 py-2 text-right w-32">จำนวน (คน)</th><th class="px-3 py-2 text-right w-32">ร้อยละ</th><th class="px-3 py-2 text-left w-52">สัดส่วน</th></tr></thead>
@@ -1959,14 +2351,19 @@ function renderSummaryExtraPanel(formDef) {
     return;
   }
 
-  // 5B) แบบฟอร์ม 7 (เอกสารแนบ 2): สรุปภาพรวมการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท (จิตเวช / ยาเสพติด)
+  // 5B) แบบฟอร์ม 7 (เอกสารแนบ 2): สรุปภาพรวมการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท — ซิงก์เฉพาะ บช. ที่เลือกได้
   if (formDef.key === 'FORM_7') {
     panel.classList.remove('hidden');
+    const drillB = getSummaryChartDrillBureau(formDef);
+    const fCtx = drillB ? buildFocusedBureauStatsContext(formDef, drillB) : null;
+    const getVal7 = (k) => fCtx ? fCtx.getVal(k) : getSummaryColumnTotal(k);
+    const scopeLbl = drillB ? `เฉพาะ ${drillB}` : `รวมทั้ง ${STATE.orgName}`;
+
     const f7Items = [
-      { no: 1, group: 'จิตเวช',   groupCls: 'bg-indigo-100 text-indigo-800', title: 'ได้รับการรักษา/กินยาต่อเนื่อง',         val: getSummaryColumnTotal('psychTreated'),   color: 'bg-emerald-500' },
-      { no: 2, group: 'จิตเวช',   groupCls: 'bg-indigo-100 text-indigo-800', title: 'ไม่ได้รับการรักษา/ไม่ได้กินยาต่อเนื่อง', val: getSummaryColumnTotal('psychUntreated'), color: 'bg-indigo-500' },
-      { no: 3, group: 'ยาเสพติด', groupCls: 'bg-sky-100 text-sky-800',       title: 'ได้รับการบำบัด/ได้กินยาต่อเนื่อง',       val: getSummaryColumnTotal('drugTreated'),    color: 'bg-sky-500' },
-      { no: 4, group: 'ยาเสพติด', groupCls: 'bg-sky-100 text-sky-800',       title: 'ไม่ได้รับการบำบัด',                    val: getSummaryColumnTotal('drugUntreated'),  color: 'bg-rose-500' }
+      { no: 1, group: 'จิตเวช',   groupCls: 'bg-indigo-100 text-indigo-800', title: 'ได้รับการรักษา/กินยาต่อเนื่อง',         val: getVal7('psychTreated'),   color: 'bg-emerald-500' },
+      { no: 2, group: 'จิตเวช',   groupCls: 'bg-indigo-100 text-indigo-800', title: 'ไม่ได้รับการรักษา/ไม่ได้กินยาต่อเนื่อง', val: getVal7('psychUntreated'), color: 'bg-indigo-500' },
+      { no: 3, group: 'ยาเสพติด', groupCls: 'bg-sky-100 text-sky-800',       title: 'ได้รับการบำบัด/ได้กินยาต่อเนื่อง',       val: getVal7('drugTreated'),    color: 'bg-sky-500' },
+      { no: 4, group: 'ยาเสพติด', groupCls: 'bg-sky-100 text-sky-800',       title: 'ไม่ได้รับการบำบัด',                    val: getVal7('drugUntreated'),  color: 'bg-rose-500' }
     ];
     const sum7 = f7Items.reduce((s, r) => s + r.val, 0);
     const treatedAll = f7Items[0].val + f7Items[2].val;
@@ -1975,7 +2372,7 @@ function renderSummaryExtraPanel(formDef) {
     panel.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-4 py-3 bg-navy-800 text-white flex flex-wrap items-center justify-between gap-2">
-          <h4 class="text-sm font-bold">สรุปภาพรวมการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท — เอกสารแนบ 2 (รวมทั้ง ${escapeHtml(STATE.orgName)})</h4>
+          <h4 class="text-sm font-bold">สรุปภาพรวมการขึ้นทะเบียนบุคคลคลุ้มคลั่งแยกประเภท — เอกสารแนบ 2 (${escapeHtml(scopeLbl)})</h4>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
             <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">รักษา/บำบัดต่อเนื่อง: ${treatedAll.toLocaleString()} คน</span>
             <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/30">ยังไม่รักษา/ไม่บำบัด: ${untreatedAll.toLocaleString()} คน</span>
@@ -2019,9 +2416,27 @@ function renderSummaryExtraPanel(formDef) {
     return;
   }
 
-  // 6) แบบฟอร์ม 5: ทำเนียบหน่วยที่มียอดการโพสต์มากที่สุด
+  // 6) แบบฟอร์ม 5: ทำเนียบหน่วยที่มียอดการโพสต์มากที่สุด (โหมดเจาะ บช. แสดงอันดับ บก./ภ.จว. ในสังกัด)
   if (formDef.key === 'FORM_5') {
     panel.classList.remove('hidden');
+    const drillB = getSummaryChartDrillBureau(formDef);
+    if (drillB) {
+      const fCtx = buildFocusedBureauStatsContext(formDef, drillB);
+      const totB = fCtx.primaryVal;
+      const ranked = fCtx.rankedDivs.filter(x => x.val > 0);
+      panel.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-4 py-3 bg-navy-800 text-white"><h4 class="text-sm font-bold">อันดับ บก./ภ.จว. ที่มียอดโพสต์สูงสุดในสังกัด ${escapeHtml(drillB)} (แบบฟอร์ม 5)</h4></div>
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-xs border-collapse">
+              <thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300"><th class="px-3 py-2 text-center w-14">อันดับ</th><th class="px-3 py-2 text-left">บก./ภ.จว.</th><th class="px-3 py-2 text-right">ยอดโพสต์รวม (โพสต์)</th><th class="px-3 py-2 text-right">สัดส่วนของ ${escapeHtml(drillB)}</th></tr></thead>
+              <tbody class="divide-y divide-slate-200">${ranked.length ? ranked.map((it, idx) => `<tr class="hover:bg-slate-50"><td class="px-3 py-2 text-center font-bold text-amber-700">${idx + 1}</td><td class="px-3 py-2 font-bold text-navy-900">${escapeHtml(it.div)} ${idx === 0 ? '<span class="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px]">🏆 สูงสุด</span>' : ''}</td><td class="px-3 py-2 text-right font-extrabold text-emerald-700">${it.val.toLocaleString()}</td><td class="px-3 py-2 text-right font-bold text-indigo-700">${totB > 0 ? ((it.val / totB) * 100).toFixed(1) + '%' : '-'}</td></tr>`).join('') : '<tr><td colspan="4" class="p-6 text-center text-slate-400">กรอกข้อมูลราย บก. ในตารางด้านบนเพื่อจัดอันดับอัตโนมัติ</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>`;
+      return;
+    }
+
     const totalColDef = (formDef.columns || []).find(c => c.key === 'total');
     const grandTotalPosts = getSummaryColumnTotal('total');
     const topList = STATE.bureaus.map(bName => {
