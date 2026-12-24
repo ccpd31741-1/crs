@@ -1,17 +1,18 @@
 /**
  * ============================================================================
  * ระบบรวบรวมไฟล์และติดตามการรายงาน ชมส. ปีงบประมาณ พ.ศ. 2570
- * ไฟล์โมดูลเสริมที่ 14: JS_09_Enterprise_UI.js (ฉบับสมบูรณ์ v3 — ลบฟังก์ชันซ้ำ)
+ * ไฟล์โมดูลเสริมที่ 14: JS_09_Enterprise_UI.js (ฉบับแก้ไข v4 — แก้บั๊ก KPI ติดลบถาวร 100%)
  * หน้าที่:
  *   1. ควบคุม App Shell: Sidebar ฝั่งซ้ายพับได้ (จำค่าใน localStorage) และ Mobile Slide-over Drawer (< 1024px)
  *   2. อัปเดต Breadcrumb ด้านบน Topbar และแถบเรืองแสงเมนู Active (data-active="true") อัตโนมัติทุกครั้งที่สลับหน้า
  *   3. ควบคุมโหมด "สว่างคลีน (Daylight)" ↔ "ห้องประชุมมืด (War-Room Dark Mode)" ใน 1 คลิก
  *      พร้อมปรับสีฟอนต์ แกน เส้นกริด และคำอธิบายของกราฟ Chart.js ทุกใบให้อัตโนมัติ
  *   4. เอฟเฟกต์ตัวเลขวิ่งนุ่มนวล (KPI Count-Up Animation) สำหรับตัวเลขสำคัญบนหน้าแรก หน้างานประจำ และหน้าผู้บริหาร
- *      (ไม่ทำให้ข้อความต่อท้าย เช่น %, / 10 บช., ไฟล์, MB เพี้ยน และเคารพการตั้งค่าลดแอนิเมชันของระบบ)
- *   5. เรนเดอร์ไอคอน Vector (Lucide Icons) และเชื่อมการทำงานร่วมกับโค้ดเดิม JS_01–JS_10 แบบ 100% Zero-Breakage
+ *      - แก้บั๊ก elapsed ติดลบจากความต่างระหว่าง performance.now() กับ requestAnimationFrame timestamp
+ *      - จดจำข้อความเป้าหมายจริงแยกใน targetTextMap ไม่ให้การเรียกซ้อนกลางคันอ่านค่ากลางทางมาทับ
+ *   5. เรนเดอร์ไอคอน Vector (Lucide Icons) และเชื่อมการทำงานร่วมกับโค้ดเดิม JS_01–JS_12 แบบ 100% Zero-Breakage
  *   6. ระบบตรวจสอบสุขภาพ LINE Bot มุมล่าง Sidebar (Bot Health Monitor) + หน้าต่างกู้คืนไฟล์ที่พลาดซ้ำจาก LINE
- *      + ปุ่มทดสอบส่งอีเมลแจ้งเตือนไปยัง ccpd3174.1@gmail.com (สร้าง Modal อัตโนมัติ ไม่ต้องแก้ HTML)
+ *      + ปุ่มทดสอบส่งอีเมลแจ้งเตือนไปยัง ccpd3174.1@gmail.com
  * ============================================================================
  */
 
@@ -92,6 +93,8 @@
     activeFrames: new WeakMap(),
     lastKnownValues: new WeakMap(),
     lastWrittenFrame: new WeakMap(),
+    targetTextMap: new WeakMap(),
+    lastExecAnimAt: 0,
     // สถานะระบบตรวจสอบสุขภาพ LINE Bot & กู้คืนไฟล์
     botHealth: null,
     botHealthLoading: false,
@@ -169,7 +172,6 @@
       safeStorageSet(STORAGE_KEYS.SIDEBAR_COLLAPSED, UI_STATE.isCollapsed ? '1' : '0');
     }
 
-    // แจ้ง Chart.js ปรับขนาดกราฟใหม่หลัง Sidebar ขยับความกว้างเสร็จ
     setTimeout(resizeActiveChartsSafely, 280);
   }
 
@@ -234,9 +236,6 @@
     scheduleLucideRefresh(10);
   }
 
-  /**
-   * ปรับค่าสีฟอนต์ เส้นกริด และคำอธิบายของกราฟ Chart.js ทุกใบให้คมชัดตามธีมสว่าง/มืด
-   */
   function syncChartsWithTheme() {
     try {
       if (typeof Chart === 'undefined') return;
@@ -246,7 +245,6 @@
       const gridColor = UI_STATE.isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(148, 163, 184, 0.22)';
       const borderColor = UI_STATE.isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(203, 213, 225, 0.8)';
 
-      // อัปเดตค่า Default เพื่อให้กราฟที่ถูกสร้างใหม่ในอนาคตได้สีตรงธีมทันที
       if (Chart.defaults) {
         Chart.defaults.color = textColor;
         Chart.defaults.borderColor = gridColor;
@@ -255,7 +253,6 @@
         }
       }
 
-      // อัปเดตกราฟทุกใบที่กำลังแสดงผลอยู่บนหน้าจอ
       const instances = Chart.instances ? Object.values(Chart.instances) : [];
       instances.forEach(function (chart) {
         if (!chart || !chart.options) return;
@@ -356,41 +353,33 @@
     const tabChanged = (tabKey !== UI_STATE.currentTab);
     UI_STATE.currentTab = tabKey;
 
-    // 1) อัปเดตสถานะ data-active="true" ของปุ่มเมนูใน Sidebar
     document.querySelectorAll('#appSidebar .nav-tab-btn').forEach(function (btn) {
       const isAct = (btn.id === 'tabBtn-' + tabKey);
       btn.setAttribute('data-active', isAct ? 'true' : 'false');
     });
 
-    // 2) อัปเดต Breadcrumb บน Frosted Topbar
     const meta = TAB_META[tabKey] || TAB_META.HOME;
     const grpEl = document.getElementById('topbarBreadcrumbGroup');
     const pageEl = document.getElementById('topbarBreadcrumbPage');
     if (grpEl) grpEl.textContent = meta.group;
     if (pageEl) pageEl.textContent = meta.title;
 
-    // 3) ปิด Mobile Drawer อัตโนมัติเมื่อเลือกเปลี่ยนหน้า
     if (tabChanged && UI_STATE.isDrawerOpen) {
       closeMobileSidebarDrawer();
     }
 
-    // 4) ซิงก์สีกราฟเมื่อสลับเข้าหน้า SUMMARY หรือ EXECUTIVE (โดยเฉพาะตอนเปิดโหมดมืด)
     if (tabKey === 'SUMMARY' || tabKey === 'EXECUTIVE') {
       scheduleChartThemeSync(160);
       setTimeout(syncChartsWithTheme, 480);
     }
 
-    // 5) เล่นเอฟเฟกต์ตัวเลขวิ่ง (KPI Count-Up) เมื่อเปิดเข้าหน้านั้น
     if (shouldReplayKpis || tabChanged) {
       setTimeout(function () {
         replayKpisForTab(tabKey);
-      }, 60);
+      }, 80);
     }
   }
 
-  /**
-   * ครอบฟังก์ชัน switchTab เดิมอย่างปลอดภัย (ไม่ทำลายลอจิกเดิมหรือ Unsaved Guard)
-   */
   function hookExistingTabAndDataFunctions() {
     if (typeof window.switchTab === 'function' && !window.switchTab._crsEnterpriseWrapped) {
       const origSwitchTab = window.switchTab;
@@ -405,7 +394,6 @@
       window.switchTab = wrapped;
     }
 
-    // สังเกตการเปลี่ยนคลาส hidden ของ <section id="view-*"> เพื่อรองรับการสลับหน้าจากโค้ดทุกจุด
     const tabKeys = ['HOME', 'TRACKER', 'PROJECTS', 'FILES', 'SUMMARY', 'EXECUTIVE'];
     const viewObserver = new MutationObserver(function () {
       const visibleTab = detectVisibleTabFromDom();
@@ -423,15 +411,8 @@
   }
 
   // ==========================================================================
-  // 6. เอฟเฟกต์ตัวเลขวิ่งนุ่มนวล (KPI Count-Up Engine)
+  // 6. เอฟเฟกต์ตัวเลขวิ่งนุ่มนวล (KPI Count-Up Engine — แก้บั๊กเลขติดลบถาวร)
   // ==========================================================================
-
-  /**
-   * แยกข้อความ KPI เป็น 3 ส่วน: คำนำหน้า + ตัวเลขหลักตัวแรก + ข้อความต่อท้าย
-   * ตัวอย่าง: "84%" -> { prefix: "", num: 84, decimals: 0, useComma: false, suffix: "%" }
-   *          "1,250 ไฟล์" -> { prefix: "", num: 1250, decimals: 0, useComma: true, suffix: " ไฟล์" }
-   *          "4 / 10 บช." -> { prefix: "", num: 4, decimals: 0, useComma: false, suffix: " / 10 บช." }
-   */
   function parseKpiText(rawText) {
     const str = String(rawText == null ? '' : rawText).trim();
     if (!str) return null;
@@ -472,13 +453,24 @@
   }
 
   /**
-   * สั่งรันตัวเลขวิ่งจาก startVal -> endVal แบบ easeOutCubic (ลื่น 60fps และคืนค่าข้อความต้นฉบับเป๊ะเมื่อจบ)
+   * สั่งรันตัวเลขวิ่งจาก startVal -> endVal แบบ easeOutCubic (ลื่น 60fps, ไม่ติดลบ และไม่ทับค่าจริงเมื่อถูกเรียกซ้ำ)
    */
   function animateKpiElement(el, startValOpt) {
     if (!el) return;
-    const finalText = String(el.textContent || '').trim();
+
+    const liveText = String(el.textContent || '').trim();
+    const wasAnimating = UI_STATE.activeFrames.has(el);
+    const savedTarget = UI_STATE.targetTextMap.get(el);
+
+    // หาก element นี้กำลังวิ่งอยู่แล้วถูกเรียกซ้ำ ให้ใช้ข้อความเป้าหมายจริงเดิม (ไม่เผลออ่านเฟรมกลางทาง)
+    const finalText = (wasAnimating && savedTarget && UI_STATE.lastWrittenFrame.get(el) === liveText)
+      ? savedTarget
+      : liveText;
+
     const parsed = parseKpiText(finalText);
     if (!parsed) return;
+
+    UI_STATE.targetTextMap.set(el, parsed.raw);
 
     const prevNum = UI_STATE.lastKnownValues.has(el) ? UI_STATE.lastKnownValues.get(el) : 0;
     const startVal = (typeof startValOpt === 'number') ? startValOpt : prevNum;
@@ -486,22 +478,28 @@
 
     UI_STATE.lastKnownValues.set(el, endVal);
 
-    // หากค่าเป็น 0 เหมือนเดิม หรือผู้ใช้เปิดโหมดลดแอนิเมชัน ไม่ต้องวิ่ง
+    // ยกเลิกเฟรมเก่าหากยังค้างอยู่
+    const oldRaf = UI_STATE.activeFrames.get(el);
+    if (oldRaf) {
+      cancelAnimationFrame(oldRaf);
+      UI_STATE.activeFrames.delete(el);
+    }
+
+    // หากค่าเท่าเดิมหรือผู้ใช้เปิดโหมดลดแอนิเมชัน ให้แสดงค่าเป้าหมายทันที
     if (prefersReducedMotion() || Math.abs(endVal - startVal) < 0.0001) {
+      UI_STATE.lastWrittenFrame.set(el, parsed.raw);
+      el.textContent = parsed.raw;
       return;
     }
 
-    // ยกเลิกเฟรมเก่าของ element นี้หากกำลังวิ่งค้างอยู่
-    const oldRaf = UI_STATE.activeFrames.get(el);
-    if (oldRaf) cancelAnimationFrame(oldRaf);
-
-    const duration = Math.min(760, Math.max(360, 420 + Math.log10(Math.abs(endVal - startVal) + 1) * 110));
-    const startTime = performance.now();
+    const duration = Math.min(720, Math.max(320, 400 + Math.log10(Math.abs(endVal - startVal) + 1) * 100));
+    let startTime = null;
 
     function step(now) {
-      const elapsed = now - startTime;
-      const progress = Math.min(1, elapsed / duration);
-      // easeOutCubic: ออกตัวไวแล้วชะลอจอดนุ่มนวล
+      // จับเวลาเริ่มจากเฟรมแรกของ requestAnimationFrame โดยตรง และ clamp [0, 1] เสมอ -> ป้องกันเลขติดลบ 100%
+      if (startTime === null) startTime = now;
+      const elapsed = Math.max(0, now - startTime);
+      const progress = Math.max(0, Math.min(1, elapsed / duration));
       const eased = 1 - Math.pow(1 - progress, 3);
       const currentVal = startVal + (endVal - startVal) * eased;
 
@@ -522,44 +520,44 @@
     UI_STATE.activeFrames.set(el, firstRaf);
   }
 
-  /**
-   * สั่งให้ตัวเลข KPI ในหน้าที่กำลังเปิดอยู่วิ่งนับจาก 0 ขึ้นไปยังค่าจริง
-   */
   function replayKpisForTab(tabKey) {
     const ids = KPI_IDS_BY_TAB[tabKey];
     if (Array.isArray(ids)) {
       ids.forEach(function (id) {
         const el = document.getElementById(id);
         if (!el) return;
-        const parsed = parseKpiText(el.textContent);
+        const targetRaw = UI_STATE.targetTextMap.get(el) || el.textContent;
+        const parsed = parseKpiText(targetRaw);
         if (parsed && parsed.num !== 0) {
           animateKpiElement(el, 0);
         }
       });
     }
 
-    // สำหรับหน้าผู้บริหาร (#execHeroKpiGrid) วิ่งตัวเลขในการ์ด Hero KPI ทุกใบ
     if (tabKey === 'EXECUTIVE') {
       animateExecHeroKpis();
     }
   }
 
   function animateExecHeroKpis() {
+    // ป้องกันการสั่งวิ่งซ้อนกันภายในช่วง 180ms ระหว่าง MutationObserver กับ switchTab
+    const nowMs = Date.now();
+    if (nowMs - UI_STATE.lastExecAnimAt < 180) return;
+    UI_STATE.lastExecAnimAt = nowMs;
+
     const grid = document.getElementById('execHeroKpiGrid');
     if (!grid) return;
     const candidates = grid.querySelectorAll('.text-2xl, .text-3xl');
     candidates.forEach(function (el) {
       if (el.children.length > 0) return;
-      const parsed = parseKpiText(el.textContent);
+      const targetRaw = UI_STATE.targetTextMap.get(el) || el.textContent;
+      const parsed = parseKpiText(targetRaw);
       if (parsed && parsed.num !== 0) {
         animateKpiElement(el, 0);
       }
     });
   }
 
-  /**
-   * ติดตั้ง MutationObserver เฝ้าดูการอัปเดตตัวเลข KPI จากเซิร์ฟเวอร์ (เช่น เมื่อ loadAppData เสร็จ)
-   */
   function setupKpiObservers() {
     const allTrackedIds = [].concat(KPI_IDS_BY_TAB.HOME, KPI_IDS_BY_TAB.TRACKER);
 
@@ -569,17 +567,17 @@
 
       const obs = new MutationObserver(function () {
         const currentText = String(el.textContent || '').trim();
-        // ข้ามหากเป็นการเขียนเฟรมจากตัวแอนิเมชันของเราเอง
         if (UI_STATE.lastWrittenFrame.get(el) === currentText) {
           return;
         }
+        // ค่าจากระบบเพิ่งอัปเดตใหม่ -> ล้างเป้าหมายเก่าเพื่ออ่านค่าจริงชุดใหม่
+        UI_STATE.targetTextMap.delete(el);
         animateKpiElement(el);
       });
 
       obs.observe(el, { characterData: true, childList: true, subtree: true });
     });
 
-    // เฝ้าดูหน้าผู้บริหาร (#execHeroKpiGrid) เมื่อมีการเปลี่ยนตัวกรอง/หน่วย/รอบ 6–12 เดือน
     const execGrid = document.getElementById('execHeroKpiGrid');
     if (execGrid) {
       let execTimer = null;
@@ -594,6 +592,7 @@
         if (addedNodes) {
           clearTimeout(execTimer);
           execTimer = setTimeout(function () {
+            UI_STATE.lastExecAnimAt = 0;
             animateExecHeroKpis();
             scheduleChartThemeSync(120);
           }, 50);
@@ -602,7 +601,6 @@
       execObs.observe(execGrid, { childList: true });
     }
 
-    // เฝ้าดูกราฟหน้า 5 (#summaryDashboardSection) เพื่อให้สีกราฟตรงธีมมืดเสมอเวลาเปลี่ยนแบบฟอร์ม
     const sumChartSec = document.getElementById('summaryDashboardSection');
     if (sumChartSec) {
       const sumObs = new MutationObserver(function () {
@@ -616,7 +614,6 @@
   // 7. คีย์ลัดและเหตุการณ์ระดับหน้าต่าง (ESC ปิด Drawer/Modal, ปรับขนาดจอ)
   // ==========================================================================
   function bindGlobalEnterpriseEvents() {
-    // ปิด Mobile Drawer หรือ Bot Health Modal เมื่อกดปุ่ม ESC
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         const botModal = document.getElementById('botHealthModal');
@@ -628,7 +625,6 @@
           closeMobileSidebarDrawer();
         }
       }
-      // คีย์ลัด Alt + B สำหรับพับ/กาง Sidebar บนเดสก์ท็อปอย่างรวดเร็ว
       if (e.altKey && String(e.key || '').toLowerCase() === 'b') {
         const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
         if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
@@ -638,14 +634,12 @@
       }
     });
 
-    // ปิด Mobile Drawer อัตโนมัติหากขยายหน้าจอกลับเป็นขนาดเดสก์ท็อป
     window.addEventListener('resize', function () {
       if (!isMobileViewport() && UI_STATE.isDrawerOpen) {
         closeMobileSidebarDrawer();
       }
     });
 
-    // อัปเดตเวลาซิงก์ล่าสุดและเช็กสุขภาพ LINE Bot ใหม่เมื่อกดปุ่มรีเฟรชด้านบน
     const topRefreshBtn = document.getElementById('topbarRefreshBtn');
     if (topRefreshBtn) {
       topRefreshBtn.addEventListener('click', function () {
@@ -658,7 +652,6 @@
   function updateSidebarSyncTimestamp() {
     const el = document.getElementById('sidebarSyncStatusText');
     if (!el) return;
-    // หากตรวจพบไฟล์พลาดอยู่ ให้คงข้อความแจ้งเตือนสีแดงไว้ ไม่ให้เวลาซิงก์มาทับ
     if (UI_STATE.botHealth && UI_STATE.botHealth.failedCount > 0) {
       return;
     }
@@ -697,9 +690,6 @@
     console.log('[BotHealth]', msg);
   }
 
-  /**
-   * แปลงแถบสถานะมุมล่างซ้ายของ Sidebar ให้คลิกเปิดแผงสุขภาพ LINE Bot ได้ทันที
-   */
   function enhanceSidebarBotHealthCard() {
     const statusTextEl = document.getElementById('sidebarSyncStatusText');
     if (!statusTextEl) return;
@@ -714,7 +704,6 @@
     cardEl.title = 'คลิกเพื่อตรวจสอบสถานะ LINE Bot, ดูประวัติรับไฟล์, กู้คืนไฟล์ที่พลาด และทดสอบแจ้งเตือนอีเมล';
     cardEl.classList.add('cursor-pointer', 'hover:bg-white/10', 'transition');
 
-    // ผูก id ให้จุดไฟและข้อความบรรทัดรองเพื่ออัปเดตได้แม่นยำ
     const dotEl = cardEl.querySelector('.status-dot-live');
     if (dotEl && !dotEl.id) dotEl.id = 'sidebarBotHealthDot';
 
@@ -732,9 +721,6 @@
     });
   }
 
-  /**
-   * อัปเดตสีไฟและข้อความบนการ์ดสถานะมุมล่างซ้ายของ Sidebar ตามผลตรวจสอบล่าสุด
-   */
   function updateSidebarBotHealthCard() {
     enhanceSidebarBotHealthCard();
 
@@ -793,9 +779,6 @@
     }
   }
 
-  /**
-   * ดึงข้อมูลสุขภาพ LINE Bot จากหลังบ้าน (getBotHealthStatus)
-   */
   function fetchBotHealthStatus(silentOpt) {
     if (UI_STATE.botHealthLoading) return;
     UI_STATE.botHealthLoading = true;
@@ -857,9 +840,6 @@
     }
   }
 
-  /**
-   * สร้างหน้าต่าง Modal ตรวจสอบสุขภาพ LINE Bot & กู้คืนไฟล์ตกหล่น (แทรกลง DOM อัตโนมัติ)
-   */
   function ensureBotHealthModalMounted() {
     if (UI_STATE.botHealthModalMounted && document.getElementById('botHealthModal')) return;
     const oldEl = document.getElementById('botHealthModal');
@@ -870,7 +850,6 @@
       <div id="botHealthModal" onclick="if(event.target===this) closeBotHealthModal()"
         class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/65 no-print">
         <div class="bg-white rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-fade-in">
-          <!-- หัวหน้าต่าง -->
           <div class="bg-navy-900 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div class="min-w-0">
               <div class="flex items-center gap-2">
@@ -901,15 +880,12 @@
             </div>
           </div>
 
-          <!-- แถบแจ้งเตือนสถานะแบบ Inline (ไม่ใช้ alert/confirm) -->
           <div id="botHealthInlineBanner" class="hidden mx-5 mt-4 px-3.5 py-2.5 rounded-xl border text-xs font-bold shrink-0"></div>
 
-          <!-- เนื้อหาหลัก -->
           <div id="botHealthModalBody" class="p-4 sm:p-5 overflow-y-auto custom-scroll space-y-4 bg-slate-50 flex-1 text-xs">
             <div class="p-8 text-center text-slate-400">กำลังโหลดข้อมูลสุขภาพ LINE Bot...</div>
           </div>
 
-          <!-- ส่วนท้าย -->
           <div class="px-5 py-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
             <span id="botHealthFooterCheckedAt">ตรวจสอบล่าสุด: -</span>
             <button type="button" onclick="closeBotHealthModal()"
@@ -997,7 +973,6 @@
     const todayCnt = Number(h.todayCount || 0) || 0;
     const okRate = totalRec > 0 ? Math.round((okCnt / totalRec) * 100) : 100;
 
-    // 1) การ์ดสรุป 4 ใบ
     const kpiHtml = `
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
@@ -1023,7 +998,6 @@
       </div>
     `;
 
-    // 2) รายการไฟล์ที่รับไม่สำเร็จ / ค้าง (กดดึงไฟล์ซ้ำจาก LINE ได้ทันที)
     const failedList = Array.isArray(h.recentFailed) ? h.recentFailed : [];
     let failedSectionHtml = '';
     if (!failedList.length) {
@@ -1098,7 +1072,6 @@
       `;
     }
 
-    // 3) ประวัติไฟล์/ลิงก์ล่าสุดที่บอทรับสำเร็จ (สูงสุด 15 รายการ)
     const successList = Array.isArray(h.recentSuccess) ? h.recentSuccess : [];
     const successRowsHtml = successList.length
       ? successList.map(function (it) {
@@ -1126,7 +1099,6 @@
         }).join('')
       : '<div class="p-4 text-center text-slate-400">ยังไม่มีรายการรับเข้าใหม่ในสมุดลงรับ (จะเริ่มบันทึกตั้งแต่ไฟล์ถัดไปที่เข้ากลุ่ม LINE)</div>';
 
-    // 4) บันทึก Error ล่าสุดจากชีต 00_Error_Log (พับเก็บได้)
     const errList = Array.isArray(h.recentErrors) ? h.recentErrors : [];
     const errSectionHtml = `
       <details class="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -1166,9 +1138,6 @@
     scheduleLucideRefresh(15);
   }
 
-  /**
-   * สั่งกู้คืน/ดึงไฟล์ที่พลาดซ้ำจากเซิร์ฟเวอร์ LINE
-   */
   function retryFailedLineFileUI(messageId) {
     if (!messageId || UI_STATE.botHealthBusyMsgId) return;
     UI_STATE.botHealthBusyMsgId = messageId;
@@ -1213,9 +1182,6 @@
       .retryFailedLineFile({ messageId: messageId });
   }
 
-  /**
-   * ปิดรายการไฟล์พลาด (กรณีเจ้าหน้าที่ไปโหลดจาก LINE มาอัปโหลดเองเรียบร้อยแล้ว)
-   */
   function dismissFailedLineReceiptUI(messageId) {
     if (!messageId || UI_STATE.botHealthBusyMsgId) return;
     UI_STATE.botHealthBusyMsgId = messageId;
@@ -1248,9 +1214,6 @@
       .dismissFailedLineReceipt({ messageId: messageId });
   }
 
-  /**
-   * ทดสอบส่งอีเมลแจ้งเตือนไปยัง ccpd3174.1@gmail.com จากหน้าเว็บ
-   */
   function testBotAlertEmailUI() {
     const btn = document.getElementById('botHealthTestEmailBtn');
     if (btn) btn.disabled = true;
@@ -1300,7 +1263,6 @@
     UI_STATE.initialized = true;
 
     try {
-      // 1) โหลดสถานะ Sidebar และธีม (ค่าเริ่มต้น: โหมดสว่างคลีน)
       const savedCollapsed = safeStorageGet(STORAGE_KEYS.SIDEBAR_COLLAPSED, '0') === '1';
       const savedDark = safeStorageGet(STORAGE_KEYS.WAR_ROOM_DARK, '0') === '1';
 
@@ -1309,18 +1271,15 @@
       }
       applyWarRoomDarkMode(savedDark, false);
 
-      // 2) เชื่อมแท็บ เมนู Breadcrumb และตัวสังเกต KPI Count-Up
       hookExistingTabAndDataFunctions();
       setupKpiObservers();
       bindGlobalEnterpriseEvents();
 
-      // 3) เรนเดอร์ไอคอน Lucide และซิงก์สถานะหน้าแรก
       renderLucideIconsNow();
       syncActiveTabUI(null, false);
       updateSidebarSyncTimestamp();
       enhanceSidebarBotHealthCard();
 
-      // 4) ตรวจสอบสุขภาพ LINE Bot อัตโนมัติหลังโหลดหน้าเว็บ และเช็กซ้ำทุก 3 นาทีเมื่อเปิดแท็บไว้
       setTimeout(function () { fetchBotHealthStatus(true); }, 1800);
       if (!UI_STATE.botHealthPollTimer) {
         UI_STATE.botHealthPollTimer = setInterval(function () {
@@ -1328,7 +1287,6 @@
         }, 180000);
       }
 
-      // ซิงก์สีกราฟอีกรอบหลังข้อมูลจากเซิร์ฟเวอร์โหลดเสร็จ
       setTimeout(syncChartsWithTheme, 800);
       setTimeout(syncChartsWithTheme, 2200);
     } catch (err) {
@@ -1336,7 +1294,6 @@
     }
   }
 
-  // เปิดฟังก์ชันสาธารณะให้เรียกใช้ได้จาก onclick ใน index.html และโมดูลอื่น
   window.toggleAppSidebarCollapse = toggleAppSidebarCollapse;
   window.openMobileSidebarDrawer = openMobileSidebarDrawer;
   window.closeMobileSidebarDrawer = closeMobileSidebarDrawer;
