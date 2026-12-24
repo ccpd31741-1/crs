@@ -767,6 +767,84 @@
                   <label class="inline-flex items-center gap-2 font-bold text-navy-900 cursor-pointer">
                     <input id="qrChkBudgetObs" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-navy-700" />
                     <span>3.1 ด้านงบประมาณ / กำลังพล / อุปกรณ์</span>
+                  </label>
+                  <div>
+                    <label for="qrSec3_1_budget" class="block text-[11px] font-bold text-slate-600 mb-1">ปัญหา อุปสรรคที่พบ</label>
+                    <textarea id="qrSec3_1_budget" rows="3" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 outline-none focus:ring-2 focus:ring-navy-600"></textarea>
+                  </div>
+                  <div>
+                    <label for="qrSec3_1_budget_fix" class="block text-[11px] font-bold text-slate-600 mb-1">แนวทางแก้ไขและข้อเสนอแนะต่อ ตร.</label>
+                    <textarea id="qrSec3_1_budget_fix" rows="2" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 outline-none focus:ring-2 focus:ring-navy-600"></textarea>
+                  </div>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <label class="inline-flex items-center gap-2 font-bold text-navy-900 cursor-pointer">
+                    <input id="qrChkMethodObs" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-navy-700" />
+                    <span>3.1 ด้านวิธีการ / มาตรการ / แนวทางปฏิบัติ / ข้อกฎหมาย / การประสานงาน</span>
+                  </label>
+                  <div>
+                    <label for="qrSec3_1_method" class="block text-[11px] font-bold text-slate-600 mb-1">ปัญหา อุปสรรคที่พบ</label>
+                    <textarea id="qrSec3_1_method" rows="3" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 outline-none focus:ring-2 focus:ring-navy-600"></textarea>
+                  </div>
+                  <div>
+                    <label for="qrSec3_1_method_fix" class="block text-[11px] font-bold text-slate-600 mb-1">แนวทางแก้ไขและข้อเสนอแนะต่อ ตร.</label>
+                    <textarea id="qrSec3_1_method_fix" rows="2" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 outline-none focus:ring-2 focus:ring-navy-600"></textarea>
+                  </div>
+                </div>
+
+                <div>
+                  <label for="qrSec3_2_next" class="block text-[11px] font-bold text-navy-900 mb-1">3.2 การดำเนินงานในระยะต่อไป (Next Steps — ดึงจากปฏิทินหนังสือ 2097 และข้อ 14–17, 19)</label>
+                  <textarea id="qrSec3_2_next" rows="5" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 outline-none focus:ring-2 focus:ring-navy-600"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- แท็บ 3: ส่วนที่ 4 และ ส่วนที่ 5 -->
+            <div id="qrPane-SEC45" class="hidden space-y-4">
+              <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 class="text-sm font-extrabold text-navy-900">ส่วนที่ 4 : ข้อมูลผู้ประสานงาน</h4>
+                    <p class="text-[11px] text-slate-500">ระบบจดจำไว้ในเครื่องของท่าน เพื่อนำกลับมาใช้ซ้ำได้ทุกไตรมาส</p>
+                  </div>
+                  <button type="button" onclick="QuarterlyReport.saveCoord(true)"
+                    class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition">
+                    💾 บันทึกผู้ประสานงานไว้ใช้ซ้ำ
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <p class="font-bold text-navy-900">4.1 ผู้ประสานงาน (ระดับศูนย์ ตร./บช.)</p>
+                    <input id="qrCoord1Name" type="text" placeholder="ยศ / ชื่อ / สกุล"
+                      class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                    <input id="qrCoord1Pos" type="text" placeholder="ตำแหน่ง"
+                      class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                    <div class="grid grid-cols-2 gap-2">
+                      <input id="qrCoord1Phone" type="text" placeholder="โทร"
+                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                      <input id="qrCoord1Line" type="text" placeholder="LINE ID"
+                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                    </div>
+                  </div>
+
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <p class="font-bold text-navy-900">4.2 ผู้รับผิดชอบโครงการ กิจกรรม/งานสำคัญ (คนที่ 1)</p>
+                    <input id="qrCoord2Name" type="text" placeholder="ยศ / ชื่อ / สกุล"
+                      class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                    <input id="qrCoord2Pos" type="text" placeholder="ตำแหน่ง"
+                      class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                    <div class="grid grid-cols-2 gap-2">
+                      <input id="qrCoord2Phone" type="text" placeholder="โทร"
+                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                      <input id="qrCoord2Line" type="text" placeholder="LINE ID"
+                        class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -1642,3 +1720,375 @@
 
   // ==========================================================================
   // 4. ส่งออกไฟล์ Word (.doc) ตรงตามแบบฟอร์ม PDF ครบทั้ง 5 ส่วน + ตารางสถิติ + 1 QR Code
+  // ==========================================================================
+  function exportWordDoc() {
+    saveCoordinatorProfile(false);
+    const v = collectFormInputValues();
+    const box = function (checked) { return checked ? '&#9745;' : '&#9744;'; };
+    const qrSrc = getQrImageUrl(v.photoUrl);
+
+    const polRowsHtml = POLICIES_9.map(function (p) {
+      return '<div style="margin:2pt 0 2pt 16pt;">' + box(Boolean(v.policies[p.id])) + ' ' + escHtml(p.label) + '</div>';
+    }).join('');
+
+    // ตารางสรุปสถิติเชิงปริมาณแนบในส่วนที่ 2 ข้อ 4
+    let statsTableHtml = '';
+    if (v.bundle.activeSnaps.length > 0) {
+      const trs = v.bundle.activeSnaps.map(function (s, idx) {
+        const uStr = s.schema.unit || 'รายการ';
+        const valDisp = (uStr === 'บาท') ? fmtBahtLocal(s.totalPrimary) : fmtNum(s.totalPrimary);
+        return (
+          '<tr>' +
+            '<td style="text-align:center;">' + (idx + 1) + '</td>' +
+            '<td><b>' + escHtml(s.schema.short) + '</b></td>' +
+            '<td style="text-align:right;font-weight:bold;">' + escHtml(valDisp + ' ' + uStr) + '</td>' +
+            '<td>' + escHtml(s.detailLine) + '</td>' +
+            '<td style="text-align:center;">' + s.doneCount + '/' + s.totalTargets + '</td>' +
+          '</tr>'
+        );
+      }).join('');
+      statsTableHtml =
+        '<p style="margin:8pt 0 4pt 0;font-weight:bold;">ตารางสรุปสถิติผลการปฏิบัติงานเชิงปริมาณ (' + escHtml(v.bundle.unitDisplayName) + ')</p>' +
+        '<table class="stat-tbl">' +
+          '<thead><tr><th style="width:7%;">ลำดับ</th><th style="width:24%;">แบบฟอร์ม / เรื่อง</th><th style="width:18%;">ยอดรวมหลัก</th><th style="width:41%;">รายละเอียดตัวชี้วัดสำคัญ</th><th style="width:10%;">หน่วยส่ง</th></tr></thead>' +
+          '<tbody>' + trs + '</tbody>' +
+        '</table>';
+    }
+
+    // รายการ 4 โฟลเดอร์ย่อยภาพถ่ายพร้อมจำนวนภาพจริง
+    const photoCatLinesHtml = PHOTO_CATEGORIES.map(function (cat, idx) {
+      const cnt = v.photoCounts[idx] || 0;
+      const cntTag = cnt > 0
+        ? (' <b>[จัดเก็บแล้ว ' + cnt + ' ภาพ ในโฟลเดอร์ ' + escHtml(cat.folderName) + ']</b>')
+        : (' (โฟลเดอร์ ' + escHtml(cat.folderName) + ')');
+      return '<div style="margin:2pt 0 2pt 24pt;">' + box(v.imgChecks[idx]) + ' ' + escHtml(cat.code) + ' ' + escHtml(cat.label) + ' (จำนวน 5 ภาพ) (ถ้ามี)' + cntTag + '</div>';
+    }).join('');
+
+    const qrBlockHtml = qrSrc
+      ? '<div style="margin:8pt 0 4pt 16pt;padding:8pt;border:1pt solid #94a3b8;display:inline-block;text-align:center;">' +
+          '<img src="' + escHtml(qrSrc) + '" width="135" height="135" alt="QR Code โฟลเดอร์ภาพถ่าย" /><br/>' +
+          '<span style="font-size:13pt;font-weight:bold;">QR Code โฟลเดอร์ภาพ ' + escHtml(v.quarterFolderName) + ' (รวม ' + fmtNum(v.totalQuarterPhotos) + ' ภาพ)</span><br/>' +
+          '<span style="font-size:12pt;color:#1b316b;">สแกนเพื่อเปิดดูทั้ง 4 โฟลเดอร์ย่อย: 5.2.1 – 5.2.4</span><br/>' +
+          '<span style="font-size:11pt;color:#475569;word-break:break-all;">' + escHtml(v.photoUrl) + '</span>' +
+        '</div>'
+      : '<div style="margin:4pt 0 4pt 16pt;color:#64748b;">(ระบุลิงก์โฟลเดอร์ Google Drive เพื่อสร้าง QR Code แนบภาพถ่าย)</div>';
+
+    const docHtml =
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+      '<head><meta charset="utf-8" />' +
+      '<style>' +
+        '@page { size: A4 portrait; margin: 2cm 2cm 2cm 2.5cm; }' +
+        'body { font-family: "TH SarabunPSK", "Sarabun", sans-serif; font-size: 16pt; line-height: 1.35; color: #000000; }' +
+        'h1 { font-size: 18pt; font-weight: bold; text-align: center; margin: 0 0 2pt 0; }' +
+        'h2 { font-size: 16pt; font-weight: bold; text-align: center; margin: 0 0 10pt 0; }' +
+        '.sec-head { font-size: 16pt; font-weight: bold; background: #EEF3FF; border-left: 4pt solid #0F1F4B; padding: 3pt 8pt; margin: 12pt 0 6pt 0; }' +
+        '.sub-head { font-weight: bold; margin: 6pt 0 2pt 0; }' +
+        '.body-txt { margin: 0 0 6pt 14pt; }' +
+        'table.stat-tbl { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt 0; font-size: 14pt; }' +
+        'table.stat-tbl th, table.stat-tbl td { border: 1pt solid #64748B; padding: 3pt 5pt; vertical-align: top; }' +
+        'table.stat-tbl th { background: #0F1F4B; color: #FFFFFF; text-align: center; font-weight: bold; }' +
+      '</style></head><body>' +
+        '<h1>แบบรายงานผลการขับเคลื่อนการปฏิบัติงานตามนโยบาย ตร. ประจำปีงบประมาณ พ.ศ. 2570</h1>' +
+        '<h2>' + escHtml(v.qDef.label) + '</h2>' +
+        '<p style="margin:0 0 8pt 0;"><b>ศูนย์/หน่วย :</b> ' + escHtml(v.unitTitle) + '</p>' +
+
+        '<div class="sec-head">ส่วนที่ 1 : ข้อมูลหน่วยและบทบาทหน้าที่ในการขับเคลื่อน</div>' +
+        '<div style="margin:3pt 0;">' + box(Boolean(v.policies.govBorder)) + ' นโยบายรัฐบาลและนโยบายที่นายกรัฐมนตรีมอบในโครงการสัมมนาผู้นำหน่วย เมื่อวันที่ 25 พ.ย. 69 (ความมั่นคงชายแดนและปัญหาข้ามพรมแดน)</div>' +
+        '<div style="margin:3pt 0;font-weight:bold;">' + box(true) + ' 9 นโยบาย ผบ.ตร.</div>' +
+        polRowsHtml +
+        '<p style="margin:6pt 0 2pt 0;"><b>ผลการปฏิบัติของศูนย์/หน่วย :</b> ' + escHtml(v.unitTitle) + '</p>' +
+        (v.otherResultTitle ? '<p style="margin:2pt 0;"><b>ผลการปฏิบัติด้านอื่น ๆ (ถ้ามี) เรื่อง :</b> ' + escHtml(v.otherResultTitle) + '</p>' : '') +
+
+        '<div class="sec-head">ส่วนที่ 2 : สาระสำคัญและรายละเอียดของการปฏิบัติงาน</div>' +
+        '<div class="sub-head">1. งานสำคัญ / ผลงานที่โดดเด่น ตามนโยบาย ตร. :</div><div class="body-txt">' + nl2brHtml(v.sec2_1 || '-') + '</div>' +
+        '<div class="sub-head">2. สถานการณ์ / สภาพปัญหา / ความเป็นมา :</div><div class="body-txt">' + nl2brHtml(v.sec2_2 || '-') + '</div>' +
+        '<div class="sub-head">3. สาระสำคัญ / มาตรการในการดำเนินการ (อธิบายพอสังเขป) :</div><div class="body-txt">' + nl2brHtml(v.sec2_3 || '-') + '</div>' +
+        '<div class="sub-head">4. ผลการดำเนินการ (เชิงคุณภาพ เชิงสถิติ/ปริมาณ พร้อมคำบรรยายประกอบ) :</div><div class="body-txt">' + nl2brHtml(v.sec2_4 || '-') + '</div>' +
+        statsTableHtml +
+        '<div class="sub-head">5. ผลลัพธ์ที่ได้ / รางวัลที่ ตร. ได้รับมอบ (ถ้ามี) บทวิเคราะห์และการดำเนินการในระยะต่อไป :</div><div class="body-txt">' + nl2brHtml(v.sec2_5 || '-') + '</div>' +
+        '<div class="sub-head">6. ข้อมูลอื่น ๆ ที่ใช้อ้างอิงในรายละเอียดของผลการปฏิบัติงาน (ถ้ามี) :</div><div class="body-txt">' + nl2brHtml(v.sec2_6 || '-') + '</div>' +
+
+        '<div class="sec-head">ส่วนที่ 3 : ปัญหา อุปสรรค และแนวทางการขับเคลื่อนระยะต่อไป</div>' +
+        '<div class="sub-head">3.1 ปัญหา อุปสรรคที่พบในการปฏิบัติงาน / แนวทางแก้ไขและข้อเสนอแนะต่อ ตร.</div>' +
+        '<div style="margin:4pt 0 2pt 12pt;"><b>' + box(v.chkBudgetObs) + ' ด้านงบประมาณ / กำลังพล / อุปกรณ์ :</b></div>' +
+        '<div class="body-txt">' + nl2brHtml(v.sec3_1_budget || '-') + '</div>' +
+        '<div class="body-txt"><b>แนวทางแก้ไขและข้อเสนอแนะต่อ ตร. :</b> ' + nl2brHtml(v.sec3_1_budget_fix || '-') + '</div>' +
+        '<div style="margin:6pt 0 2pt 12pt;"><b>' + box(v.chkMethodObs) + ' ด้านวิธีการ / มาตรการ / แนวทางปฏิบัติ / ข้อกฎหมาย / การประสานงาน :</b></div>' +
+        '<div class="body-txt">' + nl2brHtml(v.sec3_1_method || '-') + '</div>' +
+        '<div class="body-txt"><b>แนวทางแก้ไขและข้อเสนอแนะต่อ ตร. :</b> ' + nl2brHtml(v.sec3_1_method_fix || '-') + '</div>' +
+        '<div class="sub-head">3.2 การดำเนินงานในระยะต่อไป (Next Steps) :</div>' +
+        '<div class="body-txt">' + nl2brHtml(v.sec3_2_next || '-') + '</div>' +
+
+        '<div class="sec-head">ส่วนที่ 4 : ข้อมูลผู้ประสานงาน</div>' +
+        '<div style="margin:4pt 0 4pt 12pt;"><b>4.1 ผู้ประสานงาน (ระดับศูนย์ ตร./บช.) :</b><br/>' +
+          'ยศ/ชื่อ/สกุล : ' + escHtml(v.c1Name) + ' &nbsp;&nbsp; ตำแหน่ง : ' + escHtml(v.c1Pos) + '<br/>' +
+          'โทร : ' + escHtml(v.c1Phone) + ' &nbsp;&nbsp; LINE ID : ' + escHtml(v.c1Line) + '</div>' +
+        '<div style="margin:6pt 0 4pt 12pt;"><b>4.2 ผู้รับผิดชอบโครงการ กิจกรรม/งานสำคัญ (คนที่ 1) :</b><br/>' +
+          'ยศ/ชื่อ/สกุล : ' + escHtml(v.c2Name) + ' &nbsp;&nbsp; ตำแหน่ง : ' + escHtml(v.c2Pos) + '<br/>' +
+          'โทร : ' + escHtml(v.c2Phone) + ' &nbsp;&nbsp; LINE ID : ' + escHtml(v.c2Line) + '</div>' +
+
+        '<div class="sec-head">ส่วนที่ 5 : เอกสารประกอบการรายงาน</div>' +
+        '<div style="margin:3pt 0 2pt 12pt;">&#9745; 5.1 เอกสารรูปแบบไฟล์ Word (ฉบับนี้)</div>' +
+        '<div style="margin:3pt 0 2pt 12pt;"><b>5.2 รูปภาพการเข้าร่วมโครงการ (ไฟล์ต้นฉบับ .JPEG — รวม ' + fmtNum(v.totalQuarterPhotos) + ' ภาพ ในโฟลเดอร์ ' + escHtml(v.quarterFolderName) + ')</b></div>' +
+        photoCatLinesHtml +
+        '<div style="margin:4pt 0 2pt 12pt;">&#9745; 5.3 สรุปผลการปฏิบัติงานในรูปแบบ Infographic / One Page ขนาด A4 แนวตั้ง</div>' +
+        '<div style="margin:4pt 0 2pt 12pt;"><b>5.4 QR Code สำหรับแนบภาพถ่าย (สแกนเดียวเข้าถึงครบทั้ง 4 โฟลเดอร์ย่อย) :</b></div>' +
+        qrBlockHtml +
+      '</body></html>';
+
+    try {
+      const blob = new Blob(['\uFEFF' + docHtml], { type: 'application/msword;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const unitSlug = String(v.bundle.unitFilter === 'ALL' ? 'ตร' : v.bundle.unitFilter).replace(/[\\/:*?"<>|.\s]+/g, '');
+      const todayISO = (typeof getTodayISOJS === 'function') ? getTodayISOJS() : new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = 'รายงานนโยบายตร_' + v.qDef.key + '_' + unitSlug + '_' + todayISO + '.doc';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      safeToast('ดาวน์โหลดไฟล์ Word (.doc) พร้อม 1 QR Code ของโฟลเดอร์ภาพเรียบร้อยแล้ว!', 'success');
+    } catch (err) {
+      safeToast('สร้างไฟล์ Word ไม่สำเร็จ: ' + err.message, 'error');
+    }
+  }
+
+  // ==========================================================================
+  // 5. พิมพ์ One Page Infographic ขนาด A4 แนวตั้ง (ส่วนที่ 5.3 + 5.4 QR Code เดียว)
+  // ==========================================================================
+  function openOnePageA4() {
+    saveCoordinatorProfile(false);
+    const v = collectFormInputValues();
+    const m = v.bundle.metrics;
+    const qrSrc = getQrImageUrl(v.photoUrl);
+    const pct = function (a, b) { return b > 0 ? ((a / b) * 100).toFixed(1) + '%' : '0.0%'; };
+
+    const kpiBoxes = [
+      { label: 'ตำรวจเกษียณฯ & ภาคีเครือข่าย', val: fmtNum(Math.max(m.f11New, m.doc42Sel) + Math.max(m.doc92Net, m.doc93Pass)), sub: 'ตร.เกษียณ ' + fmtNum(Math.max(m.f11New, m.doc42Sel)) + ' • ภาคีฯ ' + fmtNum(Math.max(m.doc92Net, m.doc93Pass)), color: '#0F1F4B' },
+      { label: 'แก้ไขปัญหา ปชช. (ฟอร์ม 2+3)', val: fmtNum(m.probRes) + ' / ' + fmtNum(m.probTot), sub: 'ดำเนินการแล้วร้อยละ ' + pct(m.probRes, m.probTot), color: '#059669' },
+      { label: 'คำสั่ง ตร.ตำบล / คณะทำงานฯ', val: fmtNum(m.tambonDone) + ' / ' + fmtNum(m.wgDone), sub: 'สถานีที่ออกคำสั่งแล้ว (เอกสาร 1-1 / 1-2)', color: '#2563EB' },
+      { label: 'ขึ้นทะเบียนบุคคลคลุ้มคลั่ง (4&7)', val: fmtNum(Math.max(m.f7Tot, m.f4Tot)) + ' คน', sub: 'กลุ่มยังไม่รักษา/บำบัด ' + fmtNum(m.f7Untreated) + ' คน', color: '#E11D48' },
+      { label: 'พื้นที่สื่อประชาสัมพันธ์ (เอก 3)', val: fmtNum(m.f5Tot) + ' โพสต์', sub: 'ครอบครองสื่อ Social Media 5 ช่องทาง', color: '#0284C7' },
+      { label: 'ระดมทุน ก.ต.ช. / งบ ชมส.', val: fmtBahtLocal(m.ktcRec + m.doc10Budget), sub: 'บาท (MOU อปท. ' + fmtNum(m.doc121MouDone) + ' แห่ง)', color: '#D97706' }
+    ];
+
+    const topSnapsHtml = v.bundle.activeSnaps.slice(0, 8).map(function (s, idx) {
+      const uStr = s.schema.unit || 'รายการ';
+      const valDisp = (uStr === 'บาท') ? fmtBahtLocal(s.totalPrimary) : fmtNum(s.totalPrimary);
+      return '<tr><td style="text-align:center;">' + (idx + 1) + '</td><td><b>' + escHtml(s.schema.short) + '</b></td><td style="text-align:right;font-weight:700;color:#0F1F4B;">' + escHtml(valDisp + ' ' + uStr) + '</td><td>' + escHtml(s.detailLine) + '</td></tr>';
+    }).join('') || '<tr><td colspan="4" style="text-align:center;color:#94a3b8;">(ยังไม่มีตัวเลขบันทึกในระบบสำหรับรอบนี้)</td></tr>';
+
+    const photoSummaryBadges = PHOTO_CATEGORIES.map(function (cat, idx) {
+      return '<span style="display:inline-block;padding:1.5pt 5pt;margin:1pt;border-radius:4pt;background:#EEF3FF;border:0.5pt solid #BFDBFE;font-size:8.5pt;color:#0F1F4B;"><b>' + escHtml(cat.code) + '</b> ' + (v.photoCounts[idx] || 0) + ' ภาพ</span>';
+    }).join('');
+
+    const html =
+      '<!DOCTYPE html><html lang="th"><head><meta charset="utf-8" />' +
+      '<title>One Page Infographic — ' + escHtml(v.qDef.shortLabel) + '</title>' +
+      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />' +
+      '<style>' +
+        '@page { size: A4 portrait; margin: 10mm; }' +
+        'body { font-family: "Sarabun", sans-serif; margin: 0; padding: 12px; background: #e2e8f0; color: #0f172a; }' +
+        '.page { width: 190mm; min-height: 274mm; margin: 0 auto; background: #fff; padding: 8mm; box-sizing: border-box; box-shadow: 0 8px 24px rgba(0,0,0,0.15); display: flex; flex-direction: column; gap: 7px; }' +
+        '.banner { background: linear-gradient(135deg, #0F1F4B 0%, #1E3A8A 100%); color: #fff; padding: 10px 14px; border-radius: 10px; border-bottom: 3px solid #FBBF24; }' +
+        '.kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }' +
+        '.kpi-card { border: 1px solid #cbd5e1; border-left: 4px solid #0F1F4B; border-radius: 8px; padding: 6px 8px; background: #f8fafc; }' +
+        '.card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 10px; }' +
+        '.card-title { font-size: 11.5pt; font-weight: 800; color: #0F1F4B; border-bottom: 1.5px solid #dbeafe; padding-bottom: 2px; margin-bottom: 4px; }' +
+        'table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }' +
+        'th, td { border: 1px solid #cbd5e1; padding: 3px 5px; }' +
+        'th { background: #152759; color: #fff; font-weight: 700; }' +
+        '.toolbar { max-width: 190mm; margin: 0 auto 10px; display: flex; justify-content: flex-end; gap: 8px; }' +
+        '.btn { padding: 7px 14px; border-radius: 8px; border: none; font-family: inherit; font-weight: 700; cursor: pointer; font-size: 13px; }' +
+        '@media print { body { background: #fff; padding: 0; } .toolbar { display: none !important; } .page { box-shadow: none; width: 100%; min-height: auto; padding: 0; } }' +
+      '</style></head><body>' +
+      '<div class="toolbar">' +
+        '<button class="btn" style="background:#0F1F4B;color:#FDE68A;" onclick="window.print()">🖨️ พิมพ์ / บันทึกเป็น PDF (A4 แนวตั้ง)</button>' +
+        '<button class="btn" style="background:#e2e8f0;color:#334155;" onclick="window.close()">ปิดหน้าต่าง</button>' +
+      '</div>' +
+      '<div class="page">' +
+        '<div class="banner">' +
+          '<div style="font-size:10pt;color:#FDE68A;font-weight:700;">ONE PAGE SUMMARY • นโยบาย ผบ.ตร. ข้อที่ 4 (Community Policing) &amp; ความมั่นคงชายแดน</div>' +
+          '<div style="font-size:15pt;font-weight:800;margin-top:2px;">สรุปผลการขับเคลื่อนงานชุมชนสัมพันธ์ (ชมส. 2570) — ' + escHtml(v.qDef.label) + '</div>' +
+          '<div style="font-size:10pt;color:#DBEAFE;">' + escHtml(v.unitTitle) + '</div>' +
+        '</div>' +
+
+        '<div class="kpi-grid">' +
+          kpiBoxes.map(function (k) {
+            return '<div class="kpi-card" style="border-left-color:' + k.color + ';">' +
+              '<div style="font-size:8.5pt;font-weight:700;color:#475569;">' + escHtml(k.label) + '</div>' +
+              '<div style="font-size:13.5pt;font-weight:800;color:' + k.color + ';margin:1px 0;">' + escHtml(k.val) + '</div>' +
+              '<div style="font-size:8pt;color:#64748b;">' + escHtml(k.sub) + '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div class="card-title">1. งานสำคัญ / ผลงานโดดเด่น และผลลัพธ์เชิงคุณภาพ</div>' +
+          '<div style="font-size:9.5pt;line-height:1.35;">' + nl2brHtml(v.sec2_1 || '-') + '</div>' +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div class="card-title">2. สถิติผลการปฏิบัติงานสำคัญตามแบบฟอร์ม ชมส. 2570</div>' +
+          '<table><thead><tr><th style="width:7%;">#</th><th style="width:24%;">แบบฟอร์ม</th><th style="width:19%;">ยอดรวม</th><th style="width:50%;">รายละเอียดสำคัญ</th></tr></thead><tbody>' + topSnapsHtml + '</tbody></table>' +
+        '</div>' +
+
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">' +
+          '<div class="card">' +
+            '<div class="card-title">3. ปัญหาอุปสรรค และข้อเสนอแนะ</div>' +
+            '<div style="font-size:9pt;line-height:1.32;"><b>งบ/กำลังพล:</b> ' + escHtml(v.sec3_1_budget.slice(0, 220)) + '<br/><b>วิธีปฏิบัติ:</b> ' + escHtml(v.sec3_1_method.slice(0, 220)) + '</div>' +
+          '</div>' +
+          '<div class="card">' +
+            '<div class="card-title">4. แผนขับเคลื่อนระยะต่อไป (Next Steps)</div>' +
+            '<div style="font-size:9pt;line-height:1.32;">' + nl2brHtml(v.sec3_2_next.split('\n').slice(0, 6).join('\n')) + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card" style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f8fafc;">' +
+          '<div style="font-size:9pt;line-height:1.35;">' +
+            '<b>ผู้ประสานงาน:</b> ' + escHtml(v.c1Name) + ' (' + escHtml(v.c1Pos) + ') • โทร ' + escHtml(v.c1Phone) + ' • LINE: ' + escHtml(v.c1Line) + '<br/>' +
+            '<b>ภาพถ่ายประกอบ (.JPEG):</b> รวม ' + fmtNum(v.totalQuarterPhotos) + ' ภาพ ใน ' + escHtml(v.quarterFolderName) + '<br/>' +
+            '<div style="margin-top:2px;">' + photoSummaryBadges + '</div>' +
+          '</div>' +
+          (qrSrc
+            ? '<div style="text-align:center;flex-shrink:0;padding:3px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;"><img src="' + escHtml(qrSrc) + '" width="78" height="78" /><div style="font-size:7.5pt;font-weight:700;color:#0F1F4B;">สแกนดูภาพ 4 หมวด</div></div>'
+            : '') +
+        '</div>' +
+      '</div></body></html>';
+
+    const win = window.open('', '_blank');
+    if (!win) {
+      safeToast('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up เพื่อพิมพ์ One Page A4', 'warning');
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  }
+
+  // ==========================================================================
+  // 6. คัดลอกร่างสรุปรายงานไตรมาสส่ง LINE
+  // ==========================================================================
+  function copyLineDraft() {
+    saveCoordinatorProfile(false);
+    const v = collectFormInputValues();
+    const lines = [
+      '📋 รายงานผลการขับเคลื่อนตามนโยบาย ตร. (ชมส. 2570)',
+      '📅 ' + v.qDef.label,
+      '🏛️ ' + v.unitTitle,
+      '━━━━━━━━━━━━━━━━━━',
+      '⭐ งานสำคัญ/ผลงานโดดเด่น:',
+      v.sec2_1 || '-',
+      '',
+      '📊 ผลการดำเนินการเชิงปริมาณ:',
+      v.sec2_4 || '-',
+      '',
+      '🚀 แผนดำเนินงานระยะต่อไป (Next Steps):',
+      v.sec3_2_next || '-'
+    ];
+    if (v.photoUrl) {
+      lines.push('');
+      lines.push('🖼️ โฟลเดอร์ภาพถ่าย 4 หมวด (' + v.quarterFolderName + ' • รวม ' + fmtNum(v.totalQuarterPhotos) + ' ภาพ):');
+      lines.push(v.photoUrl);
+    }
+
+    const txt = lines.join('\n');
+    try {
+      if (typeof copyTextToClipboard === 'function') {
+        copyTextToClipboard(txt, 'คัดลอกร่างรายงานไตรมาสส่ง LINE เรียบร้อยแล้ว!');
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () {
+          safeToast('คัดลอกร่างรายงานไตรมาสส่ง LINE เรียบร้อยแล้ว!', 'success');
+        });
+        return;
+      }
+    } catch (e) {}
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); safeToast('คัดลอกร่างรายงานไตรมาสส่ง LINE เรียบร้อยแล้ว!', 'success'); } catch (e) {}
+    ta.remove();
+  }
+
+  // ==========================================================================
+  // 7. แทรกปุ่ม "รายงานไตรมาส (Word / A4)" ลงหน้า 6 อัตโนมัติ & Public API
+  // ==========================================================================
+  function injectQuarterlyReportButton() {
+    if (getEl('execQuarterlyReportBtn')) return;
+    const xlsxBtn = getEl('execExportXlsxBtn');
+    const targetParent = xlsxBtn ? xlsxBtn.parentElement : null;
+    if (!targetParent) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'execQuarterlyReportBtn';
+    btn.type = 'button';
+    btn.onclick = openQuarterlyReportModal;
+    btn.title = 'สร้างร่างแบบรายงานนโยบาย ตร. รายไตรมาส (ส่งออก Word .doc + One Page A4 + จัดการภาพ 4 หมวด 1 QR Code)';
+    btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-indigo-500 hover:bg-indigo-400 text-white shadow-xs transition';
+    btn.innerHTML = '<i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>รายงานไตรมาส (Word/A4)</span>';
+
+    targetParent.insertBefore(btn, xlsxBtn);
+    if (window.EnterpriseUI && typeof window.EnterpriseUI.refreshIcons === 'function') {
+      window.EnterpriseUI.refreshIcons();
+    }
+  }
+
+  function initQuarterlyReportModule() {
+    if (QR_STATE.initialized) return;
+    QR_STATE.initialized = true;
+    injectQuarterlyReportButton();
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        const modal = getEl('quarterlyReportModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          closeQuarterlyReportModal();
+        }
+      }
+    });
+  }
+
+  window.openQuarterlyReportModal = openQuarterlyReportModal;
+  window.closeQuarterlyReportModal = closeQuarterlyReportModal;
+
+  window.QuarterlyReport = {
+    open: openQuarterlyReportModal,
+    close: closeQuarterlyReportModal,
+    switchSubTab: switchSubTab,
+    onQuarterOrUnitChange: function () {
+      autoFillFromSystem(false);
+    },
+    autoFillFromSystem: autoFillFromSystem,
+    saveCoord: saveCoordinatorProfile,
+    updateQrPreview: updateQrPreview,
+    reloadPhotoFolder: function () {
+      loadQuarterPhotoFolder(QR_STATE.quarterKey, true);
+    },
+    toggleManualCatCheck: function (chkId, isChecked) {
+      setChk(chkId, isChecked);
+    },
+    triggerPhotoUpload: triggerPhotoUpload,
+    onCategoryFileInput: onCategoryFileInput,
+    deletePhoto: deletePhoto,
+    openInboxPhotoPicker: openInboxPhotoPicker,
+    closeInboxPhotoPicker: closeInboxPhotoPicker,
+    setInboxPickerTargetCat: setInboxPickerTargetCat,
+    onInboxPickerSearch: onInboxPickerSearch,
+    copyInboxPhoto: copyInboxPhoto,
+    copyLineDraft: copyLineDraft,
+    openOnePageA4: openOnePageA4,
+    exportWordDoc: exportWordDoc
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initQuarterlyReportModule);
+  } else {
+    initQuarterlyReportModule();
+  }
+})();
