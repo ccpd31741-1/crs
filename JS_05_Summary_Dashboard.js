@@ -2236,6 +2236,40 @@ function copyExecutiveSummaryForLine() {
   else lines.push(`✅ รายงานครบทั้ง ${targetUnits.length} หน่วยเรียบร้อยแล้ว`);
 
   copyTextToClipboard(lines.join('\n'), 'คัดลอกสรุปรายงานส่ง LINE เรียบร้อยแล้ว! กดวาง (Ctrl+V) ได้เลย');
+}
+
+// ==========================================================================
+// 6. แผงเสริมเฉพาะแบบฟอร์ม (ตารางกรอกรายละเอียด 1.2 / 1-1 / 1-2 / โครงการฯ และตารางสรุปแนวตั้ง 2/3/4/5/7)
+// ==========================================================================
+function renderSummaryExtraPanel(formDef) {
+  const panel = document.getElementById('summaryExtraPanel');
+  if (!panel || !formDef) return;
+  const fk = formDef.key;
+
+  // 1) แบบฟอร์มรายละเอียดเฉพาะทางเดิม (1.2, เอกสาร 1-1, เอกสาร 1-2)
+  if (fk === 'FORM_1_2' && typeof renderForm12InlinePanel === 'function') {
+    panel.classList.remove('hidden');
+    renderForm12InlinePanel(panel);
+    return;
+  }
+  if (fk === 'FORM_TAMBON' && typeof renderTambonInlinePanel === 'function') {
+    panel.classList.remove('hidden');
+    renderTambonInlinePanel(panel);
+    return;
+  }
+  if (fk === 'FORM_WORKGROUP' && typeof renderWorkgroupInlinePanel === 'function') {
+    panel.classList.remove('hidden');
+    renderWorkgroupInlinePanel(panel);
+    return;
+  }
+
+  // 2) เอกสารโครงการ ชมส. 2570 แบบมีตารางรายละเอียด (15 แบบฟอร์ม)
+  if (typeof isProjectDetailFormDef === 'function' && isProjectDetailFormDef(formDef) && typeof renderProjectDetailPanel === 'function') {
+    panel.classList.remove('hidden');
+    renderProjectDetailPanel(panel, formDef);
+    return;
+  }
+
   // 3) แบบฟอร์ม 2: ตารางสรุปแนวตั้ง 12 ข้อพร้อมร้อยละ (%) — ซิงก์เฉพาะ บช. ที่เลือกได้
   if (formDef.key === 'FORM_2') {
     panel.classList.remove('hidden');
